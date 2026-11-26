@@ -1,0 +1,6 @@
+{
+  "name": "QRBatch — Tạo & Chạy Mã QR Từ Excel",
+  "description": "Công cụ nhập file Excel mã sản phẩm và số lượng, tự động tạo và chạy mã QR theo bước nhảy và tốc độ tùy chỉnh.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
