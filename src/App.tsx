@@ -623,7 +623,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setActiveView('runner')}
-            className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+            className="text-lg font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
           >
             QRBatch
           </button>

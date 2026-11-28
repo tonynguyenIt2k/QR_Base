@@ -224,7 +224,7 @@ export function ProductTable({
       <div className="px-4 sm:px-5 pt-4 pb-3.5 border-b border-slate-200 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h1 className="text-base font-semibold text-slate-900">
+            <h1 className="text-base font-bold tracking-tight text-slate-900">
               Bảng mã sản phẩm & số lượng
             </h1>
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-0.5 tabular-nums">

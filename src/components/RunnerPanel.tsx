@@ -301,7 +301,7 @@ export function RunnerPanel({
         {/* 2. Step & Interval Configuration (Cài đặt độ chạy & bước nhảy) */}
         <div className="p-6 space-y-5">
           <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-sm font-semibold text-slate-900">
+            <h2 className="text-sm font-bold tracking-tight text-slate-900">
               Cài đặt độ chạy & bước nhảy
             </h2>
             <span className="text-xs text-slate-500">
