@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Upload, X } from 'lucide-react';
 import type {
   ActiveView,
+  AutoClickProfile,
   GridRow,
   ParsedWorkbook,
   ProductItem,
@@ -19,6 +20,7 @@ import {
   productsToGridRows,
 } from './utils/excel';
 import { buildQrPayload, getTotalTicksForItem, playStepBeep } from './utils/qr';
+import { AutoClickView } from './components/AutoClickView';
 import { ExcelMappingModal } from './components/ExcelMappingModal';
 import { FullscreenRunner } from './components/FullscreenRunner';
 import { GuideView } from './components/GuideView';
@@ -28,6 +30,28 @@ import { RunnerPanel } from './components/RunnerPanel';
 
 const STORAGE_ITEMS_KEY = 'qrbatch_items_v1';
 const STORAGE_CONFIG_KEY = 'qrbatch_config_v1';
+const STORAGE_AUTOCLICK_KEY = 'qrbatch_autoclick_v1';
+
+const DEFAULT_AUTOCLICK_PROFILE: AutoClickProfile = {
+  screenWidth: 1080,
+  screenHeight: 2400,
+  syncWithQr: true,
+  customIntervalMs: 1200,
+  customTotalClicks: 15,
+  startDelayMs: 3000,
+  offsetAfterQrMs: 250,
+  randomJitterPx: 3,
+  points: [
+    {
+      id: 'tap-default-1',
+      label: 'Nút Xác nhận',
+      xPercent: 50,
+      yPercent: 86,
+      holdMs: 60,
+      afterDelayMs: 0,
+    },
+  ],
+};
 
 const DEFAULT_CONFIG: RunnerConfig = {
   intervalMs: 1200,
@@ -74,6 +98,20 @@ function loadInitialConfig(): RunnerConfig {
   return DEFAULT_CONFIG;
 }
 
+function loadInitialAutoClickProfile(): AutoClickProfile {
+  try {
+    const raw = localStorage.getItem(STORAGE_AUTOCLICK_KEY);
+    if (!raw) return DEFAULT_AUTOCLICK_PROFILE;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && Array.isArray(parsed.points) && parsed.points.length > 0) {
+      return { ...DEFAULT_AUTOCLICK_PROFILE, ...parsed };
+    }
+  } catch {
+    // Fallback to default profile
+  }
+  return DEFAULT_AUTOCLICK_PROFILE;
+}
+
 export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>('runner');
   const [gridRows, setGridRows] = useState<GridRow[]>(loadInitialGridRows);
@@ -84,6 +122,9 @@ export default function App() {
   const [isTableExpanded, setIsTableExpanded] = useState(false);
 
   const [config, setConfig] = useState<RunnerConfig>(loadInitialConfig);
+  const [autoClickProfile, setAutoClickProfile] = useState<AutoClickProfile>(
+    loadInitialAutoClickProfile
+  );
   const [activeIndex, setActiveIndex] = useState(0);
   const [tickIndex, setTickIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -125,6 +166,17 @@ export default function App() {
       // Ignore storage quota errors
     }
   }, [config]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_AUTOCLICK_KEY,
+        JSON.stringify(autoClickProfile)
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [autoClickProfile]);
 
   const safeIndex =
     validItems.length > 0 ? Math.min(activeIndex, validItems.length - 1) : 0;
@@ -606,6 +658,10 @@ export default function App() {
     setConfig((prev) => ({ ...prev, ...patch }));
   };
 
+  const handleUpdateAutoClickProfile = (patch: Partial<AutoClickProfile>) => {
+    setAutoClickProfile((prev) => ({ ...prev, ...patch }));
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       {/* Hidden Global Excel File Input */}
@@ -656,6 +712,20 @@ export default function App() {
               }`}
             >
               In lưới QR
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsPlaying(false);
+                setActiveView('autoclick');
+              }}
+              className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeView === 'autoclick'
+                  ? 'border-blue-700 text-slate-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              Auto Click APK
             </button>
             <button
               type="button"
@@ -784,6 +854,16 @@ export default function App() {
 
         {activeView === 'print' && (
           <PrintGridView items={validItems} config={config} />
+        )}
+
+        {activeView === 'autoclick' && (
+          <AutoClickView
+            profile={autoClickProfile}
+            runnerConfig={config}
+            qrBatchTotalSteps={overallStepTotal}
+            qrBatchProductCount={validItems.length}
+            onUpdateProfile={handleUpdateAutoClickProfile}
+          />
         )}
 
         {activeView === 'guide' && (

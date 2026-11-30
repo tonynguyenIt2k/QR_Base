@@ -15,7 +15,32 @@ export interface GridRow {
 
 export type QrFormatMode = 'code_only' | 'code_qty' | 'code_seq';
 export type ErrorCorrectionLevel = 'L' | 'M' | 'Q' | 'H';
-export type ActiveView = 'runner' | 'print' | 'guide';
+export type ActiveView = 'runner' | 'print' | 'autoclick' | 'guide';
+
+export interface TapPoint {
+  id: string;
+  label: string;
+  /** Horizontal position as percentage of screen width (0..100) */
+  xPercent: number;
+  /** Vertical position as percentage of screen height (0..100) */
+  yPercent: number;
+  /** Press hold duration in milliseconds */
+  holdMs: number;
+  /** Delay after this tap before next tap in same cycle (ms) */
+  afterDelayMs: number;
+}
+
+export interface AutoClickProfile {
+  screenWidth: number;
+  screenHeight: number;
+  syncWithQr: boolean;
+  customIntervalMs: number;
+  customTotalClicks: number;
+  startDelayMs: number;
+  offsetAfterQrMs: number;
+  randomJitterPx: number;
+  points: TapPoint[];
+}
 
 export interface RunnerConfig {
   /** Time per QR step in milliseconds (e.g. 1200 = 1.2s) */
