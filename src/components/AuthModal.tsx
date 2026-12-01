@@ -6,11 +6,13 @@ import {
   Clock,
   Cloud,
   Copy,
+  KeyRound,
+  Loader2,
   LogIn,
   LogOut,
+  Mail,
   QrCode,
   RefreshCw,
-  Smartphone,
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
@@ -20,7 +22,6 @@ import {
   type SyncChannelSnapshot,
 } from '../utils/firebaseSync';
 import {
-  buildQrPairUri,
   buildWebLoginQrUri,
   generateQrLoginSessionId,
   parseQrPairPayload,
@@ -35,6 +36,8 @@ interface AuthModalProps {
   apkRepo: string;
   onClose: () => void;
   onSignInGoogle: () => Promise<void>;
+  onSignInEmailPassword: (email: string, password: string) => Promise<void>;
+  onSignUpEmailPassword: (email: string, password: string) => Promise<void>;
   onSignOutGoogle: () => Promise<void>;
   onRotateSyncChannel: () => Promise<void>;
   onQrLoginSuccess: (
@@ -44,7 +47,7 @@ interface AuthModalProps {
   onSignOutQrSession: () => void;
 }
 
-type AuthTab = 'qr' | 'google';
+type AuthTab = 'password' | 'google' | 'qr';
 
 const QR_LOGIN_TTL_SEC = 180;
 
@@ -55,20 +58,66 @@ function formatCountdown(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+function mapFirebaseAuthError(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code ?? '')
+      : '';
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+
+  if (
+    code === 'auth/invalid-credential' ||
+    code === 'auth/wrong-password' ||
+    code === 'auth/user-not-found'
+  ) {
+    return 'Email hoặc mật khẩu không chính xác.';
+  }
+  if (code === 'auth/email-already-in-use') {
+    return 'Email này đã được đăng ký. Hãy chuyển sang tab Đăng nhập.';
+  }
+  if (code === 'auth/weak-password') {
+    return 'Mật khẩu phải có ít nhất 6 ký tự.';
+  }
+  if (code === 'auth/invalid-email') {
+    return 'Địa chỉ email không đúng định dạng.';
+  }
+  if (
+    code === 'auth/operation-not-allowed' ||
+    msg.includes('OPERATION_NOT_ALLOWED')
+  ) {
+    return 'Chưa bật phương thức Email/Mật khẩu trên Firebase Console (Authentication → Sign-in method → Email/Password → Enable).';
+  }
+  if (code === 'auth/too-many-requests') {
+    return 'Quá nhiều lần thử. Vui lòng đợi một lát rồi thử lại.';
+  }
+  return msg || 'Đăng nhập không thành công. Vui lòng thử lại.';
+}
+
 export function AuthModal({
   authUser,
   qrSession,
   syncChannelId,
-  apkRepo,
   onClose,
   onSignInGoogle,
+  onSignInEmailPassword,
+  onSignUpEmailPassword,
   onSignOutGoogle,
   onRotateSyncChannel,
   onQrLoginSuccess,
   onSignOutQrSession,
 }: AuthModalProps) {
-  const [activeTab, setActiveTab] = useState<AuthTab>('qr');
-  const [copiedUri, setCopiedUri] = useState(false);
+  const [activeTab, setActiveTab] = useState<AuthTab>(
+    authUser ? 'password' : 'qr'
+  );
+  const [passwordMode, setPasswordMode] = useState<'login' | 'register'>(
+    'login'
+  );
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
+  const [submittingPassword, setSubmittingPassword] = useState(false);
+
+  const [copiedChannel, setCopiedChannel] = useState(false);
 
   // Zalo-style Web Login QR challenge state (when unauthenticated on Web)
   const [loginSessionId, setLoginSessionId] = useState<string>(
@@ -123,7 +172,7 @@ export function AuthModal({
             if (!snapshot) {
               handledSessionRef.current = null;
               setErrorMsg(
-                'Không tìm thấy dữ liệu kênh đồng bộ trên Firebase. Hãy bấm Đồng bộ trên thiết bị gốc.'
+                'Không tìm thấy dữ liệu kênh đồng bộ trên Firebase. Hãy mở App Mobile và bấm Đồng bộ.'
               );
               setStatusMsg(null);
               setVerifying(false);
@@ -157,12 +206,47 @@ export function AuthModal({
     return () => unsub();
   }, [isWaitingForMobileScan, loginSessionId, onClose, onQrLoginSuccess]);
 
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const email = emailInput.trim();
+    const password = passwordInput;
+
+    if (!email || !email.includes('@')) {
+      setErrorMsg('Vui lòng nhập địa chỉ email hợp lệ.');
+      return;
+    }
+    if (password.length < 6) {
+      setErrorMsg('Mật khẩu phải có ít nhất 6 ký tự.');
+      return;
+    }
+    if (passwordMode === 'register' && password !== confirmPasswordInput) {
+      setErrorMsg('Mật khẩu nhập lại không khớp.');
+      return;
+    }
+
+    setSubmittingPassword(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      if (passwordMode === 'register') {
+        await onSignUpEmailPassword(email, password);
+      } else {
+        await onSignInEmailPassword(email, password);
+      }
+      onClose();
+    } catch (err) {
+      setErrorMsg(mapFirebaseAuthError(err));
+    } finally {
+      setSubmittingPassword(false);
+    }
+  };
+
   const verifyManualChannel = useCallback(
     async (rawText: string) => {
       const parsed = parseQrPairPayload(rawText);
       if (!parsed) {
         setErrorMsg(
-          'Mã kênh không hợp lệ. Vui lòng nhập đúng mã kênh qrb_... hoặc liên kết QRBatch.'
+          'Mã kênh không hợp lệ. Vui lòng nhập đúng mã kênh qrb_...'
         );
         return;
       }
@@ -205,18 +289,11 @@ export function AuthModal({
 
   const webLoginQrUri = buildWebLoginQrUri(loginSessionId);
 
-  const mobilePairUri = buildQrPairUri({
-    channelId: syncChannelId,
-    apkRepo,
-    accountLabel:
-      authUser?.displayName || authUser?.email || qrSession?.accountLabel || '',
-  });
-
-  const handleCopyPairUri = async () => {
+  const handleCopyChannel = async () => {
     try {
-      await navigator.clipboard.writeText(mobilePairUri);
-      setCopiedUri(true);
-      window.setTimeout(() => setCopiedUri(false), 1800);
+      await navigator.clipboard.writeText(syncChannelId);
+      setCopiedChannel(true);
+      window.setTimeout(() => setCopiedChannel(false), 1800);
     } catch {
       // Ignore clipboard failure
     }
@@ -238,15 +315,15 @@ export function AuthModal({
               className="text-base font-bold text-slate-900"
             >
               {authUser
-                ? 'Tài khoản & Mã QR ghép nối Mobile'
+                ? 'Tài khoản đồng bộ QRBatch'
                 : qrSession
                   ? 'Đang đăng nhập qua App Mobile'
                   : 'Đăng nhập Web QRBatch'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               {authUser
-                ? 'Quét mã QR bằng điện thoại để đăng nhập app QRBatch Auto Click.'
-                : 'Dùng app QRBatch đã đăng nhập trên điện thoại quét mã QR để đăng nhập Web.'}
+                ? 'Dữ liệu bảng QR và cấu hình Auto Click đang đồng bộ trực tiếp trên Firebase.'
+                : 'Chọn đăng nhập bằng Mật khẩu, Google hoặc quét mã QR từ App Mobile.'}
             </p>
           </div>
           <button
@@ -259,136 +336,303 @@ export function AuthModal({
           </button>
         </div>
 
-        {/* Segmented Method Switcher */}
-        <div className="px-6 pt-4">
-          <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('qr');
-                setErrorMsg(null);
-              }}
-              className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                activeTab === 'qr'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <QrCode className="w-3.5 h-3.5 text-blue-700" />
-              <span>Quét mã QR (App Mobile)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('google');
-                setErrorMsg(null);
-              }}
-              className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                activeTab === 'google'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Cloud className="w-3.5 h-3.5 text-blue-700" />
-              <span>Tài khoản Google</span>
-            </button>
-          </div>
-        </div>
-
         {/* Body */}
-        <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
-          {activeTab === 'qr' && (
-            <>
-              {authUser ? (
-                /* Web is signed in with Google: show Pairing QR so Mobile can log in */
-                <div className="space-y-4">
-                  <div className="flex flex-col sm:flex-row items-center gap-5 p-4 bg-slate-50 border border-slate-200 rounded-xl">
-                    <div className="p-2.5 bg-white border border-slate-200 rounded-xl shrink-0">
-                      <QrCanvas
-                        value={mobilePairUri}
-                        size={168}
-                        errorCorrectionLevel="M"
-                      />
-                    </div>
-                    <div className="space-y-2 text-center sm:text-left">
-                      <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                        <Smartphone className="w-4 h-4 text-blue-700" />
-                        <span>Ghép nối App QRBatch Auto Click</span>
-                      </div>
-                      <p className="text-xs text-slate-600 leading-relaxed">
-                        Mở ứng dụng <strong>QRBatch Auto Click</strong> trên điện
-                        thoại → bấm <strong>Quét QR đăng nhập</strong> → quét mã
-                        này để đăng nhập điện thoại. Sau đó, bạn có thể dùng điện
-                        thoại quét mã QR trên bất kỳ máy tính nào khác để đăng
-                        nhập Web.
-                      </p>
-                      <div className="text-[11px] font-mono text-slate-500 break-all pt-1">
-                        {authUser.email} · {syncChannelId}
-                      </div>
-                    </div>
+        <div className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+          {authUser ? (
+            /* Signed-in Account View (Email/Password or Google) */
+            <div className="space-y-4">
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-slate-900 truncate">
+                      {authUser.displayName || authUser.email || 'Tài khoản QRBatch'}
+                    </p>
+                    <p className="text-xs text-slate-500 truncate">
+                      {authUser.email}
+                    </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await onSignOutGoogle();
+                      onClose();
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-700 bg-white border border-red-200 hover:bg-red-50 rounded-lg transition-colors shrink-0 cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Đăng xuất</span>
+                  </button>
+                </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={handleCopyPairUri}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
-                    >
-                      {copiedUri ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Đã chép liên kết QR</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          <span>Chép mã liên kết</span>
-                        </>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => void onRotateSyncChannel()}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 rounded-lg transition-colors cursor-pointer"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>Tạo mã kênh mới</span>
-                    </button>
+                <div className="pt-2 border-t border-slate-200 space-y-2">
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Trên điện thoại Android, mở app{' '}
+                    <strong>QRBatch Auto Click</strong> và đăng nhập bằng{' '}
+                    <strong>cùng tài khoản Email/Mật khẩu hoặc Google</strong>{' '}
+                    này để tự động đồng bộ.
+                  </p>
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 bg-white border border-slate-200 rounded-lg">
+                    <code className="text-xs font-mono text-slate-800 truncate">
+                      {syncChannelId}
+                    </code>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleCopyChannel}
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 rounded cursor-pointer"
+                      >
+                        {copiedChannel ? (
+                          <>
+                            <Check className="w-3 h-3 text-emerald-600" />
+                            <span>Đã chép</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" />
+                            <span>Chép</span>
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onRotateSyncChannel()}
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded cursor-pointer"
+                        title="Tạo mã kênh đồng bộ mới"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                      </button>
+                    </div>
                   </div>
                 </div>
-              ) : qrSession ? (
-                /* Web is currently signed in via Mobile QR */
-                <div className="space-y-4">
-                  <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-emerald-900 truncate">
-                        {qrSession.accountLabel}
-                      </p>
-                      <p className="text-xs font-mono text-emerald-700 truncate mt-0.5">
-                        Kênh đồng bộ: {qrSession.channelId}
-                      </p>
-                    </div>
+              </div>
+            </div>
+          ) : qrSession ? (
+            /* Signed-in via Mobile QR View */
+            <div className="space-y-4">
+              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-emerald-900 truncate">
+                    {qrSession.accountLabel}
+                  </p>
+                  <p className="text-xs font-mono text-emerald-700 truncate mt-0.5">
+                    Kênh đồng bộ: {qrSession.channelId}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSignOutQrSession();
+                    handleRefreshLoginQr();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-900 bg-white border border-emerald-300 hover:bg-emerald-100 rounded-lg shrink-0 cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Đăng xuất</span>
+                </button>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Phiên làm việc Web đã được xác thực từ ứng dụng{' '}
+                <strong>QRBatch Auto Click</strong> trên điện thoại và đang đồng
+                bộ thời gian thực qua Firebase.
+              </p>
+            </div>
+          ) : (
+            /* Unauthenticated on Web: 3 Login Methods (Password | Google | Mobile QR) */
+            <>
+              <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('password');
+                    setErrorMsg(null);
+                  }}
+                  className={`inline-flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                    activeTab === 'password'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <KeyRound className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                  <span>Mật khẩu</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('google');
+                    setErrorMsg(null);
+                  }}
+                  className={`inline-flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                    activeTab === 'google'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Cloud className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                  <span>Google</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('qr');
+                    setErrorMsg(null);
+                  }}
+                  className={`inline-flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                    activeTab === 'qr'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <QrCode className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                  <span>Mã QR App</span>
+                </button>
+              </div>
+
+              {/* TAB 1: EMAIL & PASSWORD */}
+              {activeTab === 'password' && (
+                <form
+                  onSubmit={(e) => void handlePasswordSubmit(e)}
+                  className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-slate-900">
+                      {passwordMode === 'login'
+                        ? 'Đăng nhập bằng Email & Mật khẩu'
+                        : 'Tạo tài khoản mới'}
+                    </h3>
                     <button
                       type="button"
                       onClick={() => {
-                        onSignOutQrSession();
-                        handleRefreshLoginQr();
+                        setPasswordMode((m) =>
+                          m === 'login' ? 'register' : 'login'
+                        );
+                        setErrorMsg(null);
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-900 bg-white border border-emerald-300 hover:bg-emerald-100 rounded-lg shrink-0 cursor-pointer"
+                      className="text-xs font-semibold text-blue-700 hover:text-blue-800 cursor-pointer"
                     >
-                      <LogOut className="w-3.5 h-3.5" />
-                      <span>Đăng xuất</span>
+                      {passwordMode === 'login'
+                        ? 'Chưa có tài khoản? Đăng ký'
+                        : 'Đã có tài khoản? Đăng nhập'}
                     </button>
                   </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Phiên làm việc Web đã được xác thực từ ứng dụng{' '}
-                    <strong>QRBatch Auto Click</strong> trên điện thoại và đang
-                    đồng bộ thời gian thực qua Firebase.
-                  </p>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="auth-email"
+                      className="block text-xs font-medium text-slate-700"
+                    >
+                      Email
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="auth-email"
+                        type="email"
+                        required
+                        autoComplete="email"
+                        value={emailInput}
+                        onChange={(e) => setEmailInput(e.target.value)}
+                        placeholder="ten@example.com"
+                        className="w-full h-10 pl-9 pr-3 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="auth-password"
+                      className="block text-xs font-medium text-slate-700"
+                    >
+                      Mật khẩu
+                    </label>
+                    <input
+                      id="auth-password"
+                      type="password"
+                      required
+                      minLength={6}
+                      autoComplete={
+                        passwordMode === 'login'
+                          ? 'current-password'
+                          : 'new-password'
+                      }
+                      value={passwordInput}
+                      onChange={(e) => setPasswordInput(e.target.value)}
+                      placeholder="Ít nhất 6 ký tự"
+                      className="w-full h-10 px-3 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                    />
+                  </div>
+
+                  {passwordMode === 'register' && (
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="auth-password-confirm"
+                        className="block text-xs font-medium text-slate-700"
+                      >
+                        Nhập lại mật khẩu
+                      </label>
+                      <input
+                        id="auth-password-confirm"
+                        type="password"
+                        required
+                        minLength={6}
+                        autoComplete="new-password"
+                        value={confirmPasswordInput}
+                        onChange={(e) => setConfirmPasswordInput(e.target.value)}
+                        placeholder="Nhập lại mật khẩu"
+                        className="w-full h-10 px-3 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                      />
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={submittingPassword}
+                    className="w-full h-10 inline-flex items-center justify-center gap-2 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-xl transition-colors cursor-pointer"
+                  >
+                    {submittingPassword ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <LogIn className="w-4 h-4" />
+                    )}
+                    <span>
+                      {submittingPassword
+                        ? 'Đang xử lý...'
+                        : passwordMode === 'login'
+                          ? 'Đăng nhập'
+                          : 'Đăng ký tài khoản'}
+                    </span>
+                  </button>
+                </form>
+              )}
+
+              {/* TAB 2: GOOGLE */}
+              {activeTab === 'google' && (
+                <div className="p-5 bg-slate-50 border border-slate-200 rounded-xl space-y-4 text-center">
+                  <div className="space-y-1.5">
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Đăng nhập nhanh bằng tài khoản Google
+                    </h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      Dùng cùng tài khoản Google trên Web và ứng dụng Android để
+                      tự động đồng bộ bảng sản phẩm và cấu hình Auto Click.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await onSignInGoogle();
+                      onClose();
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-xl transition-colors cursor-pointer"
+                  >
+                    <LogIn className="w-4 h-4" />
+                    <span>Tiếp tục với Google</span>
+                  </button>
                 </div>
-              ) : (
-                /* Web is NOT signed in: Zalo-style Login QR Code for logged-in Mobile App to scan */
+              )}
+
+              {/* TAB 3: MOBILE APP QR */}
+              {activeTab === 'qr' && (
                 <div className="space-y-4">
                   <div className="p-5 bg-slate-50 border border-slate-200 rounded-xl flex flex-col items-center text-center gap-4">
                     <div className="relative p-3 bg-white border border-slate-200 rounded-2xl shadow-xs">
@@ -451,7 +695,8 @@ export function AuthModal({
                           <strong className="text-slate-900">
                             QRBatch Auto Click
                           </strong>{' '}
-                          đã đăng nhập trên điện thoại.
+                          đã đăng nhập (bằng Mật khẩu hoặc Google) trên điện
+                          thoại.
                         </span>
                       </li>
                       <li className="flex items-baseline gap-2">
@@ -459,11 +704,11 @@ export function AuthModal({
                           2.
                         </span>
                         <span>
-                          Bấm nút{' '}
+                          Bấm{' '}
                           <strong className="text-slate-900">
                             Quét QR đăng nhập Web
                           </strong>{' '}
-                          và đưa camera vào mã QR ở trên.
+                          và đưa khung hình vuông vào mã QR ở trên.
                         </span>
                       </li>
                       <li className="flex items-baseline gap-2">
@@ -475,14 +720,12 @@ export function AuthModal({
                           <strong className="text-slate-900">
                             Xác nhận đăng nhập
                           </strong>{' '}
-                          trên điện thoại — trang Web sẽ tự động đăng nhập ngay
-                          lập tức.
+                          — trình duyệt Web sẽ tự động đăng nhập ngay lập tức.
                         </span>
                       </li>
                     </ol>
                   </div>
 
-                  {/* Optional Manual Channel Code Fallback */}
                   <div className="border-t border-slate-100 pt-3">
                     <button
                       type="button"
@@ -494,7 +737,7 @@ export function AuthModal({
                       ) : (
                         <ChevronDown className="w-3.5 h-3.5" />
                       )}
-                      <span>Hoặc nhập mã kênh thủ công</span>
+                      <span>Hoặc nhập mã kênh đồng bộ thủ công</span>
                     </button>
 
                     {showManualFallback && (
@@ -503,7 +746,7 @@ export function AuthModal({
                           type="text"
                           value={manualInput}
                           onChange={(e) => setManualInput(e.target.value)}
-                          placeholder="qrb_... hoặc qrbatch://pair?c=..."
+                          placeholder="qrb_..."
                           className="flex-1 h-9 px-3 text-xs font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
                         />
                         <button
@@ -522,67 +765,8 @@ export function AuthModal({
             </>
           )}
 
-          {activeTab === 'google' && (
-            <div className="space-y-4">
-              {authUser ? (
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-slate-900 truncate">
-                        {authUser.displayName || 'Tài khoản Google'}
-                      </p>
-                      <p className="text-xs text-slate-500 truncate">
-                        {authUser.email}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await onSignOutGoogle();
-                        onClose();
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-700 bg-white border border-red-200 hover:bg-red-50 rounded-lg transition-colors shrink-0 cursor-pointer"
-                    >
-                      <LogOut className="w-3.5 h-3.5" />
-                      <span>Đăng xuất</span>
-                    </button>
-                  </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Dữ liệu bảng Excel, cấu hình nhịp chạy QR và mã kênh đồng bộ
-                    App Mobile đang được tự động lưu trên Firebase.
-                  </p>
-                </div>
-              ) : (
-                <div className="p-5 bg-slate-50 border border-slate-200 rounded-xl space-y-4 text-center">
-                  <div className="space-y-1.5">
-                    <h3 className="text-sm font-bold text-slate-900">
-                      Đăng nhập nhanh bằng tài khoản Google
-                    </h3>
-                    <p className="text-xs text-slate-600 leading-relaxed">
-                      Nếu đây là lần đầu sử dụng, hãy đăng nhập Google để khởi tạo
-                      tài khoản và ghép nối với app Mobile. Sau đó bạn chỉ cần
-                      dùng điện thoại quét QR để đăng nhập Web.
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await onSignInGoogle();
-                      setActiveTab('qr');
-                    }}
-                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-xl transition-colors cursor-pointer"
-                  >
-                    <LogIn className="w-4 h-4" />
-                    <span>Tiếp tục với Google</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
           {errorMsg && (
-            <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2.5">
+            <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2.5 leading-relaxed">
               {errorMsg}
             </p>
           )}

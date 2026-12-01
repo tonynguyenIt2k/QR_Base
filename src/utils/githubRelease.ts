@@ -1,6 +1,19 @@
 export const DEFAULT_APK_GITHUB_REPO = 'tonynguyenit2k/autoclick';
-export const APK_TEMPLATE_VERSION_NAME = '1.6.0';
-export const APK_TEMPLATE_VERSION_CODE = 7;
+export const APK_TEMPLATE_VERSION_NAME = '1.7.0';
+export const APK_TEMPLATE_VERSION_CODE = 8;
+export const DEFAULT_WEB_APP_URL =
+  'https://ais-pre-fcsmxjaum4qqcebmo3hzva-816846408329.asia-southeast1.run.app';
+
+export function getCurrentWebAppUrl(): string {
+  if (
+    typeof window !== 'undefined' &&
+    window.location?.origin &&
+    window.location.origin.startsWith('https://')
+  ) {
+    return window.location.origin;
+  }
+  return DEFAULT_WEB_APP_URL;
+}
 
 export interface ApkReleaseInfo {
   repo: string;

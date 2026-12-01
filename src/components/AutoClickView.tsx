@@ -34,7 +34,6 @@ import {
   normalizeGithubRepo,
   type ApkReleaseInfo,
 } from '../utils/githubRelease';
-import { buildQrPairUri } from '../utils/qrAuth';
 import { QrCanvas } from './QrCanvas';
 
 export type CloudSyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
@@ -1062,37 +1061,13 @@ export function AutoClickView({
                   </span>
                 </div>
 
-                {/* Scannable Mobile QR Login Card */}
-                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row items-center gap-4">
-                  <div className="p-2 bg-white border border-slate-200 rounded-lg shrink-0">
-                    <QrCanvas
-                      value={buildQrPairUri({
-                        channelId: syncChannelId,
-                        apkRepo,
-                        accountLabel: userEmail ?? '',
-                      })}
-                      size={104}
-                      errorCorrectionLevel="M"
-                    />
-                  </div>
-                  <div className="flex-1 min-w-0 space-y-2 text-center sm:text-left">
-                    <div className="text-xs font-bold text-slate-900">
-                      Mã QR đăng nhập nhanh cho App Android
-                    </div>
-                    <p className="text-[11px] text-slate-600 leading-relaxed">
-                      Mở app <strong>QRBatch Auto Click</strong> trên điện thoại →
-                      bấm <strong>Quét QR đăng nhập</strong> → đưa camera vào mã
-                      này để tự động liên kết tài khoản và đồng bộ Firebase ngay.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={onOpenAuthModal}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-white border border-blue-200 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                    >
-                      <QrCode className="w-3.5 h-3.5" />
-                      <span>Phóng to mã QR đăng nhập</span>
-                    </button>
-                  </div>
+                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600 leading-relaxed">
+                  Trên điện thoại Android, mở ứng dụng{' '}
+                  <strong className="text-slate-900">QRBatch Auto Click</strong>{' '}
+                  và đăng nhập bằng <strong>cùng tài khoản Email/Mật khẩu hoặc Google</strong>{' '}
+                  này để tự động đồng bộ cấu hình & nhịp chạm qua Firebase. Sau khi
+                  đăng nhập trên điện thoại, bạn có thể dùng camera vuông trong
+                  app để quét mã QR đăng nhập nhanh cho Web trên máy tính khác.
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">

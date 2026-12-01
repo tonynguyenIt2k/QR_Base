@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   type User,
@@ -49,6 +51,7 @@ import { AutoClickView, type CloudSyncStatus } from './components/AutoClickView'
 import { ExcelMappingModal } from './components/ExcelMappingModal';
 import { FullscreenRunner } from './components/FullscreenRunner';
 import { GuideView } from './components/GuideView';
+import { MobileGoogleAuthScreen } from './components/MobileGoogleAuthScreen';
 import { PrintGridView } from './components/PrintGridView';
 import { ProductTable, type CellField } from './components/ProductTable';
 import { RunnerPanel } from './components/RunnerPanel';
@@ -207,6 +210,12 @@ function loadInitialQrSession(): QrLinkedSession | null {
 }
 
 export default function App() {
+  const [isMobileGoogleAuth, setIsMobileGoogleAuth] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      new URLSearchParams(window.location.search).get('mobile_auth') === 'google'
+    );
+  });
   const [showWelcome, setShowWelcome] = useState<boolean>(
     loadInitialShowWelcome
   );
@@ -647,6 +656,24 @@ export default function App() {
       }
     }
   }, []);
+
+  const handleSignInEmailPassword = useCallback(
+    async (email: string, password: string) => {
+      setErrorMessage(null);
+      setCloudSyncError(null);
+      await signInWithEmailAndPassword(auth, email.trim(), password);
+    },
+    []
+  );
+
+  const handleSignUpEmailPassword = useCallback(
+    async (email: string, password: string) => {
+      setErrorMessage(null);
+      setCloudSyncError(null);
+      await createUserWithEmailAndPassword(auth, email.trim(), password);
+    },
+    []
+  );
 
   const handleSignOutGoogle = useCallback(async () => {
     try {
@@ -1169,12 +1196,39 @@ export default function App() {
       apkRepo={apkRepo}
       onClose={() => setShowAuthModal(false)}
       onSignInGoogle={handleSignInGoogle}
+      onSignInEmailPassword={handleSignInEmailPassword}
+      onSignUpEmailPassword={handleSignUpEmailPassword}
       onSignOutGoogle={handleSignOutGoogle}
       onRotateSyncChannel={handleRotateSyncChannel}
       onQrLoginSuccess={handleQrLoginSuccess}
       onSignOutQrSession={handleSignOutQrSession}
     />
   ) : null;
+
+  if (isMobileGoogleAuth) {
+    return (
+      <MobileGoogleAuthScreen
+        authUser={authUser}
+        authReady={authReady}
+        cloudHydrated={cloudHydrated}
+        cloudSyncStatus={cloudSyncStatus}
+        cloudSyncError={cloudSyncError}
+        syncChannelId={syncChannelId}
+        apkRepo={apkRepo}
+        onSignInGoogle={handleSignInGoogle}
+        onSignOutGoogle={handleSignOutGoogle}
+        onSyncNow={handleSyncNow}
+        onExitMobileAuth={() => {
+          setIsMobileGoogleAuth(false);
+          if (typeof window !== 'undefined') {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('mobile_auth');
+            window.history.replaceState({}, '', url.toString());
+          }
+        }}
+      />
+    );
+  }
 
   if (showWelcome) {
     return (
@@ -1326,7 +1380,7 @@ export default function App() {
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <QrCode className="w-3.5 h-3.5 text-blue-700" />
-                <span>Đăng nhập QR</span>
+                <span>Đăng nhập</span>
               </button>
             )}
 

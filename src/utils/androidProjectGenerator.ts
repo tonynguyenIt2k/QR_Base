@@ -5,6 +5,7 @@ import {
   APK_TEMPLATE_VERSION_CODE,
   APK_TEMPLATE_VERSION_NAME,
   DEFAULT_APK_GITHUB_REPO,
+  getCurrentWebAppUrl,
   normalizeGithubRepo,
 } from './githubRelease';
 
@@ -59,7 +60,8 @@ export function getAndroidProjectFiles(
   effectiveIntervalMs: number,
   effectiveTotalClicks: number,
   syncChannelId = '',
-  githubRepo = DEFAULT_APK_GITHUB_REPO
+  githubRepo = DEFAULT_APK_GITHUB_REPO,
+  webAppUrl = getCurrentWebAppUrl()
 ): AndroidSourceFile[] {
   const payload = buildCompactSyncPayload(
     profile,
@@ -75,6 +77,9 @@ export function getAndroidProjectFiles(
   const safeChannelId = escapeKotlinString(syncChannelId.trim());
   const normalizedRepo = normalizeGithubRepo(githubRepo) || DEFAULT_APK_GITHUB_REPO;
   const safeGithubRepo = escapeKotlinString(normalizedRepo);
+  const safeWebAppUrl = escapeKotlinString(
+    (webAppUrl || getCurrentWebAppUrl()).trim().replace(/\/+$/, '')
+  );
 
   const kotlinPointsLiteral = profile.points
     .map((pt) => {
@@ -184,10 +189,17 @@ dependencies {
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="qrbatch" android:host="pair" />
             </intent-filter>
         </activity>
 
@@ -829,6 +841,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -860,6 +873,14 @@ object FirebaseSyncClient {
         val apkVersionName: String = "",
         val apkVersionCode: Int = 0,
         val apkDownloadUrl: String = ""
+    )
+
+    data class EmailAuthResult(
+        val success: Boolean,
+        val channelId: String = "",
+        val apkRepo: String = "",
+        val email: String = "",
+        val message: String = ""
     )
 
     fun getChannelId(context: Context): String {
@@ -1178,6 +1199,337 @@ object FirebaseSyncClient {
         } finally {
             conn?.disconnect()
         }
+    }
+
+    fun authenticateWithEmailPassword(
+        context: Context,
+        email: String,
+        password: String,
+        isSignUp: Boolean,
+        onResult: (EmailAuthResult) -> Unit
+    ) {
+        val appCtx = context.applicationContext
+        val cleanEmail = email.trim()
+        val defaultRepo = AppUpdater.getGithubRepo(appCtx).trim()
+        executor.execute {
+            val res = performEmailPasswordAuth(cleanEmail, password, isSignUp, defaultRepo)
+            mainHandler.post { onResult(res) }
+        }
+    }
+
+    private fun performEmailPasswordAuth(
+        email: String,
+        password: String,
+        isSignUp: Boolean,
+        defaultRepo: String
+    ): EmailAuthResult {
+        var conn: HttpURLConnection? = null
+        return try {
+            val encodedKey = URLEncoder.encode(API_KEY, "UTF-8")
+            val endpoint = if (isSignUp) "signUp" else "signInWithPassword"
+            val urlStr =
+                "https://identitytoolkit.googleapis.com/v1/accounts:\$endpoint?key=\$encodedKey"
+
+            val payload = JSONObject().apply {
+                put("email", email)
+                put("password", password)
+                put("returnSecureToken", true)
+            }.toString().toByteArray(Charsets.UTF_8)
+
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 9000
+                readTimeout = 9000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+            }
+            conn.outputStream.use { it.write(payload) }
+
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            conn.disconnect()
+            conn = null
+
+            if (code !in 200..299) {
+                val rawErr = try {
+                    JSONObject(body).optJSONObject("error")?.optString("message", "").orEmpty()
+                } catch (_: Exception) {
+                    ""
+                }
+                return EmailAuthResult(
+                    success = false,
+                    message = mapFirebaseAuthError(rawErr, isSignUp)
+                )
+            }
+
+            val root = JSONObject(body)
+            val idToken = root.optString("idToken", "").trim()
+            val uid = root.optString("localId", "").trim()
+            val signedEmail = root.optString("email", email).trim().ifBlank { email }
+
+            if (idToken.isEmpty() || uid.isEmpty()) {
+                return EmailAuthResult(
+                    success = false,
+                    message = "Không nhận được mã phiên xác thực từ Firebase."
+                )
+            }
+
+            fetchOrCreateUserSyncChannel(uid, idToken, signedEmail, defaultRepo)
+        } catch (e: Exception) {
+            val errMsg = e.message ?: "Không xác định"
+            EmailAuthResult(
+                success = false,
+                message = "Lỗi kết nối mạng: \$errMsg"
+            )
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun mapFirebaseAuthError(rawCode: String, isSignUp: Boolean): String {
+        val code = rawCode.uppercase(Locale.US)
+        return when {
+            code.contains("INVALID_LOGIN_CREDENTIALS") ||
+                code.contains("EMAIL_NOT_FOUND") ||
+                code.contains("INVALID_PASSWORD") ->
+                "Email hoặc mật khẩu không chính xác."
+            code.contains("EMAIL_EXISTS") ->
+                "Email này đã được đăng ký. Hãy chuyển sang tab Đăng nhập."
+            code.contains("WEAK_PASSWORD") ->
+                "Mật khẩu quá yếu. Vui lòng nhập tối thiểu 6 ký tự."
+            code.contains("INVALID_EMAIL") ->
+                "Địa chỉ email không hợp lệ."
+            code.contains("OPERATION_NOT_ALLOWED") ->
+                "Chưa bật phương thức Email/Mật khẩu trong Firebase Console."
+            code.contains("TOO_MANY_ATTEMPTS") ->
+                "Thử quá nhiều lần. Vui lòng đợi ít phút rồi thử lại."
+            code.contains("USER_DISABLED") ->
+                "Tài khoản này đã bị vô hiệu hóa."
+            rawCode.isNotBlank() ->
+                (if (isSignUp) "Đăng ký thất bại: " else "Đăng nhập thất bại: ") + rawCode
+            else ->
+                if (isSignUp) "Không thể tạo tài khoản. Vui lòng thử lại." else "Không thể đăng nhập. Vui lòng thử lại."
+        }
+    }
+
+    private fun fetchOrCreateUserSyncChannel(
+        uid: String,
+        idToken: String,
+        email: String,
+        defaultRepo: String
+    ): EmailAuthResult {
+        var conn: HttpURLConnection? = null
+        try {
+            val encodedDb = URLEncoder.encode(DATABASE_ID, "UTF-8")
+            val encodedUid = URLEncoder.encode(uid, "UTF-8")
+            val encodedKey = URLEncoder.encode(API_KEY, "UTF-8")
+            val getUrl =
+                "https://firestore.googleapis.com/v1/projects/\$PROJECT_ID/databases/\$encodedDb/documents/workspaces/\$encodedUid?key=\$encodedKey"
+
+            conn = (URL(getUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8000
+                readTimeout = 8000
+                setRequestProperty("Authorization", "Bearer \$idToken")
+                setRequestProperty("Accept", "application/json")
+            }
+
+            val code = conn.responseCode
+            if (code == 200) {
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                conn = null
+                val fields = JSONObject(body).optJSONObject("fields")
+                if (fields != null) {
+                    val existingChannel = readString(fields, "syncChannelId", "")
+                    val existingRepo = readString(fields, "apkRepo", defaultRepo)
+                    if (QrAuthHelper.isValidChannelId(existingChannel)) {
+                        return EmailAuthResult(
+                            success = true,
+                            channelId = existingChannel,
+                            apkRepo = existingRepo,
+                            email = email,
+                            message = "Đăng nhập thành công!"
+                        )
+                    }
+                }
+            } else if (code != 404) {
+                conn.disconnect()
+                conn = null
+                return EmailAuthResult(
+                    success = false,
+                    message = "Không thể tải không gian đồng bộ trên Firebase (HTTP \$code)."
+                )
+            } else {
+                conn.disconnect()
+                conn = null
+            }
+
+            // Brand-new account: create both /workspaces/{uid} and /syncChannels/{channelId} atomically
+            val newChannelId = generateRandomChannelId()
+            val safeRepo = defaultRepo.replace(Regex("[^a-zA-Z0-9_./-]"), "").take(120)
+            val commitUrl =
+                "https://firestore.googleapis.com/v1/projects/\$PROJECT_ID/databases/\$encodedDb/documents:commit?key=\$encodedKey"
+
+            val defaultTapPoint = JSONObject().put(
+                "mapValue",
+                JSONObject().put(
+                    "fields",
+                    JSONObject().apply {
+                        put("id", JSONObject().put("stringValue", "tap-default-1"))
+                        put("label", JSONObject().put("stringValue", "Nút Xác nhận"))
+                        put("xPercent", JSONObject().put("doubleValue", 50.0))
+                        put("yPercent", JSONObject().put("doubleValue", 86.0))
+                        put("holdMs", JSONObject().put("integerValue", "60"))
+                        put("afterDelayMs", JSONObject().put("integerValue", "0"))
+                    }
+                )
+            )
+            val pointsArray = JSONObject().put(
+                "arrayValue",
+                JSONObject().put("values", JSONArray().put(defaultTapPoint))
+            )
+
+            val runnerConfigMap = JSONObject().put(
+                "mapValue",
+                JSONObject().put(
+                    "fields",
+                    JSONObject().apply {
+                        put("intervalMs", JSONObject().put("integerValue", "1200"))
+                        put("rowStep", JSONObject().put("integerValue", "1"))
+                        put("repeatByQuantity", JSONObject().put("booleanValue", true))
+                        put("qtyStep", JSONObject().put("integerValue", "1"))
+                        put("blankFlashMs", JSONObject().put("integerValue", "150"))
+                        put("formatMode", JSONObject().put("stringValue", "code_only"))
+                        put("delimiter", JSONObject().put("stringValue", "|"))
+                        put("loop", JSONObject().put("booleanValue", false))
+                        put("beepEnabled", JSONObject().put("booleanValue", true))
+                        put("qrSize", JSONObject().put("integerValue", "250"))
+                        put("errorCorrection", JSONObject().put("stringValue", "M"))
+                    }
+                )
+            )
+
+            val autoClickProfileMap = JSONObject().put(
+                "mapValue",
+                JSONObject().put(
+                    "fields",
+                    JSONObject().apply {
+                        put("screenWidth", JSONObject().put("integerValue", "1080"))
+                        put("screenHeight", JSONObject().put("integerValue", "2400"))
+                        put("syncWithQr", JSONObject().put("booleanValue", true))
+                        put("customIntervalMs", JSONObject().put("integerValue", "1200"))
+                        put("customTotalClicks", JSONObject().put("integerValue", "15"))
+                        put("startDelayMs", JSONObject().put("integerValue", "3000"))
+                        put("offsetAfterQrMs", JSONObject().put("integerValue", "250"))
+                        put("randomJitterPx", JSONObject().put("integerValue", "3"))
+                        put("points", pointsArray)
+                    }
+                )
+            )
+
+            val wsFields = JSONObject().apply {
+                put("ownerId", JSONObject().put("stringValue", uid))
+                put("syncChannelId", JSONObject().put("stringValue", newChannelId))
+                put("apkRepo", JSONObject().put("stringValue", safeRepo))
+                put("items", JSONObject().put("arrayValue", JSONObject()))
+                put("runnerConfig", runnerConfigMap)
+                put("autoClickProfile", autoClickProfileMap)
+            }
+
+            val chFields = JSONObject().apply {
+                put("ownerId", JSONObject().put("stringValue", uid))
+                put("intervalMs", JSONObject().put("integerValue", "1200"))
+                put("totalClicks", JSONObject().put("integerValue", "15"))
+                put("startDelayMs", JSONObject().put("integerValue", "3000"))
+                put("offsetAfterQrMs", JSONObject().put("integerValue", "250"))
+                put("randomJitterPx", JSONObject().put("integerValue", "3"))
+                put("screenWidth", JSONObject().put("integerValue", "1080"))
+                put("screenHeight", JSONObject().put("integerValue", "2400"))
+                put("productCount", JSONObject().put("integerValue", "0"))
+                put("rowStep", JSONObject().put("integerValue", "1"))
+                put("qtyStep", JSONObject().put("integerValue", "1"))
+                put("repeatByQuantity", JSONObject().put("booleanValue", true))
+                put("points", pointsArray)
+                put("apkRepo", JSONObject().put("stringValue", safeRepo))
+            }
+
+            val timestamps = JSONArray()
+                .put(JSONObject().put("fieldPath", "createdAt").put("setToServerValue", "REQUEST_TIME"))
+                .put(JSONObject().put("fieldPath", "updatedAt").put("setToServerValue", "REQUEST_TIME"))
+
+            val wsWrite = JSONObject().apply {
+                put(
+                    "update",
+                    JSONObject()
+                        .put("name", "projects/\$PROJECT_ID/databases/\$DATABASE_ID/documents/workspaces/\$uid")
+                        .put("fields", wsFields)
+                )
+                put("updateTransforms", timestamps)
+            }
+
+            val chWrite = JSONObject().apply {
+                put(
+                    "update",
+                    JSONObject()
+                        .put("name", "projects/\$PROJECT_ID/databases/\$DATABASE_ID/documents/syncChannels/\$newChannelId")
+                        .put("fields", chFields)
+                )
+                put("updateTransforms", timestamps)
+            }
+
+            val commitBytes = JSONObject()
+                .put("writes", JSONArray().put(wsWrite).put(chWrite))
+                .toString()
+                .toByteArray(Charsets.UTF_8)
+
+            conn = (URL(commitUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 9000
+                readTimeout = 9000
+                doOutput = true
+                setRequestProperty("Authorization", "Bearer \$idToken")
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+            }
+            conn.outputStream.use { it.write(commitBytes) }
+
+            val commitCode = conn.responseCode
+            return if (commitCode in 200..299) {
+                EmailAuthResult(
+                    success = true,
+                    channelId = newChannelId,
+                    apkRepo = safeRepo,
+                    email = email,
+                    message = "Khởi tạo tài khoản & đăng nhập thành công!"
+                )
+            } else {
+                EmailAuthResult(
+                    success = false,
+                    message = "Không thể khởi tạo kênh đồng bộ trên Firebase (HTTP \$commitCode)."
+                )
+            }
+        } catch (e: Exception) {
+            val errMsg = e.message ?: "Không xác định"
+            return EmailAuthResult(
+                success = false,
+                message = "Lỗi khởi tạo kênh đồng bộ: \$errMsg"
+            )
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun generateRandomChannelId(): String {
+        val alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+        val random = SecureRandom()
+        val sb = StringBuilder("qrb_")
+        repeat(20) {
+            sb.append(alphabet[random.nextInt(alphabet.length)])
+        }
+        return sb.toString()
     }
 
     private fun readInt(fields: JSONObject, key: String, fallback: Int): Int {
@@ -1936,18 +2288,27 @@ import java.net.URLEncoder
 
 object QrAuthHelper {
 
+    const val DEFAULT_WEB_APP_URL = "${safeWebAppUrl}"
+
     private const val PREFS_NAME = "qrbatch_qr_auth_prefs"
     private const val KEY_ACCOUNT_LABEL = "qr_account_label"
     private const val KEY_LOGGED_IN = "qr_logged_in"
+    private const val KEY_AUTH_PROVIDER = "qr_auth_provider"
 
     data class QrAccountData(
         val channelId: String,
         val apkRepo: String = "",
-        val accountLabel: String = ""
+        val accountLabel: String = "",
+        val provider: String = "qr"
     )
 
     private val channelRegex = Regex("^[a-zA-Z0-9_-]{16,64}\$")
     private val webSessionRegex = Regex("^qrs_[a-zA-Z0-9_-]{20,60}\$")
+
+    fun buildGoogleAuthUrl(): String {
+        val base = DEFAULT_WEB_APP_URL.trim().trimEnd('/')
+        return "\$base/?mobile_auth=google"
+    }
 
     fun isValidChannelId(id: String): Boolean = channelRegex.matches(id.trim())
 
@@ -1978,7 +2339,7 @@ object QrAuthHelper {
             return QrAccountData(channelId = text)
         }
 
-        // 2. URI format: qrbatch://pair?c=...&r=...&n=...
+        // 2. URI format: qrbatch://pair?c=...&r=...&n=...&provider=google
         if (text.startsWith("qrbatch://") || text.startsWith("http://") || text.startsWith("https://")) {
             return try {
                 val uri = Uri.parse(text)
@@ -1986,7 +2347,13 @@ object QrAuthHelper {
                 if (!isValidChannelId(channel)) return null
                 val repo = (uri.getQueryParameter("r") ?: "").trim()
                 val label = (uri.getQueryParameter("n") ?: "").trim().take(80)
-                QrAccountData(channelId = channel, apkRepo = repo, accountLabel = label)
+                val provider = (uri.getQueryParameter("provider") ?: "qr").trim().lowercase()
+                QrAccountData(
+                    channelId = channel,
+                    apkRepo = repo,
+                    accountLabel = label,
+                    provider = if (provider == "google") "google" else "qr"
+                )
             } catch (_: Exception) {
                 null
             }
@@ -2000,7 +2367,13 @@ object QrAuthHelper {
                 if (!isValidChannelId(channel)) return null
                 val repo = obj.optString("r", obj.optString("apkRepo", "")).trim()
                 val label = obj.optString("n", obj.optString("accountLabel", "")).trim().take(80)
-                QrAccountData(channelId = channel, apkRepo = repo, accountLabel = label)
+                val provider = obj.optString("provider", "qr").trim().lowercase()
+                QrAccountData(
+                    channelId = channel,
+                    apkRepo = repo,
+                    accountLabel = label,
+                    provider = if (provider == "google") "google" else "qr"
+                )
             } catch (_: Exception) {
                 null
             }
@@ -2014,12 +2387,23 @@ object QrAuthHelper {
         if (data.apkRepo.contains("/")) {
             AppUpdater.saveGithubRepo(context, data.apkRepo)
         }
-        val label = data.accountLabel.ifBlank { "Tài khoản QR (\${data.channelId.take(10)})" }
+        val label = data.accountLabel.ifBlank { "Tài khoản QRBatch (\${data.channelId.take(10)})" }
+        val normalizedProvider = when (data.provider.trim().lowercase()) {
+            "google" -> "google"
+            "password" -> "password"
+            else -> "qr"
+        }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_LOGGED_IN, true)
             .putString(KEY_ACCOUNT_LABEL, label)
+            .putString(KEY_AUTH_PROVIDER, normalizedProvider)
             .apply()
+    }
+
+    fun getAuthProvider(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_AUTH_PROVIDER, "password").orEmpty().ifBlank { "password" }
     }
 
     fun getAccountLabel(context: Context): String {
@@ -2041,6 +2425,7 @@ object QrAuthHelper {
             .edit()
             .putBoolean(KEY_LOGGED_IN, false)
             .remove(KEY_ACCOUNT_LABEL)
+            .remove(KEY_AUTH_PROVIDER)
             .apply()
         FirebaseSyncClient.saveChannelId(context, "")
     }
@@ -2256,7 +2641,6 @@ class MainActivity : AppCompatActivity() {
     private var welcomeOverlay: LinearLayout? = null
     private lateinit var qrAccountStatusText: TextView
     private lateinit var scanQrLoginBtn: TextView
-    private lateinit var showWebQrBtn: TextView
     private lateinit var logoutQrBtn: TextView
     private lateinit var launchBtn: TextView
 
@@ -2287,46 +2671,29 @@ class MainActivity : AppCompatActivity() {
         val raw = result.contents?.trim().orEmpty()
         if (raw.isEmpty()) return@registerForActivityResult
 
-        // 1. Check if this is a Web Login QR (qrbatch://weblogin?s=qrs_...)
+        // Mobile app uses its square QR camera strictly to approve Web Login QR (qrbatch://weblogin?s=qrs_...)
         val webSessionId = QrAuthHelper.parseWebLoginSessionId(raw)
-        if (webSessionId != null) {
-            if (!QrAuthHelper.isLoggedIn(this)) {
-                AlertDialog.Builder(this)
-                    .setTitle("App điện thoại chưa đăng nhập")
-                    .setMessage(
-                        "Để quét mã QR đăng nhập cho Web, ứng dụng trên điện thoại cần đăng nhập trước. " +
-                            "Hãy đăng nhập Google trên Web 1 lần rồi quét mã QR ghép nối điện thoại."
-                    )
-                    .setPositiveButton("Đã hiểu", null)
-                    .show()
-                return@registerForActivityResult
-            }
-            promptConfirmWebQrLogin(webSessionId)
-            return@registerForActivityResult
-        }
-
-        // 2. Otherwise parse as Mobile Pairing QR (qrbatch://pair?c=...)
-        val parsed = QrAuthHelper.parseQrPayload(raw)
-        if (parsed == null) {
+        if (webSessionId == null) {
             Toast.makeText(
                 this,
-                "Mã QR không phải mã đăng nhập QRBatch. Hãy mở mục Đăng nhập QR trên web QRBatch.",
+                "Mã QR không phải mã đăng nhập Web QRBatch. Hãy mở tab Mã QR App trên trình duyệt máy tính.",
                 Toast.LENGTH_LONG
             ).show()
             return@registerForActivityResult
         }
 
-        QrAuthHelper.saveAccount(this, parsed)
-        channelInput.setText(parsed.channelId)
-        refreshQrAccountUi()
-        dismissWelcomeScreen()
-        updateAccessGates()
-        Toast.makeText(
-            this,
-            "Đăng nhập QR thành công! Đang đồng bộ dữ liệu...",
-            Toast.LENGTH_SHORT
-        ).show()
-        triggerFirebaseSync(forceApply = true, showToast = true)
+        if (!QrAuthHelper.isLoggedIn(this)) {
+            AlertDialog.Builder(this)
+                .setTitle("App điện thoại chưa đăng nhập")
+                .setMessage(
+                    "Vui lòng đăng nhập trên ứng dụng bằng Email/Mật khẩu hoặc Google trước khi quét mã QR cho Web."
+                )
+                .setPositiveButton("Đã hiểu", null)
+                .show()
+            return@registerForActivityResult
+        }
+
+        promptConfirmWebQrLogin(webSessionId)
     }
 
     private val pollRunnable = object : Runnable {
@@ -2803,12 +3170,12 @@ class MainActivity : AppCompatActivity() {
         content.addView(timingCard)
 
         // ============================================================
-        // CARD 3: QR LOGIN & FAST SYNC (Camera QR Scan + Firebase + JSON)
+        // CARD 3: ACCOUNT & WEB QR APPROVAL + FIREBASE SYNC
         // ============================================================
         val syncCard = makeCardContainer()
 
         syncCard.addView(TextView(this).apply {
-            text = "3. Đăng nhập QR & Đồng bộ Web"
+            text = "3. Tài khoản & Đồng bộ Web"
             textSize = 15.5f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor(pal.textPrimary))
@@ -2816,25 +3183,17 @@ class MainActivity : AppCompatActivity() {
         })
 
         qrAccountStatusText = TextView(this).apply {
-            text = "Chưa đăng nhập QR — bấm nút dưới để quét mã trên web QRBatch"
+            text = "Chưa đăng nhập tài khoản"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor(pal.summaryAccent))
-            setPadding(0, 0, 0, dp(8f))
+            setPadding(0, 0, 0, dp(10f))
         }
         syncCard.addView(qrAccountStatusText)
 
-        val qrActionRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10f) }
-        }
-
         scanQrLoginBtn = TextView(this).apply {
-            text = "Quét QR đăng nhập Web"
-            textSize = 12.5f
+            text = "Quét QR đăng nhập cho Web"
+            textSize = 13.5f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
@@ -2842,25 +3201,27 @@ class MainActivity : AppCompatActivity() {
                 GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(Color.parseColor("#2563EB"), Color.parseColor("#1D4ED8"))
             ).apply { cornerRadius = dp(12f).toFloat() }
-            layoutParams = LinearLayout.LayoutParams(0, dp(44f), 1.3f)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(46f)
+            ).apply { bottomMargin = dp(8f) }
             setOnClickListener { launchQrLoginScanner() }
         }
+        syncCard.addView(scanQrLoginBtn)
 
-        showWebQrBtn = makeSecondaryButton("Mã QR máy này") {
-            showMobileQrForWebDialog()
+        val googleCardBtn = makeGoogleSignInButton("Đổi sang tài khoản Google") {
+            launchGoogleSignIn()
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(44f), 0.9f).apply {
-                leftMargin = dp(8f)
-            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(44f)
+            ).apply { bottomMargin = dp(10f) }
         }
-
-        qrActionRow.addView(scanQrLoginBtn)
-        qrActionRow.addView(showWebQrBtn)
-        syncCard.addView(qrActionRow)
+        syncCard.addView(googleCardBtn)
 
         logoutQrBtn = TextView(this).apply {
-            text = "Đăng xuất phiên QR hiện tại"
-            textSize = 11.5f
+            text = "Đăng xuất tài khoản"
+            textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor("#F87171"))
             setPadding(0, 0, 0, dp(8f))
@@ -2873,7 +3234,7 @@ class MainActivity : AppCompatActivity() {
                 channelInput.setText("")
                 refreshQrAccountUi()
                 updateAccessGates()
-                Toast.makeText(this@MainActivity, "Đã đăng xuất phiên QR.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, "Đã đăng xuất tài khoản.", Toast.LENGTH_SHORT).show()
             }
         }
         syncCard.addView(logoutQrBtn)
@@ -2887,7 +3248,7 @@ class MainActivity : AppCompatActivity() {
         syncCard.addView(firebaseStatusText)
 
         syncCard.addView(TextView(this).apply {
-            text = "Mã kênh đồng bộ Firebase (tự điền sau khi quét QR)"
+            text = "Mã kênh đồng bộ Firebase (tự gắn theo tài khoản)"
             textSize = 11.5f
             setTextColor(Color.parseColor(pal.textSecondary))
             setPadding(0, 0, 0, dp(5f))
@@ -3080,12 +3441,19 @@ class MainActivity : AppCompatActivity() {
         refreshOverlayButtonState()
         refreshQrAccountUi()
         updateAccessGates()
+        handleIncomingAuthIntent(intent)
         checkAppUpdate(manual = false)
 
         val hasSeenWelcome = uiPrefs.getBoolean("has_seen_welcome", false)
-        if (!hasSeenWelcome) {
+        if (!hasSeenWelcome && !QrAuthHelper.isLoggedIn(this)) {
             showWelcomeScreen()
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingAuthIntent(intent)
     }
 
     override fun onResume() {
@@ -3105,6 +3473,49 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         pollHandler.removeCallbacks(pollRunnable)
         super.onPause()
+    }
+
+    private fun handleIncomingAuthIntent(incomingIntent: Intent?) {
+        val rawUri = incomingIntent?.data?.toString()?.trim().orEmpty()
+        if (rawUri.isEmpty() || !rawUri.startsWith("qrbatch://pair")) return
+
+        val parsed = QrAuthHelper.parseQrPayload(rawUri) ?: return
+        QrAuthHelper.saveAccount(this, parsed)
+        channelInput.setText(parsed.channelId)
+        refreshQrAccountUi()
+        dismissWelcomeScreen()
+        updateAccessGates()
+
+        val label = QrAuthHelper.getAccountLabel(this)
+        val method = if (parsed.provider == "google") "Google" else "QR"
+        Toast.makeText(
+            this,
+            "Đăng nhập \$method thành công (\$label)! Đang đồng bộ Firebase...",
+            Toast.LENGTH_LONG
+        ).show()
+        triggerFirebaseSync(forceApply = true, showToast = false)
+
+        // Clear consumed data so rotation/recreate doesn't re-trigger toast
+        incomingIntent?.data = null
+    }
+
+    private fun launchGoogleSignIn() {
+        try {
+            val authUrl = QrAuthHelper.buildGoogleAuthUrl()
+            val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(authUrl))
+            startActivity(browserIntent)
+            Toast.makeText(
+                this,
+                "Đang mở trình duyệt để đăng nhập Google...",
+                Toast.LENGTH_SHORT
+            ).show()
+        } catch (_: Exception) {
+            Toast.makeText(
+                this,
+                "Không tìm thấy trình duyệt trên máy để mở đăng nhập Google.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun launchQrLoginScanner() {
@@ -3227,15 +3638,100 @@ class MainActivity : AppCompatActivity() {
         })
 
         card.addView(TextView(this).apply {
-            text = "Bạn cần đăng nhập tài khoản trước khi cấp quyền và sử dụng QRBatch Auto Click. Mở web QRBatch trên máy tính → đăng nhập Google → bấm Đăng nhập QR rồi quét mã bằng nút bên dưới."
+            text = "Đăng nhập bằng tài khoản Email & Mật khẩu hoặc Google để đồng bộ dữ liệu và sử dụng QRBatch Auto Click."
             textSize = 13f
             setTextColor(Color.parseColor(pal.textSecondary))
             setLineSpacing(dp(4f).toFloat(), 1f)
-            setPadding(0, dp(8f), 0, dp(18f))
+            setPadding(0, dp(8f), 0, dp(16f))
         })
 
-        val scanBtn = TextView(this).apply {
-            text = "Quét mã QR đăng nhập"
+        var isSignUpMode = false
+        var isSubmitting = false
+
+        // Segmented toggle: Đăng nhập / Đăng ký mới
+        val modeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = makeRoundedBg(pal.inputBg, 12f, pal.inputBorder)
+            setPadding(dp(4f), dp(4f), dp(4f), dp(4f))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(14f) }
+        }
+        val signInTabBtn = TextView(this).apply {
+            text = "Đăng nhập"
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(8f), dp(9f), dp(8f), dp(9f))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val signUpTabBtn = TextView(this).apply {
+            text = "Đăng ký mới"
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(8f), dp(9f), dp(8f), dp(9f))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        modeRow.addView(signInTabBtn)
+        modeRow.addView(signUpTabBtn)
+        card.addView(modeRow)
+
+        card.addView(TextView(this).apply {
+            text = "Email"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(pal.textSecondary))
+            setPadding(0, 0, 0, dp(6f))
+        })
+
+        val emailInput = EditText(this).apply {
+            hint = "name@example.com"
+            textSize = 14f
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            setTextColor(Color.parseColor(pal.textPrimary))
+            setHintTextColor(Color.parseColor(pal.textMuted))
+            background = makeRoundedBg(pal.inputBg, 12f, pal.inputBorder)
+            setPadding(dp(12f), dp(11f), dp(12f), dp(11f))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10f) }
+        }
+        card.addView(emailInput)
+
+        card.addView(TextView(this).apply {
+            text = "Mật khẩu"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(pal.textSecondary))
+            setPadding(0, 0, 0, dp(6f))
+        })
+
+        val passwordInput = EditText(this).apply {
+            hint = "Nhập mật khẩu (tối thiểu 6 ký tự)"
+            textSize = 14f
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setTextColor(Color.parseColor(pal.textPrimary))
+            setHintTextColor(Color.parseColor(pal.textMuted))
+            background = makeRoundedBg(pal.inputBg, 12f, pal.inputBorder)
+            setPadding(dp(12f), dp(11f), dp(12f), dp(11f))
+        }
+        card.addView(passwordInput)
+
+        val loginStatusText = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.parseColor("#F87171"))
+            setPadding(0, dp(8f), 0, 0)
+            visibility = View.GONE
+        }
+        card.addView(loginStatusText)
+
+        val emailSubmitBtn = TextView(this).apply {
+            text = "Đăng nhập bằng Mật khẩu"
             textSize = 14.5f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -3246,78 +3742,141 @@ class MainActivity : AppCompatActivity() {
                 intArrayOf(Color.parseColor("#2563EB"), Color.parseColor("#1D4ED8"))
             ).apply { cornerRadius = dp(14f).toFloat() }
             setPadding(dp(16f), dp(13f), dp(16f), dp(13f))
-            setOnClickListener { launchQrLoginScanner() }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(50f)
+            ).apply { topMargin = dp(12f) }
         }
-        card.addView(scanBtn)
+        card.addView(emailSubmitBtn)
 
-        card.addView(makeDivider(topDp = 18f, bottomDp = 14f))
-
-        card.addView(TextView(this).apply {
-            text = "Hoặc nhập Mã kênh đồng bộ thủ công:"
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.textSecondary))
-            setPadding(0, 0, 0, dp(8f))
-        })
-
-        val manualChannelInput = EditText(this).apply {
-            val prefill = FirebaseSyncClient.getChannelId(this@MainActivity)
-            if (QrAuthHelper.isValidChannelId(prefill)) {
-                setText(prefill)
+        fun applyAuthModeUi() {
+            if (isSignUpMode) {
+                signInTabBtn.background = null
+                signInTabBtn.setTextColor(Color.parseColor(pal.textSecondary))
+                signUpTabBtn.background = makeRoundedBg("#2563EB", 9f)
+                signUpTabBtn.setTextColor(Color.WHITE)
+                emailSubmitBtn.text = if (isSubmitting) "Đang tạo tài khoản..." else "Tạo tài khoản & Đăng nhập"
+            } else {
+                signUpTabBtn.background = null
+                signUpTabBtn.setTextColor(Color.parseColor(pal.textSecondary))
+                signInTabBtn.background = makeRoundedBg("#2563EB", 9f)
+                signInTabBtn.setTextColor(Color.WHITE)
+                emailSubmitBtn.text = if (isSubmitting) "Đang xác thực..." else "Đăng nhập bằng Mật khẩu"
             }
-            hint = "qrb_xxxxxxxxxxxxxxxxxxxx"
-            textSize = 13f
-            typeface = Typeface.MONOSPACE
-            isSingleLine = true
-            setTextColor(Color.parseColor(pal.textPrimary))
-            setHintTextColor(Color.parseColor(pal.textMuted))
-            background = makeRoundedBg(pal.inputBg, 12f, pal.inputBorder)
-            setPadding(dp(12f), dp(11f), dp(12f), dp(11f))
         }
-        card.addView(manualChannelInput)
+        applyAuthModeUi()
 
-        val loginStatusText = TextView(this).apply {
-            textSize = 12f
-            setTextColor(Color.parseColor("#F87171"))
-            setPadding(0, dp(8f), 0, 0)
-            visibility = View.GONE
+        signInTabBtn.setOnClickListener {
+            if (isSubmitting) return@setOnClickListener
+            isSignUpMode = false
+            loginStatusText.visibility = View.GONE
+            applyAuthModeUi()
         }
-        card.addView(loginStatusText)
+        signUpTabBtn.setOnClickListener {
+            if (isSubmitting) return@setOnClickListener
+            isSignUpMode = true
+            loginStatusText.visibility = View.GONE
+            applyAuthModeUi()
+        }
 
-        val manualLoginBtn = makeSecondaryButton("Xác thực mã kênh & Đăng nhập") {
-            val raw = manualChannelInput.text?.toString().orEmpty().trim()
-            val parsed = QrAuthHelper.parseQrPayload(raw)
-            if (parsed == null) {
-                loginStatusText.text = "Mã kênh không hợp lệ. Vui lòng quét mã QR hoặc nhập đúng mã kênh qrb_..."
+        emailSubmitBtn.setOnClickListener {
+            if (isSubmitting) return@setOnClickListener
+            val emailVal = emailInput.text?.toString().orEmpty().trim()
+            val passVal = passwordInput.text?.toString().orEmpty()
+            if (emailVal.isEmpty() || !emailVal.contains("@") || !emailVal.contains(".")) {
+                loginStatusText.text = "Vui lòng nhập địa chỉ email hợp lệ."
                 loginStatusText.setTextColor(Color.parseColor("#F87171"))
                 loginStatusText.visibility = View.VISIBLE
-                return@makeSecondaryButton
+                return@setOnClickListener
             }
-            loginStatusText.text = "Đang xác thực mã kênh trên Firebase..."
+            if (passVal.length < 6) {
+                loginStatusText.text = "Mật khẩu cần tối thiểu 6 ký tự."
+                loginStatusText.setTextColor(Color.parseColor("#F87171"))
+                loginStatusText.visibility = View.VISIBLE
+                return@setOnClickListener
+            }
+
+            isSubmitting = true
+            emailSubmitBtn.alpha = 0.7f
+            applyAuthModeUi()
+            loginStatusText.text = if (isSignUpMode) "Đang tạo tài khoản trên Firebase..." else "Đang xác thực tài khoản..."
             loginStatusText.setTextColor(Color.parseColor(pal.summaryAccent))
             loginStatusText.visibility = View.VISIBLE
 
-            FirebaseSyncClient.saveChannelId(this@MainActivity, parsed.channelId)
-            FirebaseSyncClient.fetchLatest(this@MainActivity, forceApply = true) { res ->
-                if (res.success) {
-                    QrAuthHelper.saveAccount(this@MainActivity, parsed)
-                    channelInput.setText(parsed.channelId)
+            FirebaseSyncClient.authenticateWithEmailPassword(
+                context = this@MainActivity,
+                email = emailVal,
+                password = passVal,
+                isSignUp = isSignUpMode
+            ) { res ->
+                isSubmitting = false
+                emailSubmitBtn.alpha = 1f
+                applyAuthModeUi()
+                if (res.success && QrAuthHelper.isValidChannelId(res.channelId)) {
+                    QrAuthHelper.saveAccount(
+                        this@MainActivity,
+                        QrAuthHelper.QrAccountData(
+                            channelId = res.channelId,
+                            apkRepo = res.apkRepo,
+                            accountLabel = res.email.ifBlank { emailVal },
+                            provider = "password"
+                        )
+                    )
+                    channelInput.setText(res.channelId)
                     refreshQrAccountUi()
                     updateAccessGates()
-                    Toast.makeText(this@MainActivity, "Đăng nhập thành công!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Đăng nhập thành công!",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    triggerFirebaseSync(forceApply = true, showToast = false)
                 } else {
                     loginStatusText.text = res.message
                     loginStatusText.setTextColor(Color.parseColor("#F87171"))
                     loginStatusText.visibility = View.VISIBLE
                 }
             }
+        }
+
+        // Divider between Email/Password and Google
+        val orRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(18f)
+                bottomMargin = dp(14f)
+            }
+        }
+        orRow.addView(View(this).apply {
+            setBackgroundColor(Color.parseColor(pal.divider))
+            layoutParams = LinearLayout.LayoutParams(0, dp(1f), 1f)
+        })
+        orRow.addView(TextView(this).apply {
+            text = "Hoặc"
+            textSize = 11.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(pal.textMuted))
+            setPadding(dp(12f), 0, dp(12f), 0)
+        })
+        orRow.addView(View(this).apply {
+            setBackgroundColor(Color.parseColor(pal.divider))
+            layoutParams = LinearLayout.LayoutParams(0, dp(1f), 1f)
+        })
+        card.addView(orRow)
+
+        val googleBtn = makeGoogleSignInButton("Đăng nhập bằng Google") {
+            launchGoogleSignIn()
         }.apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(44f)
-            ).apply { topMargin = dp(10f) }
+                dp(50f)
+            )
         }
-        card.addView(manualLoginBtn)
+        card.addView(googleBtn)
 
         col.addView(card)
         scroll.addView(col)
@@ -3574,64 +4133,24 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun showMobileQrForWebDialog() {
-        val pairUri = QrAuthHelper.buildPairUri(this)
-        if (pairUri.isBlank()) {
-            Toast.makeText(
-                this,
-                "Bạn chưa đăng nhập phiên QR. Hãy bấm “Quét QR đăng nhập” trước.",
-                Toast.LENGTH_SHORT
-            ).show()
-            return
-        }
-        val bmp = QrAuthHelper.generateQrBitmap(pairUri, dp(230f))
-        if (bmp == null) {
-            Toast.makeText(this, "Không thể tạo ảnh mã QR.", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(20f), dp(18f), dp(20f), dp(10f))
-        }
-        val qrWrap = FrameLayout(this).apply {
-            background = makeRoundedBg("#FFFFFF", 14f, "#E2E8F0")
-            setPadding(dp(12f), dp(12f), dp(12f), dp(12f))
-        }
-        qrWrap.addView(ImageView(this).apply {
-            setImageBitmap(bmp)
-            layoutParams = FrameLayout.LayoutParams(dp(220f), dp(220f))
-        })
-        box.addView(qrWrap)
-        box.addView(TextView(this).apply {
-            text = "Dùng mã này để chia sẻ phiên sang điện thoại khác (hoặc dùng nút Quét QR đăng nhập Web để quét mã trên máy tính)."
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setPadding(0, dp(12f), 0, 0)
-        })
-
-        AlertDialog.Builder(this)
-            .setTitle("Mã QR tài khoản máy này")
-            .setView(box)
-            .setPositiveButton("Đóng", null)
-            .show()
-    }
-
     private fun refreshQrAccountUi() {
         val loggedIn = QrAuthHelper.isLoggedIn(this)
         val label = QrAuthHelper.getAccountLabel(this)
+        val provider = QrAuthHelper.getAuthProvider(this)
         if (loggedIn && label.isNotBlank()) {
-            qrAccountStatusText.text = "Đã đăng nhập: \$label — sẵn sàng quét QR đăng nhập cho Web"
+            val methodPrefix = when (provider) {
+                "google" -> "Đã đăng nhập Google"
+                "password" -> "Đã đăng nhập Email"
+                else -> "Đã đăng nhập"
+            }
+            qrAccountStatusText.text = "\$methodPrefix: \$label — sẵn sàng quét QR đăng nhập cho Web"
             qrAccountStatusText.setTextColor(Color.parseColor(pal.syncOkText))
-            scanQrLoginBtn.text = "Quét QR đăng nhập Web"
-            showWebQrBtn.alpha = 1f
+            scanQrLoginBtn.text = "Quét QR đăng nhập cho Web"
             logoutQrBtn.visibility = View.VISIBLE
         } else {
-            qrAccountStatusText.text = "Chưa đăng nhập — quét mã QR ghép nối từ Web để bắt đầu"
+            qrAccountStatusText.text = "Chưa đăng nhập — vui lòng đăng nhập bằng Email/Mật khẩu hoặc Google"
             qrAccountStatusText.setTextColor(Color.parseColor(pal.summaryAccent))
-            scanQrLoginBtn.text = "Quét QR đăng nhập"
-            showWebQrBtn.alpha = 0.6f
+            scanQrLoginBtn.text = "Quét QR đăng nhập cho Web"
             logoutQrBtn.visibility = View.GONE
         }
     }
@@ -3834,10 +4353,14 @@ class MainActivity : AppCompatActivity() {
                     primaryCta.setOnClickListener { dismissWelcomeScreen() }
                     secondaryCta.visibility = View.GONE
                 } else {
-                    primaryCta.text = "Quét mã QR để đăng nhập ngay"
+                    primaryCta.text = "Đăng nhập bằng Mật khẩu / Google"
                     primaryCta.setOnClickListener {
                         dismissWelcomeScreen()
-                        launchQrLoginScanner()
+                    }
+                    secondaryCta.text = "Đăng nhập nhanh bằng Google"
+                    secondaryCta.setOnClickListener {
+                        dismissWelcomeScreen()
+                        launchGoogleSignIn()
                     }
                     secondaryCta.visibility = View.VISIBLE
                 }
@@ -3869,8 +4392,8 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("Hướng dẫn nhanh QRBatch")
             .setMessage(
-                "1. Bật quyền Hiển thị trên ứng dụng khác và Dịch vụ Trợ năng.\\n\\n" +
-                    "2. Bấm “Quét QR đăng nhập” rồi đưa camera vào mã QR trên web QRBatch để kết nối & đồng bộ Firebase tức thì không cần mật khẩu.\\n\\n" +
+                "1. Đăng nhập tài khoản bằng Email/Mật khẩu hoặc Google và bật đủ 2 quyền (Hiển thị trên ứng dụng khác + Trợ năng).\\n\\n" +
+                    "2. Sau khi đăng nhập, bạn có thể bấm “Quét QR đăng nhập cho Web” để quét mã QR trên trình duyệt máy tính và đăng nhập Web tức thì.\\n\\n" +
                     "3. Bấm “Bật bảng điều khiển nổi”, kéo chấm xanh vào nút cần bấm rồi nhấn ▶ Chạy. Bấm “Ẩn” trên thanh nổi để thu gọn thành bong bóng."
             )
             .setPositiveButton("Đã hiểu", null)
@@ -4339,6 +4862,40 @@ class MainActivity : AppCompatActivity() {
             background = makeRoundedBg(pal.btnSecBg, 12f, pal.btnSecBorder)
             setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
             setOnClickListener { onClick() }
+        }
+    }
+
+    private fun makeGoogleSignInButton(label: String, onClick: () -> Unit): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = makeRoundedBg("#FFFFFF", 14f, "#CBD5E1", 1.2f)
+            setPadding(dp(16f), dp(10f), dp(16f), dp(10f))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+
+            addView(TextView(this@MainActivity).apply {
+                text = "G"
+                textSize = 15f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#4285F4"))
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(26f), dp(26f)).apply {
+                    rightMargin = dp(10f)
+                }
+            })
+
+            addView(TextView(this@MainActivity).apply {
+                text = label
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor("#0F172A"))
+            })
         }
     }
 }
