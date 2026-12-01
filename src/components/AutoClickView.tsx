@@ -126,6 +126,7 @@ export function AutoClickView({
   const [isDownloadingZip, setIsDownloadingZip] = useState(false);
   const [copiedJson, setCopiedJson] = useState(false);
   const [copiedChannel, setCopiedChannel] = useState(false);
+  const [copiedWorkflow, setCopiedWorkflow] = useState(false);
   const [showCodePreview, setShowCodePreview] = useState(false);
   const [activeCodeFile, setActiveCodeFile] = useState(
     'app/src/main/java/com/qrbatch/autoclick/AppUpdater.kt'
@@ -227,6 +228,24 @@ export function AutoClickView({
       sourceFiles.find((f) => f.path === activeCodeFile) ?? sourceFiles[0],
     [sourceFiles, activeCodeFile]
   );
+
+  const workflowFileContent = useMemo(
+    () =>
+      sourceFiles.find((f) => f.path === '.github/workflows/build-apk.yml')
+        ?.content ?? '',
+    [sourceFiles]
+  );
+
+  const handleCopyWorkflowYaml = async () => {
+    if (!workflowFileContent) return;
+    try {
+      await navigator.clipboard.writeText(workflowFileContent);
+      setCopiedWorkflow(true);
+      window.setTimeout(() => setCopiedWorkflow(false), 2000);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
 
   const clearSimTimers = () => {
     simTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -814,7 +833,7 @@ export function AutoClickView({
                 </div>
               </div>
             ) : (
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5">
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
                 <p className="text-xs text-slate-700 leading-relaxed">
                   {releaseLoading
                     ? `Đang kiểm tra bản phát hành APK trên ${apkRepo}...`
@@ -822,12 +841,45 @@ export function AutoClickView({
                       `Chưa có bản phát hành APK trên ${apkRepo}.`}
                 </p>
                 <p className="text-[11px] text-slate-500 leading-relaxed">
-                  Vì trình duyệt web không có sẵn Android SDK, chỉ cần bấm{' '}
-                  <strong>Tải gói mã nguồn build APK (.zip)</strong> bên dưới và
-                  đẩy lên repo GitHub 1 lần — GitHub Actions sẽ tự động biên dịch
-                  và phát hành link <strong>Tải trực tiếp file .APK</strong>{' '}
-                  ngay tại ô này.
+                  <strong>Mẹo khắc phục nhanh (Mac/Windows):</strong> Nếu bạn đã
+                  đẩy code lên GitHub và thấy Actions chạy xanh nhưng vẫn chưa có
+                  Release, đó là do thư mục ẩn{' '}
+                  <code className="font-mono text-slate-700">.github/</code> bị ẩn
+                  khi copy đè nên tệp{' '}
+                  <code className="font-mono text-slate-700">build-apk.yml</code>{' '}
+                  vẫn là bản cũ. Chỉ cần chép nội dung mới bên dưới và dán đè trực
+                  tiếp trên GitHub rồi bấm <strong>Commit changes</strong>:
                 </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyWorkflowYaml()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {copiedWorkflow ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Đã chép build-apk.yml mới</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Chép build-apk.yml mới</span>
+                      </>
+                    )}
+                  </button>
+                  {apkRepo && (
+                    <a
+                      href={`https://github.com/${apkRepo}/edit/main/.github/workflows/build-apk.yml`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Mở sửa trên GitHub</span>
+                    </a>
+                  )}
+                </div>
               </div>
             )}
 

@@ -3745,6 +3745,29 @@ jobs:
         with:
           gradle-version: 8.7
 
+      - name: Restore consistent Android debug signing keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: qrbatch-android-debug-keystore-v1
+
+      - name: Ensure Android debug keystore exists
+        run: |
+          mkdir -p ~/.android
+          if [ -n "\${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "\${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > ~/.android/debug.keystore
+          elif [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkey -v \\
+              -keystore ~/.android/debug.keystore \\
+              -storepass android \\
+              -alias androiddebugkey \\
+              -keypass android \\
+              -keyalg RSA \\
+              -keysize 2048 \\
+              -validity 10000 \\
+              -dname "CN=QRBatch Debug,O=QRBatch,C=VN"
+          fi
+
       - name: Build Debug APK
         run: gradle assembleDebug
 
