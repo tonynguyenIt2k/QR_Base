@@ -191,6 +191,14 @@ dependencies {
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".QrScanActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:stateNotNeeded="true"
+            android:theme="@style/Theme.QRBatchAutoClick"
+            android:windowSoftInputMode="stateAlwaysHidden" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="\${applicationId}.fileprovider"
@@ -249,6 +257,161 @@ dependencies {
     <string name="accessibility_service_label">QRBatch Auto Click Service</string>
     <string name="accessibility_service_desc">Tự động chạm theo nhịp đồng bộ với trình chạy mã QR QRBatch.</string>
 </resources>
+`;
+
+  const viewQrScannerXml = `<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <com.journeyapps.barcodescanner.BarcodeView
+        android:id="@+id/zxing_barcode_surface"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:zxing_framing_rect_width="256dp"
+        app:zxing_framing_rect_height="256dp" />
+
+    <com.journeyapps.barcodescanner.ViewfinderView
+        android:id="@+id/zxing_viewfinder_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:zxing_possible_result_points="#60A5FA"
+        app:zxing_result_view="#B0000000"
+        app:zxing_viewfinder_laser="#2563EB"
+        app:zxing_viewfinder_laser_visibility="true"
+        app:zxing_viewfinder_mask="#B3000000" />
+
+    <TextView
+        android:id="@+id/zxing_status_view"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:visibility="gone" />
+</merge>
+`;
+
+  const activityQrScanXml = `<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000">
+
+    <com.journeyapps.barcodescanner.DecoratedBarcodeView
+        android:id="@+id/zxing_barcode_scanner"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:zxing_framing_rect_width="256dp"
+        app:zxing_framing_rect_height="256dp"
+        app:zxing_preview_scaling_strategy="centerCrop"
+        app:zxing_use_texture_view="false"
+        app:zxing_scanner_layout="@layout/view_qr_scanner" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingTop="40dp"
+        android:paddingBottom="14dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:background="#99090D16">
+
+        <TextView
+            android:id="@+id/qr_scan_close_btn"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:gravity="center"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="← Quay lại"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="Quét mã QR"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/qr_scan_torch_btn"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:gravity="center"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="Đèn flash"
+            android:textColor="#93C5FD"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/qr_scan_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:gravity="center"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
+        android:paddingTop="20dp"
+        android:paddingBottom="34dp"
+        android:text="Đưa mã QR vào giữa khung hình vuông"
+        android:textColor="#F8FAFC"
+        android:textSize="14sp"
+        android:background="#99090D16" />
+</FrameLayout>
+`;
+
+  const qrScanActivityKt = `package com.qrbatch.autoclick
+
+import android.widget.TextView
+import com.journeyapps.barcodescanner.CaptureActivity
+import com.journeyapps.barcodescanner.DecoratedBarcodeView
+import com.journeyapps.barcodescanner.Size
+
+class QrScanActivity : CaptureActivity() {
+    private var torchOn = false
+
+    override fun initializeContent(): DecoratedBarcodeView {
+        setContentView(R.layout.activity_qr_scan)
+        val scanner = findViewById<DecoratedBarcodeView>(R.id.zxing_barcode_scanner)
+
+        val metrics = resources.displayMetrics
+        val sidePx = (minOf(metrics.widthPixels, metrics.heightPixels) * 0.68f)
+            .toInt()
+            .coerceIn(420, 840)
+        scanner.barcodeView.framingRectSize = Size(sidePx, sidePx)
+
+        findViewById<TextView>(R.id.qr_scan_close_btn)?.setOnClickListener {
+            finish()
+        }
+
+        val torchBtn = findViewById<TextView>(R.id.qr_scan_torch_btn)
+        torchBtn?.setOnClickListener {
+            torchOn = !torchOn
+            try {
+                if (torchOn) {
+                    scanner.setTorchOn()
+                    torchBtn.text = "Tắt đèn"
+                } else {
+                    scanner.setTorchOff()
+                    torchBtn.text = "Đèn flash"
+                }
+            } catch (_: Exception) {
+                torchOn = false
+                torchBtn.text = "Đèn flash"
+            }
+        }
+        return scanner
+    }
+}
 `;
 
   const themesXml = `<?xml version="1.0" encoding="utf-8"?>
@@ -1870,7 +2033,7 @@ object QrAuthHelper {
     fun isLoggedIn(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val flag = prefs.getBoolean(KEY_LOGGED_IN, false)
-        return flag || isValidChannelId(FirebaseSyncClient.getChannelId(context))
+        return flag && isValidChannelId(FirebaseSyncClient.getChannelId(context))
     }
 
     fun clearAccount(context: Context) {
@@ -2089,6 +2252,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var firebaseStatusText: TextView
     private lateinit var rootFrame: FrameLayout
     private lateinit var mainDashboardContainer: LinearLayout
+    private var gateOverlay: FrameLayout? = null
     private var welcomeOverlay: LinearLayout? = null
     private lateinit var qrAccountStatusText: TextView
     private lateinit var scanQrLoginBtn: TextView
@@ -2156,6 +2320,7 @@ class MainActivity : AppCompatActivity() {
         channelInput.setText(parsed.channelId)
         refreshQrAccountUi()
         dismissWelcomeScreen()
+        updateAccessGates()
         Toast.makeText(
             this,
             "Đăng nhập QR thành công! Đang đồng bộ dữ liệu...",
@@ -2701,9 +2866,13 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 0, 0, dp(8f))
             visibility = View.GONE
             setOnClickListener {
+                if (FloatingControlService.isOverlayActive) {
+                    stopService(Intent(this@MainActivity, FloatingControlService::class.java))
+                }
                 QrAuthHelper.clearAccount(this@MainActivity)
                 channelInput.setText("")
                 refreshQrAccountUi()
+                updateAccessGates()
                 Toast.makeText(this@MainActivity, "Đã đăng xuất phiên QR.", Toast.LENGTH_SHORT).show()
             }
         }
@@ -2910,6 +3079,7 @@ class MainActivity : AppCompatActivity() {
         refreshPermissionBadges()
         refreshOverlayButtonState()
         refreshQrAccountUi()
+        updateAccessGates()
         checkAppUpdate(manual = false)
 
         val hasSeenWelcome = uiPrefs.getBoolean("has_seen_welcome", false)
@@ -2924,8 +3094,9 @@ class MainActivity : AppCompatActivity() {
         refreshOverlayButtonState()
         refreshQrAccountUi()
         updateSummaryPreview()
+        updateAccessGates()
         pollHandler.removeCallbacks(pollRunnable)
-        if (FirebaseSyncClient.isAutoSyncEnabled(this)) {
+        if (QrAuthHelper.isLoggedIn(this) && FirebaseSyncClient.isAutoSyncEnabled(this)) {
             triggerFirebaseSync(forceApply = false, showToast = false)
             pollHandler.postDelayed(pollRunnable, 4000L)
         }
@@ -2938,12 +3109,441 @@ class MainActivity : AppCompatActivity() {
 
     private fun launchQrLoginScanner() {
         val options = ScanOptions().apply {
+            setCaptureActivity(QrScanActivity::class.java)
             setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-            setPrompt("Quét mã QR trên màn hình Web QRBatch để đăng nhập")
+            setPrompt("Đưa mã QR vào khung hình vuông")
             setBeepEnabled(true)
             setOrientationLocked(true)
         }
         qrScanLauncher.launch(options)
+    }
+
+    private fun updateAccessGates() {
+        val loggedIn = QrAuthHelper.isLoggedIn(this)
+        val hasOverlay = Settings.canDrawOverlays(this)
+        val hasAcc = isAccessibilityEnabled()
+
+        if (loggedIn && hasOverlay && hasAcc) {
+            gateOverlay?.let {
+                rootFrame.removeView(it)
+                gateOverlay = null
+            }
+            mainDashboardContainer.visibility = View.VISIBLE
+            return
+        }
+
+        mainDashboardContainer.visibility = View.GONE
+        val nextGate = if (!loggedIn) {
+            buildLoginGateOverlay()
+        } else {
+            buildPermissionGateOverlay(hasOverlay, hasAcc)
+        }
+
+        gateOverlay?.let { rootFrame.removeView(it) }
+        gateOverlay = nextGate
+
+        // Keep welcomeOverlay on top if it is currently visible
+        val welcomeIdx = welcomeOverlay?.let { rootFrame.indexOfChild(it) } ?: -1
+        if (welcomeIdx >= 0) {
+            rootFrame.addView(nextGate, welcomeIdx)
+        } else {
+            rootFrame.addView(nextGate)
+        }
+    }
+
+    private fun buildLoginGateOverlay(): FrameLayout {
+        val wrapper = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor(pal.bg))
+            isClickable = true
+            isFocusable = true
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(22f), dp(30f), dp(22f), dp(30f))
+        }
+
+        // Top Step Header + Theme toggle
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(20f) }
+        }
+        topRow.addView(TextView(this).apply {
+            text = "BƯỚC 1 / 2 · ĐĂNG NHẬP BẮT BUỘC"
+            textSize = 11.5f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(Color.parseColor(pal.summaryAccent))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        topRow.addView(TextView(this).apply {
+            text = "Giới thiệu"
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(pal.textSecondary))
+            setPadding(dp(8f), dp(4f), dp(4f), dp(4f))
+            setOnClickListener { showWelcomeScreen() }
+        })
+        col.addView(topRow)
+
+        val card = makeCardContainer()
+
+        val iconBadge = TextView(this).apply {
+            text = "⊞"
+            textSize = 28f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.BL_TR,
+                intArrayOf(Color.parseColor("#2563EB"), Color.parseColor("#4F46E5"))
+            ).apply { cornerRadius = dp(16f).toFloat() }
+            layoutParams = LinearLayout.LayoutParams(dp(58f), dp(58f)).apply {
+                bottomMargin = dp(16f)
+            }
+        }
+        card.addView(iconBadge)
+
+        card.addView(TextView(this).apply {
+            text = "Đăng nhập QRBatch"
+            textSize = 22f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(pal.textPrimary))
+        })
+
+        card.addView(TextView(this).apply {
+            text = "Bạn cần đăng nhập tài khoản trước khi cấp quyền và sử dụng QRBatch Auto Click. Mở web QRBatch trên máy tính → đăng nhập Google → bấm Đăng nhập QR rồi quét mã bằng nút bên dưới."
+            textSize = 13f
+            setTextColor(Color.parseColor(pal.textSecondary))
+            setLineSpacing(dp(4f).toFloat(), 1f)
+            setPadding(0, dp(8f), 0, dp(18f))
+        })
+
+        val scanBtn = TextView(this).apply {
+            text = "Quét mã QR đăng nhập"
+            textSize = 14.5f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            minimumHeight = dp(50f)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#2563EB"), Color.parseColor("#1D4ED8"))
+            ).apply { cornerRadius = dp(14f).toFloat() }
+            setPadding(dp(16f), dp(13f), dp(16f), dp(13f))
+            setOnClickListener { launchQrLoginScanner() }
+        }
+        card.addView(scanBtn)
+
+        card.addView(makeDivider(topDp = 18f, bottomDp = 14f))
+
+        card.addView(TextView(this).apply {
+            text = "Hoặc nhập Mã kênh đồng bộ thủ công:"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(pal.textSecondary))
+            setPadding(0, 0, 0, dp(8f))
+        })
+
+        val manualChannelInput = EditText(this).apply {
+            val prefill = FirebaseSyncClient.getChannelId(this@MainActivity)
+            if (QrAuthHelper.isValidChannelId(prefill)) {
+                setText(prefill)
+            }
+            hint = "qrb_xxxxxxxxxxxxxxxxxxxx"
+            textSize = 13f
+            typeface = Typeface.MONOSPACE
+            isSingleLine = true
+            setTextColor(Color.parseColor(pal.textPrimary))
+            setHintTextColor(Color.parseColor(pal.textMuted))
+            background = makeRoundedBg(pal.inputBg, 12f, pal.inputBorder)
+            setPadding(dp(12f), dp(11f), dp(12f), dp(11f))
+        }
+        card.addView(manualChannelInput)
+
+        val loginStatusText = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.parseColor("#F87171"))
+            setPadding(0, dp(8f), 0, 0)
+            visibility = View.GONE
+        }
+        card.addView(loginStatusText)
+
+        val manualLoginBtn = makeSecondaryButton("Xác thực mã kênh & Đăng nhập") {
+            val raw = manualChannelInput.text?.toString().orEmpty().trim()
+            val parsed = QrAuthHelper.parseQrPayload(raw)
+            if (parsed == null) {
+                loginStatusText.text = "Mã kênh không hợp lệ. Vui lòng quét mã QR hoặc nhập đúng mã kênh qrb_..."
+                loginStatusText.setTextColor(Color.parseColor("#F87171"))
+                loginStatusText.visibility = View.VISIBLE
+                return@makeSecondaryButton
+            }
+            loginStatusText.text = "Đang xác thực mã kênh trên Firebase..."
+            loginStatusText.setTextColor(Color.parseColor(pal.summaryAccent))
+            loginStatusText.visibility = View.VISIBLE
+
+            FirebaseSyncClient.saveChannelId(this@MainActivity, parsed.channelId)
+            FirebaseSyncClient.fetchLatest(this@MainActivity, forceApply = true) { res ->
+                if (res.success) {
+                    QrAuthHelper.saveAccount(this@MainActivity, parsed)
+                    channelInput.setText(parsed.channelId)
+                    refreshQrAccountUi()
+                    updateAccessGates()
+                    Toast.makeText(this@MainActivity, "Đăng nhập thành công!", Toast.LENGTH_SHORT).show()
+                } else {
+                    loginStatusText.text = res.message
+                    loginStatusText.setTextColor(Color.parseColor("#F87171"))
+                    loginStatusText.visibility = View.VISIBLE
+                }
+            }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(44f)
+            ).apply { topMargin = dp(10f) }
+        }
+        card.addView(manualLoginBtn)
+
+        col.addView(card)
+        scroll.addView(col)
+        wrapper.addView(scroll)
+        return wrapper
+    }
+
+    private fun buildPermissionGateOverlay(hasOverlay: Boolean, hasAcc: Boolean): FrameLayout {
+        val wrapper = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor(pal.bg))
+            isClickable = true
+            isFocusable = true
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(22f), dp(28f), dp(22f), dp(28f))
+        }
+
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(16f) }
+        }
+        topRow.addView(TextView(this).apply {
+            text = "BƯỚC 2 / 2 · CẤP QUYỀN BẮT BUỘC"
+            textSize = 11.5f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(Color.parseColor(pal.summaryAccent))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        topRow.addView(TextView(this).apply {
+            text = "Đăng xuất"
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#F87171"))
+            setPadding(dp(8f), dp(4f), dp(4f), dp(4f))
+            setOnClickListener {
+                QrAuthHelper.clearAccount(this@MainActivity)
+                channelInput.setText("")
+                refreshQrAccountUi()
+                updateAccessGates()
+            }
+        })
+        col.addView(topRow)
+
+        val card = makeCardContainer()
+
+        val accLabel = QrAuthHelper.getAccountLabel(this)
+        card.addView(TextView(this).apply {
+            text = "Đã đăng nhập: \$accLabel"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(pal.syncOkText))
+            setPadding(0, 0, 0, dp(6f))
+        })
+
+        card.addView(TextView(this).apply {
+            text = "Cấp đủ 2 quyền để vào ứng dụng"
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(pal.textPrimary))
+        })
+
+        card.addView(TextView(this).apply {
+            text = "QRBatch Auto Click cần 2 quyền hệ thống bên dưới để vẽ bảng điều khiển nổi và thực hiện thao tác chạm tự động. Sau khi bật đủ 2 quyền, ứng dụng sẽ tự động mở khóa."
+            textSize = 12.5f
+            setTextColor(Color.parseColor(pal.textSecondary))
+            setLineSpacing(dp(4f).toFloat(), 1f)
+            setPadding(0, dp(8f), 0, dp(16f))
+        })
+
+        // Permission 1: Overlay
+        val ovBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = makeRoundedBg(
+                if (hasOverlay) pal.syncOkBg else pal.inputBg,
+                12f,
+                if (hasOverlay) pal.syncOkBorder else pal.inputBorder
+            )
+            setPadding(dp(14f), dp(12f), dp(14f), dp(12f))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10f) }
+        }
+        ovBox.addView(TextView(this).apply {
+            text = if (hasOverlay) "1. Hiển thị trên ứng dụng khác · Đã cấp ✓" else "1. Hiển thị trên ứng dụng khác · Chưa cấp"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(if (hasOverlay) pal.syncOkText else pal.textPrimary))
+        })
+        ovBox.addView(TextView(this).apply {
+            text = "Cho phép hiển thị thanh HUD nổi và các điểm chạm trên màn hình."
+            textSize = 11.5f
+            setTextColor(Color.parseColor(pal.textSecondary))
+            setPadding(0, dp(3f), 0, if (hasOverlay) 0 else dp(10f))
+        })
+        if (!hasOverlay) {
+            ovBox.addView(TextView(this).apply {
+                text = "Mở cài đặt cấp quyền nổi →"
+                textSize = 12.5f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                background = makeRoundedBg("#2563EB", 10f)
+                setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+                setOnClickListener {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:\$packageName")
+                        )
+                    )
+                }
+            })
+        }
+        card.addView(ovBox)
+
+        // Permission 2: Accessibility
+        val accBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = makeRoundedBg(
+                if (hasAcc) pal.syncOkBg else pal.inputBg,
+                12f,
+                if (hasAcc) pal.syncOkBorder else pal.inputBorder
+            )
+            setPadding(dp(14f), dp(12f), dp(14f), dp(12f))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12f) }
+        }
+        accBox.addView(TextView(this).apply {
+            text = if (hasAcc) "2. Dịch vụ Trợ năng (Accessibility) · Đã cấp ✓" else "2. Dịch vụ Trợ năng (Accessibility) · Chưa cấp"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(if (hasAcc) pal.syncOkText else pal.textPrimary))
+        })
+        accBox.addView(TextView(this).apply {
+            text = "Cho phép thực hiện chạm tự động không cần root máy."
+            textSize = 11.5f
+            setTextColor(Color.parseColor(pal.textSecondary))
+            setPadding(0, dp(3f), 0, if (hasAcc) 0 else dp(10f))
+        })
+        if (!hasAcc) {
+            accBox.addView(TextView(this).apply {
+                text = "Mở cài đặt Trợ năng →"
+                textSize = 12.5f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                background = makeRoundedBg("#2563EB", 10f)
+                setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+                setOnClickListener {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+            })
+        }
+        card.addView(accBox)
+
+        // HyperOS / Android 13+ Restricted Settings Help Card
+        val tipBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = makeRoundedBg(pal.warnBg, 12f, pal.warnBorder)
+            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12f) }
+        }
+        tipBox.addView(TextView(this).apply {
+            text = "Nếu Android báo “Quyền bị hạn chế” (Xiaomi/HyperOS):"
+            textSize = 11.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(pal.warnTitle))
+        })
+        tipBox.addView(TextView(this).apply {
+            text = "Bấm nút bên dưới để mở Thông tin ứng dụng → kéo xuống hoặc bấm dấu ⋮ góc trên phải → chọn “Cho phép cài đặt bị hạn chế”, sau đó quay lại bật Trợ năng."
+            textSize = 11f
+            setTextColor(Color.parseColor(pal.warnText))
+            setLineSpacing(dp(3f).toFloat(), 1f)
+            setPadding(0, dp(4f), 0, dp(8f))
+        })
+        tipBox.addView(makeSecondaryButton("Mở Thông tin ứng dụng") {
+            startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:\$packageName")
+                )
+            )
+        })
+        card.addView(tipBox)
+
+        val recheckBtn = makeSecondaryButton("Kiểm tra lại quyền & Vào ứng dụng") {
+            updateAccessGates()
+            if (!Settings.canDrawOverlays(this@MainActivity) || !isAccessibilityEnabled()) {
+                Toast.makeText(
+                    this@MainActivity,
+                    "Vui lòng bật đủ cả 2 quyền trên để tiếp tục.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+        card.addView(recheckBtn)
+
+        col.addView(card)
+        scroll.addView(col)
+        wrapper.addView(scroll)
+        return wrapper
     }
 
     private fun promptConfirmWebQrLogin(sessionId: String) {
@@ -3187,7 +3787,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(16f), dp(13f), dp(16f), dp(13f))
         }
 
-        val secondaryCta = makeSecondaryButton("Vào ứng dụng chính") {
+        val secondaryCta = makeSecondaryButton("Tiếp tục đến màn hình Đăng nhập") {
             dismissWelcomeScreen()
         }.apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -3226,12 +3826,21 @@ class MainActivity : AppCompatActivity() {
                 }
                 secondaryCta.visibility = View.GONE
             } else {
-                primaryCta.text = "Quét mã QR để đăng nhập ngay"
-                primaryCta.setOnClickListener {
-                    dismissWelcomeScreen()
-                    launchQrLoginScanner()
+                val alreadyUnlocked = QrAuthHelper.isLoggedIn(this@MainActivity) &&
+                    Settings.canDrawOverlays(this@MainActivity) &&
+                    isAccessibilityEnabled()
+                if (alreadyUnlocked) {
+                    primaryCta.text = "Quay lại ứng dụng"
+                    primaryCta.setOnClickListener { dismissWelcomeScreen() }
+                    secondaryCta.visibility = View.GONE
+                } else {
+                    primaryCta.text = "Quét mã QR để đăng nhập ngay"
+                    primaryCta.setOnClickListener {
+                        dismissWelcomeScreen()
+                        launchQrLoginScanner()
+                    }
+                    secondaryCta.visibility = View.VISIBLE
                 }
-                secondaryCta.visibility = View.VISIBLE
             }
         }
 
@@ -3253,6 +3862,7 @@ class MainActivity : AppCompatActivity() {
             rootFrame.removeView(it)
             welcomeOverlay = null
         }
+        updateAccessGates()
     }
 
     private fun showHelpDialog() {
@@ -3450,9 +4060,26 @@ class MainActivity : AppCompatActivity() {
         permToggleText.text = if (permExpanded) "▴" else "▾"
     }
 
+    private fun isAccessibilityEnabled(): Boolean {
+        if (AutoClickAccessibilityService.instance != null) return true
+        return try {
+            val enabledServices = Settings.Secure.getString(
+                contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ) ?: return false
+            val fullName = "\$packageName/\${AutoClickAccessibilityService::class.java.name}"
+            val shortName = "\$packageName/.AutoClickAccessibilityService"
+            enabledServices.split(':').any {
+                it.equals(fullName, ignoreCase = true) || it.equals(shortName, ignoreCase = true)
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun refreshPermissionBadges() {
         val hasOverlay = Settings.canDrawOverlays(this)
-        val hasAcc = AutoClickAccessibilityService.instance != null
+        val hasAcc = isAccessibilityEnabled()
         val allGranted = hasOverlay && hasAcc
 
         overlayBadge.text = if (hasOverlay) "Đã bật" else "Chưa bật"
@@ -3834,6 +4461,11 @@ jobs:
       content: qrAuthHelperKt,
     },
     {
+      path: 'app/src/main/java/com/qrbatch/autoclick/QrScanActivity.kt',
+      label: 'QrScanActivity.kt',
+      content: qrScanActivityKt,
+    },
+    {
       path: 'app/src/main/java/com/qrbatch/autoclick/FloatingControlService.kt',
       label: 'FloatingControlService.kt',
       content: floatingServiceKt,
@@ -3857,6 +4489,16 @@ jobs:
       path: 'app/src/main/AndroidManifest.xml',
       label: 'AndroidManifest.xml',
       content: manifestXml,
+    },
+    {
+      path: 'app/src/main/res/layout/view_qr_scanner.xml',
+      label: 'view_qr_scanner.xml',
+      content: viewQrScannerXml,
+    },
+    {
+      path: 'app/src/main/res/layout/activity_qr_scan.xml',
+      label: 'activity_qr_scan.xml',
+      content: activityQrScanXml,
     },
     {
       path: 'app/src/main/res/xml/file_paths.xml',

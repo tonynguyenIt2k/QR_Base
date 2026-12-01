@@ -122,6 +122,7 @@ export function AutoClickView({
     null
   );
   const [releaseStatusMsg, setReleaseStatusMsg] = useState<string | null>(null);
+  const [workflowOutdated, setWorkflowOutdated] = useState(false);
 
   const [isDownloadingZip, setIsDownloadingZip] = useState(false);
   const [copiedJson, setCopiedJson] = useState(false);
@@ -158,6 +159,7 @@ export function AutoClickView({
         const res = await fetchLatestApkRelease(normalized);
         setLatestRelease(res.release);
         setReleaseStatusMsg(res.message ?? null);
+        setWorkflowOutdated(Boolean(res.workflowOutdated));
         onReleaseDetected(res.release);
       } finally {
         setReleaseLoading(false);
@@ -796,14 +798,62 @@ export function AutoClickView({
                     )}
                   </div>
 
-                  {hasNewerTemplateThanRelease && (
-                    <div className="flex items-center gap-1.5 text-xs font-medium text-amber-800">
-                      <ArrowUpCircle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
-                      <span>
-                        Bản mã nguồn mới v{APK_TEMPLATE_VERSION_NAME} đã sẵn
-                        sàng — tải gói .zip bên dưới đẩy lên GitHub để tự phát
-                        hành cập nhật.
-                      </span>
+                  {(workflowOutdated || hasNewerTemplateThanRelease) && (
+                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg space-y-2">
+                      <div className="flex items-start gap-1.5 text-xs font-medium text-amber-900">
+                        <ArrowUpCircle className="w-3.5 h-3.5 shrink-0 text-amber-600 mt-0.5" />
+                        <span>
+                          {workflowOutdated ? (
+                            <>
+                              Tệp{' '}
+                              <code className="font-mono font-semibold">
+                                .github/workflows/build-apk.yml
+                              </code>{' '}
+                              trên GitHub đang là bản cũ (chưa có bước tự tạo
+                              Release & giữ chữ ký APK), nên dù Actions chạy
+                              xanh vẫn chưa ra bản v{APK_TEMPLATE_VERSION_NAME}.
+                            </>
+                          ) : (
+                            <>
+                              Bản mã nguồn mới v{APK_TEMPLATE_VERSION_NAME} đã
+                              sẵn sàng — tải gói .zip bên dưới đẩy lên GitHub để
+                              tự phát hành cập nhật.
+                            </>
+                          )}
+                        </span>
+                      </div>
+                      {workflowOutdated && (
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyWorkflowYaml()}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            {copiedWorkflow ? (
+                              <>
+                                <Check className="w-3.5 h-3.5" />
+                                <span>Đã chép build-apk.yml mới</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5" />
+                                <span>Chép build-apk.yml mới</span>
+                              </>
+                            )}
+                          </button>
+                          {apkRepo && (
+                            <a
+                              href={`https://github.com/${apkRepo}/edit/main/.github/workflows/build-apk.yml`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-900 bg-white border border-amber-300 hover:bg-amber-100 rounded-md transition-colors whitespace-nowrap shrink-0"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              <span>Mở sửa trên GitHub</span>
+                            </a>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
 

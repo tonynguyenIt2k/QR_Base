@@ -1,6 +1,6 @@
 export const DEFAULT_APK_GITHUB_REPO = 'tonynguyenit2k/autoclick';
-export const APK_TEMPLATE_VERSION_NAME = '1.5.0';
-export const APK_TEMPLATE_VERSION_CODE = 6;
+export const APK_TEMPLATE_VERSION_NAME = '1.6.0';
+export const APK_TEMPLATE_VERSION_CODE = 7;
 
 export interface ApkReleaseInfo {
   repo: string;
@@ -63,12 +63,29 @@ export function buildLatestApkDirectUrl(repo: string): string {
   return `https://github.com/${normalized}/releases/latest/download/QRBatch-AutoClick.apk`;
 }
 
+async function checkWorkflowOutdated(repo: string): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `https://raw.githubusercontent.com/${repo}/main/.github/workflows/build-apk.yml`,
+      { cache: 'no-store' }
+    );
+    if (!res.ok) return false;
+    const text = await res.text();
+    const hasReleaseStep = text.includes('gh release create');
+    const hasKeystoreCache = text.includes('debug.keystore');
+    return !hasReleaseStep || !hasKeystoreCache;
+  } catch {
+    return false;
+  }
+}
+
 export async function fetchLatestApkRelease(
   rawRepo: string
 ): Promise<{
   release: ApkReleaseInfo | null;
   status: 'found' | 'no_release' | 'invalid_repo' | 'error';
   message?: string;
+  workflowOutdated?: boolean;
 }> {
   const repo = normalizeGithubRepo(rawRepo);
   if (!repo) {
@@ -80,19 +97,21 @@ export async function fetchLatestApkRelease(
   }
 
   try {
-    const res = await fetch(
-      `https://api.github.com/repos/${repo}/releases/latest`,
-      {
+    const [res, workflowOutdated] = await Promise.all([
+      fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+        cache: 'no-store',
         headers: {
           Accept: 'application/vnd.github+json',
         },
-      }
-    );
+      }),
+      checkWorkflowOutdated(repo),
+    ]);
 
     if (res.status === 404) {
       return {
         release: null,
         status: 'no_release',
+        workflowOutdated,
         message: `Repo ${repo} chưa có bản phát hành APK (Release). Hãy đẩy gói .zip v${APK_TEMPLATE_VERSION_NAME} lên GitHub để tự động build & xuất bản file .apk.`,
       };
     }
@@ -101,6 +120,7 @@ export async function fetchLatestApkRelease(
       return {
         release: null,
         status: 'error',
+        workflowOutdated,
         message: `GitHub phản hồi mã ${res.status}. Vui lòng kiểm tra repo đang ở chế độ Public.`,
       };
     }
@@ -130,6 +150,7 @@ export async function fetchLatestApkRelease(
       return {
         release: null,
         status: 'no_release',
+        workflowOutdated,
         message: `Bản phát hành ${data.tag_name ?? ''} trên ${repo} chưa đính kèm tệp .apk.`,
       };
     }
@@ -148,6 +169,7 @@ export async function fetchLatestApkRelease(
         htmlUrl: data.html_url ?? `https://github.com/${repo}/releases/latest`,
       },
       status: 'found',
+      workflowOutdated,
     };
   } catch (err) {
     return {
