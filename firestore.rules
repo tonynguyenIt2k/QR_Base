@@ -33,6 +33,18 @@ service cloud.firestore {
       return id is string && id.size() >= 16 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidApkRepo(repo) {
+      return repo is string && repo.size() <= 120 && repo.matches('^[a-zA-Z0-9_.\\-/]*$');
+    }
+
+    function isValidVersionName(ver) {
+      return ver is string && ver.size() <= 32 && ver.matches('^[a-zA-Z0-9_.\\-]*$');
+    }
+
+    function isValidHttpsUrlOrEmpty(url) {
+      return url is string && url.size() <= 500 && (url == '' || url.matches('^https://.*$'));
+    }
+
     function isValidTapPoint(pt) {
       return pt is map
         && pt.keys().hasAll(['id', 'label', 'xPercent', 'yPercent', 'holdMs', 'afterDelayMs'])
@@ -112,12 +124,13 @@ service cloud.firestore {
           'runnerConfig', 'autoClickProfile', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'syncChannelId', 'items',
+          'ownerId', 'syncChannelId', 'apkRepo', 'items',
           'runnerConfig', 'autoClickProfile', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
         && data.ownerId == request.auth.uid
         && isValidChannelId(data.syncChannelId)
+        && (!data.keys().hasAny(['apkRepo']) || isValidApkRepo(data.apkRepo))
         && data.items is list && data.items.size() <= 500
         && (data.items.size() == 0 || isValidProductItem(data.items[0]))
         && isValidRunnerConfig(data.runnerConfig)
@@ -137,7 +150,8 @@ service cloud.firestore {
           'ownerId', 'intervalMs', 'totalClicks', 'startDelayMs',
           'offsetAfterQrMs', 'randomJitterPx', 'screenWidth', 'screenHeight',
           'productCount', 'rowStep', 'qtyStep', 'repeatByQuantity',
-          'points', 'createdAt', 'updatedAt'
+          'points', 'apkRepo', 'apkVersionName', 'apkVersionCode', 'apkDownloadUrl',
+          'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
         && data.ownerId == request.auth.uid
@@ -154,6 +168,10 @@ service cloud.firestore {
         && data.repeatByQuantity is bool
         && data.points is list && data.points.size() >= 1 && data.points.size() <= 20
         && isValidTapPoint(data.points[0])
+        && (!data.keys().hasAny(['apkRepo']) || isValidApkRepo(data.apkRepo))
+        && (!data.keys().hasAny(['apkVersionName']) || isValidVersionName(data.apkVersionName))
+        && (!data.keys().hasAny(['apkVersionCode']) || (data.apkVersionCode is int && data.apkVersionCode >= 0 && data.apkVersionCode <= 100000))
+        && (!data.keys().hasAny(['apkDownloadUrl']) || isValidHttpsUrlOrEmpty(data.apkDownloadUrl))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -182,9 +200,9 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action: Save workspace items & configuration
+          // Action: Save workspace items, config & APK release repo
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'items', 'runnerConfig', 'autoClickProfile', 'syncChannelId', 'updatedAt'
+            'items', 'runnerConfig', 'autoClickProfile', 'syncChannelId', 'apkRepo', 'updatedAt'
           ])
         );
 
@@ -214,11 +232,13 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action: Publish updated Auto Click timing & tap targets
+          // Action: Publish updated Auto Click timing, tap targets & APK release metadata
           incoming().diff(existing()).affectedKeys().hasOnly([
             'intervalMs', 'totalClicks', 'startDelayMs', 'offsetAfterQrMs',
             'randomJitterPx', 'screenWidth', 'screenHeight', 'productCount',
-            'rowStep', 'qtyStep', 'repeatByQuantity', 'points', 'updatedAt'
+            'rowStep', 'qtyStep', 'repeatByQuantity', 'points',
+            'apkRepo', 'apkVersionName', 'apkVersionCode', 'apkDownloadUrl',
+            'updatedAt'
           ])
         );
 

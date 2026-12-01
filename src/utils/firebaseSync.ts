@@ -21,6 +21,7 @@ import type {
 
 export interface WorkspaceSnapshot {
   syncChannelId: string;
+  apkRepo?: string;
   items: ProductItem[];
   runnerConfig: RunnerConfig;
   autoClickProfile: AutoClickProfile;
@@ -40,6 +41,10 @@ export interface SyncChannelInput {
   qtyStep: number;
   repeatByQuantity: boolean;
   points: TapPoint[];
+  apkRepo?: string;
+  apkVersionName?: string;
+  apkVersionCode?: number;
+  apkDownloadUrl?: string;
 }
 
 const CHANNEL_ALPHABET =
@@ -65,12 +70,22 @@ export function isValidChannelIdFormat(id: string): boolean {
   return /^[a-zA-Z0-9_-]{16,64}$/.test(id);
 }
 
-function clampInt(val: number, min: number, max: number, fallback: number): number {
+function clampInt(
+  val: number,
+  min: number,
+  max: number,
+  fallback: number
+): number {
   if (!Number.isFinite(val)) return fallback;
   return Math.min(max, Math.max(min, Math.round(val)));
 }
 
-function clampNum(val: number, min: number, max: number, fallback: number): number {
+function clampNum(
+  val: number,
+  min: number,
+  max: number,
+  fallback: number
+): number {
   if (!Number.isFinite(val)) return fallback;
   const clamped = Math.min(max, Math.max(min, val));
   return Math.round(clamped * 10) / 10;
@@ -81,17 +96,37 @@ function sanitizeSafeId(raw: string, fallback: string, maxLen = 64): string {
   return cleaned.length > 0 ? cleaned : fallback;
 }
 
+function sanitizeApkRepo(raw?: string): string {
+  if (!raw) return '';
+  return raw.replace(/[^a-zA-Z0-9_.\-/]/g, '').slice(0, 120);
+}
+
+function sanitizeVersionName(raw?: string): string {
+  if (!raw) return '';
+  return raw.replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 32);
+}
+
+function sanitizeHttpsUrl(raw?: string): string {
+  if (!raw) return '';
+  const trimmed = raw.trim().slice(0, 500);
+  return /^https:\/\/.+$/.test(trimmed) ? trimmed : '';
+}
+
 export function sanitizeTapPoints(points: TapPoint[]): TapPoint[] {
-  const safeList = (points.length > 0 ? points : [
-    {
-      id: 'tap-default-1',
-      label: 'Nút Xác nhận',
-      xPercent: 50,
-      yPercent: 86,
-      holdMs: 60,
-      afterDelayMs: 0,
-    },
-  ]).slice(0, 20);
+  const safeList = (
+    points.length > 0
+      ? points
+      : [
+          {
+            id: 'tap-default-1',
+            label: 'Nút Xác nhận',
+            xPercent: 50,
+            yPercent: 86,
+            holdMs: 60,
+            afterDelayMs: 0,
+          },
+        ]
+  ).slice(0, 20);
 
   return safeList.map((pt, idx) => ({
     id: sanitizeSafeId(pt.id || `tap-${idx + 1}`, `tap-${idx + 1}`, 64),
@@ -121,7 +156,11 @@ export function sanitizeProductItems(items: ProductItem[]): ProductItem[] {
     });
 }
 
-const VALID_FORMAT_MODES: QrFormatMode[] = ['code_only', 'code_qty', 'code_seq'];
+const VALID_FORMAT_MODES: QrFormatMode[] = [
+  'code_only',
+  'code_qty',
+  'code_seq',
+];
 const VALID_ECL: ErrorCorrectionLevel[] = ['L', 'M', 'Q', 'H'];
 
 export function sanitizeRunnerConfig(cfg: RunnerConfig): RunnerConfig {
@@ -165,7 +204,6 @@ export function sanitizeAutoClickProfile(
   };
 }
 
-// Track known existing docs in memory to decide setDoc(create) vs updateDoc(update)
 const knownWorkspaceDocs = new Set<string>();
 const knownChannelDocs = new Set<string>();
 
@@ -187,7 +225,8 @@ export function subscribeUserWorkspace(
       }
       knownWorkspaceDocs.add(uid);
       const raw = snap.data();
-      const updatedAtTs = raw.updatedAt instanceof Timestamp ? raw.updatedAt : null;
+      const updatedAtTs =
+        raw.updatedAt instanceof Timestamp ? raw.updatedAt : null;
       const syncChannelId =
         typeof raw.syncChannelId === 'string' &&
         isValidChannelIdFormat(raw.syncChannelId)
@@ -197,6 +236,10 @@ export function subscribeUserWorkspace(
       onSnapshotData(
         {
           syncChannelId,
+          apkRepo:
+            typeof raw.apkRepo === 'string'
+              ? sanitizeApkRepo(raw.apkRepo)
+              : undefined,
           items: Array.isArray(raw.items)
             ? sanitizeProductItems(raw.items as ProductItem[])
             : [],
@@ -227,6 +270,7 @@ export async function saveUserWorkspace(
   uid: string,
   data: {
     syncChannelId: string;
+    apkRepo?: string;
     items: ProductItem[];
     runnerConfig: RunnerConfig;
     autoClickProfile: AutoClickProfile;
@@ -240,6 +284,7 @@ export async function saveUserWorkspace(
 
   const body = {
     syncChannelId: safeChannelId,
+    apkRepo: sanitizeApkRepo(data.apkRepo),
     items: sanitizeProductItems(data.items),
     runnerConfig: sanitizeRunnerConfig(data.runnerConfig),
     autoClickProfile: sanitizeAutoClickProfile(data.autoClickProfile),
@@ -302,6 +347,10 @@ export async function publishSyncChannel(
     qtyStep: clampInt(input.qtyStep, 1, 1000, 1),
     repeatByQuantity: Boolean(input.repeatByQuantity),
     points: sanitizeTapPoints(input.points),
+    apkRepo: sanitizeApkRepo(input.apkRepo),
+    apkVersionName: sanitizeVersionName(input.apkVersionName),
+    apkVersionCode: clampInt(input.apkVersionCode ?? 0, 0, 100000, 0),
+    apkDownloadUrl: sanitizeHttpsUrl(input.apkDownloadUrl),
     updatedAt: serverTimestamp(),
   };
 

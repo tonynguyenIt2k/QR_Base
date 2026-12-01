@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowUpCircle,
   Check,
   Cloud,
   Code2,
   Copy,
   Download,
+  ExternalLink,
   FileJson,
   LogIn,
   Package,
@@ -23,6 +25,14 @@ import {
   downloadAutoClickConfigJson,
   getAndroidProjectFiles,
 } from '../utils/androidProjectGenerator';
+import {
+  APK_TEMPLATE_VERSION_NAME,
+  compareSemver,
+  fetchLatestApkRelease,
+  formatBytes,
+  normalizeGithubRepo,
+  type ApkReleaseInfo,
+} from '../utils/githubRelease';
 import { QrCanvas } from './QrCanvas';
 
 export type CloudSyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
@@ -35,6 +45,9 @@ interface AutoClickViewProps {
   onUpdateProfile: (patch: Partial<AutoClickProfile>) => void;
   userEmail: string | null;
   syncChannelId: string;
+  apkRepo: string;
+  onChangeApkRepo: (repo: string) => void;
+  onReleaseDetected: (release: ApkReleaseInfo | null) => void;
   cloudSyncStatus: CloudSyncStatus;
   lastSyncedAt: number | null;
   cloudSyncError: string | null;
@@ -59,6 +72,18 @@ function formatSyncTime(ts: number | null): string {
   });
 }
 
+function formatReleaseDate(iso: string): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export function AutoClickView({
   profile,
   runnerConfig,
@@ -67,6 +92,9 @@ export function AutoClickView({
   onUpdateProfile,
   userEmail,
   syncChannelId,
+  apkRepo,
+  onChangeApkRepo,
+  onReleaseDetected,
   cloudSyncStatus,
   lastSyncedAt,
   cloudSyncError,
@@ -82,17 +110,60 @@ export function AutoClickView({
   const [simCycle, setSimCycle] = useState(0);
   const [activeTapId, setActiveTapId] = useState<string | null>(null);
 
+  const [repoInput, setRepoInput] = useState(apkRepo);
+  const [releaseLoading, setReleaseLoading] = useState(false);
+  const [latestRelease, setLatestRelease] = useState<ApkReleaseInfo | null>(
+    null
+  );
+  const [releaseStatusMsg, setReleaseStatusMsg] = useState<string | null>(null);
+
   const [isDownloadingZip, setIsDownloadingZip] = useState(false);
   const [copiedJson, setCopiedJson] = useState(false);
   const [copiedChannel, setCopiedChannel] = useState(false);
   const [showCodePreview, setShowCodePreview] = useState(false);
   const [activeCodeFile, setActiveCodeFile] = useState(
-    'app/src/main/java/com/qrbatch/autoclick/FirebaseSyncClient.kt'
+    'app/src/main/java/com/qrbatch/autoclick/AppUpdater.kt'
   );
   const [copiedCode, setCopiedCode] = useState(false);
 
   const screenRef = useRef<HTMLDivElement | null>(null);
   const simTimersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    setRepoInput(apkRepo);
+  }, [apkRepo]);
+
+  const checkGithubRelease = useCallback(
+    async (targetRepo: string) => {
+      const normalized = normalizeGithubRepo(targetRepo);
+      if (!normalized) {
+        setLatestRelease(null);
+        setReleaseStatusMsg(
+          'Nhập đúng dạng ten-tai-khoan/ten-repo (ví dụ: tonynguyenit2k/autoclick).'
+        );
+        onReleaseDetected(null);
+        return;
+      }
+
+      setReleaseLoading(true);
+      setReleaseStatusMsg(null);
+      try {
+        const res = await fetchLatestApkRelease(normalized);
+        setLatestRelease(res.release);
+        setReleaseStatusMsg(res.message ?? null);
+        onReleaseDetected(res.release);
+      } finally {
+        setReleaseLoading(false);
+      }
+    },
+    [onReleaseDetected]
+  );
+
+  useEffect(() => {
+    if (apkRepo) {
+      void checkGithubRelease(apkRepo);
+    }
+  }, [apkRepo, checkGithubRelease]);
 
   const effectiveIntervalMs = profile.syncWithQr
     ? runnerConfig.intervalMs
@@ -106,6 +177,10 @@ export function AutoClickView({
     (effectiveIntervalMs * effectiveTotalClicks + profile.startDelayMs) /
     1000
   ).toFixed(1);
+
+  const hasNewerTemplateThanRelease =
+    latestRelease !== null &&
+    compareSemver(APK_TEMPLATE_VERSION_NAME, latestRelease.versionName) > 0;
 
   const syncPayload = useMemo(
     () =>
@@ -128,9 +203,17 @@ export function AutoClickView({
         profile,
         effectiveIntervalMs,
         effectiveTotalClicks,
-        userEmail ? syncChannelId : ''
+        userEmail ? syncChannelId : '',
+        apkRepo
       ),
-    [profile, effectiveIntervalMs, effectiveTotalClicks, userEmail, syncChannelId]
+    [
+      profile,
+      effectiveIntervalMs,
+      effectiveTotalClicks,
+      userEmail,
+      syncChannelId,
+      apkRepo,
+    ]
   );
 
   const currentCodeFile = useMemo(
@@ -271,6 +354,22 @@ export function AutoClickView({
     }
   };
 
+  const handleSaveAndCheckRepo = () => {
+    const normalized = normalizeGithubRepo(repoInput);
+    if (!normalized) {
+      setReleaseStatusMsg(
+        'Nhập đúng dạng ten-tai-khoan/ten-repo (ví dụ: tonynguyenit2k/autoclick).'
+      );
+      return;
+    }
+    setRepoInput(normalized);
+    if (normalized !== apkRepo) {
+      onChangeApkRepo(normalized);
+    } else {
+      void checkGithubRelease(normalized);
+    }
+  };
+
   const handleDownloadZip = async () => {
     setIsDownloadingZip(true);
     try {
@@ -278,7 +377,8 @@ export function AutoClickView({
         profile,
         effectiveIntervalMs,
         effectiveTotalClicks,
-        userEmail ? syncChannelId : ''
+        userEmail ? syncChannelId : '',
+        apkRepo
       );
     } finally {
       setIsDownloadingZip(false);
@@ -590,14 +690,301 @@ export function AutoClickView({
           </div>
         </section>
 
-        {/* Right Column: Timing Sync, Firebase Cloud Sync & APK Package Export */}
+        {/* Right Column: Direct APK Download, Firebase Sync & Timing */}
         <section className="lg:col-span-7 bg-white rounded-xl border border-slate-200 divide-y divide-slate-200 flex flex-col">
-          {/* 1. Sync Timing with QRBatch */}
+          {/* 1. Direct 1-Click APK Download & Auto-Update Release Channel */}
+          <div className="p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold tracking-tight text-slate-900">
+                  Tải trực tiếp file .APK & tự báo cập nhật (v{APK_TEMPLATE_VERSION_NAME})
+                </h2>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  Gắn repo GitHub của bạn để bấm tải thẳng file{' '}
+                  <span className="font-mono">.apk</span> ngay tại đây. Khi có
+                  phiên bản mới, app đã cài trên Android sẽ tự hiện thông báo và
+                  tải cài đặt cập nhật ngay trong ứng dụng.
+                </p>
+              </div>
+            </div>
+
+            {/* GitHub Repo Connector */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex-1 min-w-[220px] flex items-center bg-slate-50 border border-slate-200 rounded-lg px-3 focus-within:border-blue-600 focus-within:bg-white">
+                <span className="text-xs text-slate-400 font-mono select-none">
+                  github.com/
+                </span>
+                <input
+                  type="text"
+                  value={repoInput}
+                  onChange={(e) => setRepoInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleSaveAndCheckRepo();
+                  }}
+                  placeholder="tonynguyenit2k/autoclick"
+                  className="w-full h-9 text-xs font-mono text-slate-900 bg-transparent focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="button"
+                disabled={releaseLoading}
+                onClick={handleSaveAndCheckRepo}
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${releaseLoading ? 'animate-spin' : ''}`}
+                />
+                <span>Kiểm tra bản APK</span>
+              </button>
+            </div>
+
+            {/* Live Release Card */}
+            {latestRelease ? (
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                <div className="shrink-0 bg-white p-1.5 rounded-lg border border-slate-200">
+                  <QrCanvas
+                    value={latestRelease.downloadUrl}
+                    size={96}
+                    errorCorrectionLevel="M"
+                    showFrameGuides={false}
+                  />
+                </div>
+
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                    <span className="font-bold text-slate-900">
+                      {latestRelease.assetName}
+                    </span>
+                    <span className="font-mono font-semibold text-blue-700">
+                      {latestRelease.tagName}
+                    </span>
+                    {latestRelease.assetSizeBytes > 0 && (
+                      <span className="text-slate-500 font-mono tabular-nums">
+                        · {formatBytes(latestRelease.assetSizeBytes)}
+                      </span>
+                    )}
+                    {latestRelease.publishedAt && (
+                      <span className="text-slate-500 tabular-nums">
+                        · {formatReleaseDate(latestRelease.publishedAt)}
+                      </span>
+                    )}
+                  </div>
+
+                  {hasNewerTemplateThanRelease && (
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-amber-800">
+                      <ArrowUpCircle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                      <span>
+                        Bản mã nguồn mới v{APK_TEMPLATE_VERSION_NAME} đã sẵn
+                        sàng — tải gói .zip bên dưới đẩy lên GitHub để tự phát
+                        hành cập nhật.
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <a
+                      href={latestRelease.downloadUrl}
+                      download={latestRelease.assetName}
+                      className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Tải trực tiếp file .APK</span>
+                    </a>
+                    <a
+                      href={latestRelease.htmlUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Xem trên GitHub</span>
+                    </a>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Quét mã QR bên cạnh bằng camera điện thoại để tải thẳng tệp
+                    .apk mà không cần giải nén.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5">
+                <p className="text-xs text-slate-700 leading-relaxed">
+                  {releaseLoading
+                    ? `Đang kiểm tra bản phát hành APK trên ${apkRepo}...`
+                    : releaseStatusMsg ||
+                      `Chưa có bản phát hành APK trên ${apkRepo}.`}
+                </p>
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Vì trình duyệt web không có sẵn Android SDK, chỉ cần bấm{' '}
+                  <strong>Tải gói mã nguồn build APK (.zip)</strong> bên dưới và
+                  đẩy lên repo GitHub 1 lần — GitHub Actions sẽ tự động biên dịch
+                  và phát hành link <strong>Tải trực tiếp file .APK</strong>{' '}
+                  ngay tại ô này.
+                </p>
+              </div>
+            )}
+
+            {/* Source Package Actions */}
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={isDownloadingZip}
+                onClick={handleDownloadZip}
+                className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  latestRelease && !hasNewerTemplateThanRelease
+                    ? 'text-slate-800 bg-white border border-slate-300 hover:bg-slate-50'
+                    : 'text-white bg-slate-900 hover:bg-slate-800'
+                }`}
+              >
+                <Package className="w-3.5 h-3.5" />
+                <span>
+                  {isDownloadingZip
+                    ? 'Đang đóng gói...'
+                    : `Tải gói mã nguồn build APK v${APK_TEMPLATE_VERSION_NAME} (.zip)`}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  downloadAutoClickConfigJson(
+                    profile,
+                    effectiveIntervalMs,
+                    effectiveTotalClicks
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <FileJson className="w-3.5 h-3.5" />
+                <span>Tải JSON</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowCodePreview((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  showCodePreview
+                    ? 'bg-slate-900 border-slate-900 text-white'
+                    : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <Code2 className="w-3.5 h-3.5" />
+                <span>
+                  {showCodePreview ? 'Ẩn mã nguồn Kotlin' : 'Xem mã nguồn Kotlin'}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* 2. Live Firebase Cloud Sync for Android APK */}
+          <div className="p-6 space-y-4">
+            <div>
+              <h2 className="text-sm font-bold tracking-tight text-slate-900 flex items-center gap-1.5">
+                <Cloud className="w-4 h-4 text-blue-700 shrink-0" />
+                <span>Đồng bộ Firebase trực tiếp cho App Android</span>
+              </h2>
+              <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                Mọi thay đổi bảng Excel, tốc độ chạy QR và điểm chạm được đẩy tự
+                động lên Firebase. App <strong>QRBatch Auto Click</strong> tự lấy
+                dữ liệu mới mỗi 4 giây (hoặc bấm{' '}
+                <span className="font-mono">↻</span> trên thanh nổi) và cho phép
+                tự chỉnh trực tiếp ngay trong app.
+              </p>
+            </div>
+
+            {!userEmail ? (
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs text-slate-700">
+                  Đăng nhập Google để bật kho lưu trữ Firebase và gắn sẵn{' '}
+                  <strong>Mã kênh đồng bộ</strong> vào app Android.
+                </div>
+                <button
+                  type="button"
+                  onClick={onSignInGoogle}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>Đăng nhập Google để bật Firebase</span>
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                  <span>
+                    Tài khoản:{' '}
+                    <strong className="text-slate-900">{userEmail}</strong>
+                  </span>
+                  <span className="font-mono tabular-nums text-slate-600">
+                    {cloudSyncStatus === 'syncing'
+                      ? 'Đang đồng bộ lên Firebase...'
+                      : cloudSyncStatus === 'error'
+                        ? cloudSyncError || 'Lỗi đồng bộ Firebase'
+                        : `Đã đồng bộ lúc ${formatSyncTime(lastSyncedAt)}`}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex-1 min-w-[200px] flex items-center gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg">
+                    <span className="text-[11px] text-slate-500 whitespace-nowrap">
+                      Mã kênh:
+                    </span>
+                    <code className="font-mono text-xs font-semibold text-slate-900 truncate">
+                      {syncChannelId}
+                    </code>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleCopyChannel}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {copiedChannel ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Đã chép</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Chép mã kênh</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={cloudSyncStatus === 'syncing'}
+                    onClick={onSyncNow}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${
+                        cloudSyncStatus === 'syncing' ? 'animate-spin' : ''
+                      }`}
+                    />
+                    <span>Đồng bộ ngay</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onRotateSyncChannel}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:text-slate-900 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    title="Tạo mã kênh mới nếu muốn hủy liên kết thiết bị cũ"
+                  >
+                    <span>Đổi mã kênh</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 3. Sync Timing with QRBatch */}
           <div className="p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-bold tracking-tight text-slate-900">
-                  Đồng bộ Auto Click với trình chạy QRBatch
+                <h2 className="text-sm font-bold tracking-tight text-slate-900">
+                  Cấu hình nhịp chạm đồng bộ với bảng QR
                 </h2>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-1 tabular-nums">
                   <span>
@@ -768,203 +1155,12 @@ export function AutoClickView({
             </div>
           </div>
 
-          {/* 2. Live Firebase Cloud Sync for Android APK */}
-          <div className="p-6 space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-bold tracking-tight text-slate-900 flex items-center gap-1.5">
-                  <Cloud className="w-4 h-4 text-blue-700 shrink-0" />
-                  <span>Đồng bộ Firebase trực tiếp cho App Android</span>
-                </h2>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                  Mọi thay đổi bảng Excel, tốc độ chạy QR và điểm chạm được đẩy tự
-                  động lên Firebase. App <strong>QRBatch Auto Click</strong> trên
-                  điện thoại tự lấy dữ liệu mới mỗi 4 giây (hoặc bấm nút{' '}
-                  <span className="font-mono">↻</span> trên thanh nổi) và cho phép
-                  chỉnh trực tiếp ngay trong app.
-                </p>
-              </div>
-            </div>
-
-            {!userEmail ? (
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs text-slate-700">
-                  Đăng nhập bằng tài khoản Google để kích hoạt kho lưu trữ
-                  Firebase và nhận <strong>Mã kênh đồng bộ</strong> gắn sẵn vào
-                  file APK.
-                </div>
-                <button
-                  type="button"
-                  onClick={onSignInGoogle}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <LogIn className="w-3.5 h-3.5" />
-                  <span>Đăng nhập Google để bật Firebase</span>
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-                  <span>
-                    Tài khoản:{' '}
-                    <strong className="text-slate-900">{userEmail}</strong>
-                  </span>
-                  <span className="font-mono tabular-nums text-slate-600">
-                    {cloudSyncStatus === 'syncing'
-                      ? 'Đang đồng bộ lên Firebase...'
-                      : cloudSyncStatus === 'error'
-                        ? cloudSyncError || 'Lỗi đồng bộ Firebase'
-                        : `Đã đồng bộ lúc ${formatSyncTime(lastSyncedAt)}`}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex-1 min-w-[200px] flex items-center gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg">
-                    <span className="text-[11px] text-slate-500 whitespace-nowrap">
-                      Mã kênh:
-                    </span>
-                    <code className="font-mono text-xs font-semibold text-slate-900 truncate">
-                      {syncChannelId}
-                    </code>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleCopyChannel}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    {copiedChannel ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Đã chép</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Chép mã kênh</span>
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={cloudSyncStatus === 'syncing'}
-                    onClick={onSyncNow}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 ${
-                        cloudSyncStatus === 'syncing' ? 'animate-spin' : ''
-                      }`}
-                    />
-                    <span>Đồng bộ ngay</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onRotateSyncChannel}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:text-slate-900 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    title="Tạo mã kênh mới nếu muốn hủy liên kết thiết bị cũ"
-                  >
-                    <span>Đổi mã kênh</span>
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* 3. Build & Download Android APK Project */}
-          <div className="p-6 space-y-4">
-            <div>
-              <h2 className="text-sm font-bold tracking-tight text-slate-900">
-                Xuất ứng dụng Android Auto Click (Kotlin Native · Tích hợp Firebase)
-              </h2>
-              <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-                Gói dự án Android (API 26+) đã nhúng sẵn cấu hình kết nối
-                Firebase{userEmail ? ' cùng Mã kênh đồng bộ của bạn' : ''}. Chỉ
-                cần tải về build APK 1 lần trên GitHub Actions, về sau mọi thay
-                đổi Excel đều tự động đồng bộ xuống điện thoại mà không cần build
-                lại APK.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                disabled={isDownloadingZip}
-                onClick={handleDownloadZip}
-                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Package className="w-4 h-4" />
-                <span>
-                  {isDownloadingZip
-                    ? 'Đang đóng gói...'
-                    : 'Tải gói tạo APK Android (.zip)'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  downloadAutoClickConfigJson(
-                    profile,
-                    effectiveIntervalMs,
-                    effectiveTotalClicks
-                  )
-                }
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <FileJson className="w-3.5 h-3.5" />
-                <span>Tải cấu hình (.json)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowCodePreview((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  showCodePreview
-                    ? 'bg-slate-900 border-slate-900 text-white'
-                    : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <Code2 className="w-3.5 h-3.5" />
-                <span>
-                  {showCodePreview ? 'Ẩn mã nguồn Kotlin' : 'Xem mã nguồn Kotlin'}
-                </span>
-              </button>
-            </div>
-
-            <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-slate-600">
-              <div>
-                <div className="font-semibold text-slate-900">
-                  Cách 1: Tạo file .APK online qua GitHub (2 phút)
-                </div>
-                <p className="mt-1 leading-relaxed">
-                  Giải nén file zip → đẩy lên GitHub → mở tab{' '}
-                  <strong>Actions</strong> → nhấn <strong>Run workflow</strong> →
-                  tải file <span className="font-mono">app-debug.apk</span> về cài
-                  trực tiếp lên Android.
-                </p>
-              </div>
-              <div>
-                <div className="font-semibold text-slate-900">
-                  Cách 2: Build trực tiếp trên Android Studio
-                </div>
-                <p className="mt-1 leading-relaxed">
-                  Mở thư mục giải nén bằng <strong>Android Studio</strong> → chọn{' '}
-                  <strong>Build → Build APK(s)</strong> để xuất file cài đặt ngay
-                  trên máy tính của bạn.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* 4. Offline Fallback JSON & QR */}
+          {/* 4. Offline Fallback JSON */}
           <div className="p-6 flex flex-col sm:flex-row items-start sm:items-center gap-5">
             <div className="shrink-0">
               <QrCanvas
                 value={syncJsonString}
-                size={120}
+                size={112}
                 errorCorrectionLevel="M"
                 showFrameGuides={false}
               />
@@ -1013,7 +1209,7 @@ export function AutoClickView({
         <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70">
             <div className="flex flex-wrap items-center gap-1.5">
-              {sourceFiles.slice(0, 7).map((file) => (
+              {sourceFiles.slice(0, 8).map((file) => (
                 <button
                   key={file.path}
                   type="button"

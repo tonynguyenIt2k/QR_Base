@@ -34,6 +34,12 @@ import {
   saveUserWorkspace,
   subscribeUserWorkspace,
 } from './utils/firebaseSync';
+import {
+  APK_TEMPLATE_VERSION_CODE,
+  DEFAULT_APK_GITHUB_REPO,
+  normalizeGithubRepo,
+  type ApkReleaseInfo,
+} from './utils/githubRelease';
 import { buildQrPayload, getTotalTicksForItem, playStepBeep } from './utils/qr';
 import { AutoClickView, type CloudSyncStatus } from './components/AutoClickView';
 import { ExcelMappingModal } from './components/ExcelMappingModal';
@@ -47,6 +53,7 @@ const STORAGE_ITEMS_KEY = 'qrbatch_items_v1';
 const STORAGE_CONFIG_KEY = 'qrbatch_config_v1';
 const STORAGE_AUTOCLICK_KEY = 'qrbatch_autoclick_v1';
 const STORAGE_CHANNEL_KEY = 'qrbatch_sync_channel_v1';
+const STORAGE_APK_REPO_KEY = 'qrbatch_apk_repo_v1';
 
 const DEFAULT_AUTOCLICK_PROFILE: AutoClickProfile = {
   screenWidth: 1080,
@@ -144,6 +151,19 @@ function loadInitialSyncChannelId(): string {
   return fresh;
 }
 
+function loadInitialApkRepo(): string {
+  try {
+    const raw = localStorage.getItem(STORAGE_APK_REPO_KEY);
+    if (raw) {
+      const norm = normalizeGithubRepo(raw);
+      if (norm) return norm;
+    }
+  } catch {
+    // Fallback to default repo
+  }
+  return DEFAULT_APK_GITHUB_REPO;
+}
+
 export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>('runner');
   const [gridRows, setGridRows] = useState<GridRow[]>(loadInitialGridRows);
@@ -159,6 +179,10 @@ export default function App() {
   );
   const [syncChannelId, setSyncChannelId] = useState<string>(
     loadInitialSyncChannelId
+  );
+  const [apkRepo, setApkRepo] = useState<string>(loadInitialApkRepo);
+  const [detectedRelease, setDetectedRelease] = useState<ApkReleaseInfo | null>(
+    null
   );
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -296,15 +320,33 @@ export default function App() {
     }
   }, [syncChannelId]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_APK_REPO_KEY, apkRepo);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [apkRepo]);
+
   const workspaceSignature = useMemo(
     () =>
       JSON.stringify({
         syncChannelId,
+        apkRepo,
         items: validItems,
         runnerConfig: config,
         autoClickProfile,
+        releaseVersion: detectedRelease?.versionName ?? '',
+        releaseUrl: detectedRelease?.downloadUrl ?? '',
       }),
-    [syncChannelId, validItems, config, autoClickProfile]
+    [
+      syncChannelId,
+      apkRepo,
+      validItems,
+      config,
+      autoClickProfile,
+      detectedRelease,
+    ]
   );
 
   const pushWorkspaceToFirebase = useCallback(
@@ -326,6 +368,7 @@ export default function App() {
         await Promise.all([
           saveUserWorkspace(uid, {
             syncChannelId: targetChannelId,
+            apkRepo,
             items: validItems,
             runnerConfig: config,
             autoClickProfile,
@@ -343,6 +386,10 @@ export default function App() {
             qtyStep: config.qtyStep,
             repeatByQuantity: config.repeatByQuantity,
             points: autoClickProfile.points,
+            apkRepo,
+            apkVersionName: detectedRelease?.versionName ?? '',
+            apkVersionCode: detectedRelease ? APK_TEMPLATE_VERSION_CODE : 0,
+            apkDownloadUrl: detectedRelease?.downloadUrl ?? '',
           }),
         ]);
         lastSyncedSignatureRef.current = signatureToMark;
@@ -355,7 +402,14 @@ export default function App() {
         );
       }
     },
-    [autoClickProfile, config, overallStepTotal, validItems]
+    [
+      autoClickProfile,
+      apkRepo,
+      config,
+      detectedRelease,
+      overallStepTotal,
+      validItems,
+    ]
   );
 
   // Firebase Auth listener
@@ -373,6 +427,11 @@ export default function App() {
     return () => unsub();
   }, []);
 
+  const apkRepoRef = useRef(apkRepo);
+  apkRepoRef.current = apkRepo;
+  const detectedReleaseRef = useRef(detectedRelease);
+  detectedReleaseRef.current = detectedRelease;
+
   // Real-time Firestore workspace subscription (only when authenticated)
   useEffect(() => {
     if (!authReady || !authUser) return;
@@ -385,15 +444,25 @@ export default function App() {
           setCloudHydrated(true);
           return;
         }
+        const resolvedRepo =
+          remote.apkRepo && normalizeGithubRepo(remote.apkRepo)
+            ? normalizeGithubRepo(remote.apkRepo)
+            : apkRepoRef.current;
         const remoteSig = JSON.stringify({
           syncChannelId: remote.syncChannelId,
+          apkRepo: resolvedRepo,
           items: remote.items,
           runnerConfig: remote.runnerConfig,
           autoClickProfile: remote.autoClickProfile,
+          releaseVersion: detectedReleaseRef.current?.versionName ?? '',
+          releaseUrl: detectedReleaseRef.current?.downloadUrl ?? '',
         });
         if (remoteSig !== lastSyncedSignatureRef.current) {
           lastSyncedSignatureRef.current = remoteSig;
           setSyncChannelId(remote.syncChannelId);
+          if (remote.apkRepo && normalizeGithubRepo(remote.apkRepo)) {
+            setApkRepo(normalizeGithubRepo(remote.apkRepo));
+          }
           setGridRows(
             remote.items.length > 0
               ? productsToGridRows(remote.items)
@@ -491,9 +560,12 @@ export default function App() {
     if (authUser) {
       const nextSig = JSON.stringify({
         syncChannelId: nextChannel,
+        apkRepo,
         items: validItems,
         runnerConfig: config,
         autoClickProfile,
+        releaseVersion: detectedRelease?.versionName ?? '',
+        releaseUrl: detectedRelease?.downloadUrl ?? '',
       });
       await pushWorkspaceToFirebase(authUser.uid, nextChannel, nextSig);
       try {
@@ -505,10 +577,12 @@ export default function App() {
     }
   }, [
     syncChannelId,
+    apkRepo,
     authUser,
     validItems,
     config,
     autoClickProfile,
+    detectedRelease,
     pushWorkspaceToFirebase,
   ]);
 
@@ -1166,6 +1240,9 @@ export default function App() {
             onUpdateProfile={handleUpdateAutoClickProfile}
             userEmail={authUser?.email ?? null}
             syncChannelId={syncChannelId}
+            apkRepo={apkRepo}
+            onChangeApkRepo={setApkRepo}
+            onReleaseDetected={setDetectedRelease}
             cloudSyncStatus={cloudSyncStatus}
             lastSyncedAt={lastSyncedAt}
             cloudSyncError={cloudSyncError}

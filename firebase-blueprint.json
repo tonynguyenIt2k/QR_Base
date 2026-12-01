@@ -2,7 +2,7 @@
   "entities": {
     "UserWorkspace": {
       "title": "UserWorkspace",
-      "description": "Private QRBatch workspace belonging to a verified Google user, storing Excel product items, QR runner configuration, Auto Click profile, and linked Firebase sync channel ID.",
+      "description": "Private QRBatch workspace belonging to a verified Google user, storing Excel product items, QR runner configuration, Auto Click profile, linked Firebase sync channel ID, and optional GitHub APK release repo.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -18,6 +18,13 @@
           "maxLength": 64,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "High-entropy operational channel ID used by the QRBatch Auto Click Android APK to fetch non-PII timing and tap coordinates."
+        },
+        "apkRepo": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "pattern": "^[a-zA-Z0-9_.\\-/]*$",
+          "description": "Optional GitHub repository (owner/repo) hosting auto-built APK Releases."
         },
         "items": {
           "type": "array",
@@ -54,7 +61,7 @@
     },
     "SyncChannel": {
       "title": "SyncChannel",
-      "description": "Non-PII operational configuration snapshot keyed by a high-entropy secret channel ID so the sideloaded Android Auto Click APK can automatically fetch updated intervals, click counts, and touch points.",
+      "description": "Non-PII operational configuration snapshot keyed by a high-entropy secret channel ID so the sideloaded Android Auto Click APK can automatically fetch updated intervals, click counts, touch points, and APK update metadata.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -112,6 +119,31 @@
           "type": "array",
           "description": "Bounded list (1-20) of tap point maps ({id, label, xPercent, yPercent, holdMs, afterDelayMs})."
         },
+        "apkRepo": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "pattern": "^[a-zA-Z0-9_.\\-/]*$",
+          "description": "Optional GitHub repository (owner/repo) for automatic in-app APK update checks."
+        },
+        "apkVersionName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_.\\-]*$",
+          "description": "Optional latest published APK semantic version (e.g. 1.2.0)."
+        },
+        "apkVersionCode": {
+          "type": "integer",
+          "description": "Optional latest published APK integer version code (0..100000)."
+        },
+        "apkDownloadUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "pattern": "^(|https://.*)$",
+          "description": "Optional direct HTTPS download URL for the latest APK binary."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -149,7 +181,7 @@
     },
     "/syncChannels/{channelId}": {
       "schema": { "$ref": "#/entities/SyncChannel" },
-      "description": "Non-PII operational sync document keyed by high-entropy channel ID for Android Auto Click APK fetching."
+      "description": "Non-PII operational sync document keyed by high-entropy channel ID for Android Auto Click APK fetching and update notifications."
     }
   }
 }
