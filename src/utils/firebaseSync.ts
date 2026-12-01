@@ -385,6 +385,109 @@ export async function publishSyncChannel(
   }
 }
 
+export interface SyncChannelSnapshot {
+  intervalMs: number;
+  totalClicks: number;
+  startDelayMs: number;
+  offsetAfterQrMs: number;
+  randomJitterPx: number;
+  screenWidth: number;
+  screenHeight: number;
+  productCount: number;
+  rowStep: number;
+  qtyStep: number;
+  repeatByQuantity: boolean;
+  points: TapPoint[];
+  apkRepo?: string;
+  apkVersionName?: string;
+  apkVersionCode?: number;
+  apkDownloadUrl?: string;
+  updatedAtMs: number | null;
+}
+
+function parseSyncChannelDoc(raw: Record<string, unknown>): SyncChannelSnapshot {
+  const updatedAtTs =
+    raw.updatedAt instanceof Timestamp ? raw.updatedAt : null;
+  return {
+    intervalMs: clampInt(Number(raw.intervalMs), 200, 60000, 1200),
+    totalClicks: clampInt(Number(raw.totalClicks), 1, 100000, 1),
+    startDelayMs: clampInt(Number(raw.startDelayMs), 0, 60000, 3000),
+    offsetAfterQrMs: clampInt(Number(raw.offsetAfterQrMs), 0, 10000, 250),
+    randomJitterPx: clampInt(Number(raw.randomJitterPx), 0, 50, 3),
+    screenWidth: clampInt(Number(raw.screenWidth), 320, 4096, 1080),
+    screenHeight: clampInt(Number(raw.screenHeight), 480, 4096, 2400),
+    productCount: clampInt(Number(raw.productCount), 0, 5000, 0),
+    rowStep: clampInt(Number(raw.rowStep), 1, 100, 1),
+    qtyStep: clampInt(Number(raw.qtyStep), 1, 1000, 1),
+    repeatByQuantity: Boolean(raw.repeatByQuantity),
+    points: Array.isArray(raw.points)
+      ? sanitizeTapPoints(raw.points as TapPoint[])
+      : sanitizeTapPoints([]),
+    apkRepo:
+      typeof raw.apkRepo === 'string' ? sanitizeApkRepo(raw.apkRepo) : undefined,
+    apkVersionName:
+      typeof raw.apkVersionName === 'string'
+        ? sanitizeVersionName(raw.apkVersionName)
+        : undefined,
+    apkVersionCode:
+      typeof raw.apkVersionCode === 'number'
+        ? clampInt(raw.apkVersionCode, 0, 100000, 0)
+        : undefined,
+    apkDownloadUrl:
+      typeof raw.apkDownloadUrl === 'string'
+        ? sanitizeHttpsUrl(raw.apkDownloadUrl)
+        : undefined,
+    updatedAtMs: updatedAtTs ? updatedAtTs.toMillis() : Date.now(),
+  };
+}
+
+export async function fetchSyncChannelOnce(
+  channelId: string
+): Promise<SyncChannelSnapshot | null> {
+  if (!isValidChannelIdFormat(channelId)) {
+    throw new Error('Mã phiên QR không hợp lệ.');
+  }
+  const path = `syncChannels/${channelId}`;
+  const ref = doc(db, 'syncChannels', channelId);
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return null;
+    return parseSyncChannelDoc(snap.data() as Record<string, unknown>);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export function subscribeSyncChannel(
+  channelId: string,
+  onSnapshotData: (data: SyncChannelSnapshot | null) => void,
+  onFailure?: (err: Error) => void
+): Unsubscribe {
+  const path = `syncChannels/${channelId}`;
+  const ref = doc(db, 'syncChannels', channelId);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onSnapshotData(null);
+        return;
+      }
+      onSnapshotData(parseSyncChannelDoc(snap.data() as Record<string, unknown>));
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, path);
+      } catch (wrapped) {
+        if (onFailure && wrapped instanceof Error) {
+          onFailure(wrapped);
+        } else {
+          throw wrapped;
+        }
+      }
+    }
+  );
+}
+
 export async function deleteSyncChannel(channelId: string): Promise<void> {
   if (!isValidChannelIdFormat(channelId)) return;
   const path = `syncChannels/${channelId}`;
@@ -396,3 +499,60 @@ export async function deleteSyncChannel(channelId: string): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+export interface QrLoginApproval {
+  sessionId: string;
+  channelId: string;
+  accountLabel: string;
+  apkRepo?: string;
+  createdAtMs: number | null;
+}
+
+export function subscribeQrLoginSession(
+  sessionId: string,
+  onApproved: (approval: QrLoginApproval) => void,
+  onFailure?: (err: Error) => void
+): Unsubscribe {
+  const path = `qrLoginSessions/${sessionId}`;
+  const ref = doc(db, 'qrLoginSessions', sessionId);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) return;
+      const raw = snap.data() as Record<string, unknown>;
+      const status = typeof raw.status === 'string' ? raw.status : '';
+      const channelId =
+        typeof raw.channelId === 'string' ? raw.channelId.trim() : '';
+      if (status !== 'approved' || !isValidChannelIdFormat(channelId)) return;
+      const accountLabel =
+        typeof raw.accountLabel === 'string' && raw.accountLabel.trim()
+          ? raw.accountLabel.trim().slice(0, 80)
+          : `Mobile (${channelId.slice(0, 10)})`;
+      const apkRepo =
+        typeof raw.apkRepo === 'string'
+          ? sanitizeApkRepo(raw.apkRepo) || undefined
+          : undefined;
+      const createdAtTs =
+        raw.createdAt instanceof Timestamp ? raw.createdAt : null;
+      onApproved({
+        sessionId,
+        channelId,
+        accountLabel,
+        apkRepo,
+        createdAtMs: createdAtTs ? createdAtTs.toMillis() : Date.now(),
+      });
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, path);
+      } catch (wrapped) {
+        if (onFailure && wrapped instanceof Error) {
+          onFailure(wrapped);
+        } else {
+          throw wrapped;
+        }
+      }
+    }
+  );
+}
+

@@ -33,6 +33,10 @@ service cloud.firestore {
       return id is string && id.size() >= 16 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidSessionId(id) {
+      return id is string && id.size() >= 24 && id.size() <= 64 && id.matches('^qrs_[a-zA-Z0-9_\\-]+$');
+    }
+
     function isValidApkRepo(repo) {
       return repo is string && repo.size() <= 120 && repo.matches('^[a-zA-Z0-9_.\\-/]*$');
     }
@@ -176,6 +180,21 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidQrLoginSession(data) {
+      return data.keys().hasAll([
+          'channelId', 'accountLabel', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'channelId', 'accountLabel', 'apkRepo', 'status', 'createdAt'
+        ])
+        && isValidChannelId(data.channelId)
+        && data.accountLabel is string && data.accountLabel.size() >= 1 && data.accountLabel.size() <= 80
+        && (!data.keys().hasAny(['apkRepo']) || isValidApkRepo(data.apkRepo))
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 16
+        && data.status == 'approved'
+        && data.createdAt is timestamp;
+    }
+
     // Private per-user QRBatch workspace
     match /workspaces/{userId} {
       allow list: if false;
@@ -245,6 +264,24 @@ service cloud.firestore {
       allow delete: if isVerifiedUser()
         && isValidChannelId(channelId)
         && existing().ownerId == request.auth.uid;
+    }
+
+    // One-time immutable QR login handshake created by logged-in Mobile App after scanning Web QR
+    match /qrLoginSessions/{sessionId} {
+      allow list: if false;
+
+      allow get: if isValidSessionId(sessionId);
+
+      allow create: if isValidSessionId(sessionId)
+        && isValidQrLoginSession(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/syncChannels/$(incoming().channelId));
+
+      allow update: if false;
+
+      allow delete: if isVerifiedUser()
+        && isValidSessionId(sessionId)
+        && get(/databases/$(database)/documents/syncChannels/$(existing().channelId)).data.ownerId == request.auth.uid;
     }
   }
 }

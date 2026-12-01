@@ -172,6 +172,51 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "QrLoginSession": {
+      "title": "QrLoginSession",
+      "description": "One-time QR web-login handshake document created by an already-authenticated QRBatch Auto Click mobile app after scanning the Web login QR code, allowing the Web browser to automatically sign in to the matching SyncChannel.",
+      "type": "object",
+      "properties": {
+        "channelId": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Existing high-entropy SyncChannel ID proved by the mobile app."
+        },
+        "accountLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Non-PII display label for the linked mobile device/account."
+        },
+        "apkRepo": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "pattern": "^[a-zA-Z0-9_.\\-/]*$",
+          "description": "Optional GitHub APK repository synced from the mobile app."
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "enum": ["approved"],
+          "description": "Terminal approval status set by the mobile app upon QR confirmation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the mobile app approved the Web QR login."
+        }
+      },
+      "required": [
+        "channelId",
+        "accountLabel",
+        "status",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -182,6 +227,10 @@
     "/syncChannels/{channelId}": {
       "schema": { "$ref": "#/entities/SyncChannel" },
       "description": "Non-PII operational sync document keyed by high-entropy channel ID for Android Auto Click APK fetching and update notifications."
+    },
+    "/qrLoginSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/QrLoginSession" },
+      "description": "One-time immutable QR login handshake document keyed by high-entropy Web session ID (qrs_...) for Mobile-scans-Web login."
     }
   }
 }

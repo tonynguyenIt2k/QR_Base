@@ -13,6 +13,7 @@ import {
   Pause,
   Play,
   Plus,
+  QrCode,
   RefreshCw,
   RotateCcw,
   Smartphone,
@@ -33,6 +34,7 @@ import {
   normalizeGithubRepo,
   type ApkReleaseInfo,
 } from '../utils/githubRelease';
+import { buildQrPairUri } from '../utils/qrAuth';
 import { QrCanvas } from './QrCanvas';
 
 export type CloudSyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
@@ -44,6 +46,7 @@ interface AutoClickViewProps {
   qrBatchProductCount: number;
   onUpdateProfile: (patch: Partial<AutoClickProfile>) => void;
   userEmail: string | null;
+  qrSessionLabel?: string | null;
   syncChannelId: string;
   apkRepo: string;
   onChangeApkRepo: (repo: string) => void;
@@ -52,6 +55,7 @@ interface AutoClickViewProps {
   lastSyncedAt: number | null;
   cloudSyncError: string | null;
   onSignInGoogle: () => void;
+  onOpenAuthModal: () => void;
   onSyncNow: () => void;
   onRotateSyncChannel: () => void;
 }
@@ -91,6 +95,7 @@ export function AutoClickView({
   qrBatchProductCount,
   onUpdateProfile,
   userEmail,
+  qrSessionLabel,
   syncChannelId,
   apkRepo,
   onChangeApkRepo,
@@ -99,6 +104,7 @@ export function AutoClickView({
   lastSyncedAt,
   cloudSyncError,
   onSignInGoogle,
+  onOpenAuthModal,
   onSyncNow,
   onRotateSyncChannel,
 }: AutoClickViewProps) {
@@ -893,19 +899,49 @@ export function AutoClickView({
               </p>
             </div>
 
-            {!userEmail ? (
+            {!userEmail && !qrSessionLabel ? (
               <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs text-slate-700">
-                  Đăng nhập Google để bật kho lưu trữ Firebase và gắn sẵn{' '}
-                  <strong>Mã kênh đồng bộ</strong> vào app Android.
+                <div className="text-xs text-slate-700 max-w-md">
+                  Đăng nhập bằng <strong>Quét mã QR từ App Mobile</strong> hoặc{' '}
+                  <strong>Google</strong> để bật đồng bộ Firebase và đăng nhập 1
+                  chạm không cần mật khẩu.
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onOpenAuthModal}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <QrCode className="w-3.5 h-3.5" />
+                    <span>Đăng nhập Quét QR</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onSignInGoogle}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <LogIn className="w-3.5 h-3.5 text-blue-700" />
+                    <span>Google</span>
+                  </button>
+                </div>
+              </div>
+            ) : !userEmail && qrSessionLabel ? (
+              <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-lg flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="text-xs font-bold text-emerald-900">
+                    Đang kết nối phiên QR Mobile: {qrSessionLabel}
+                  </div>
+                  <div className="text-[11px] font-mono text-emerald-700">
+                    Kênh: {syncChannelId} · Cập nhật lúc {formatSyncTime(lastSyncedAt)}
+                  </div>
                 </div>
                 <button
                   type="button"
-                  onClick={onSignInGoogle}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  onClick={onOpenAuthModal}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-900 bg-white border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <LogIn className="w-3.5 h-3.5" />
-                  <span>Đăng nhập Google để bật Firebase</span>
+                  <QrCode className="w-3.5 h-3.5" />
+                  <span>Quản lý phiên QR</span>
                 </button>
               </div>
             ) : (
@@ -922,6 +958,39 @@ export function AutoClickView({
                         ? cloudSyncError || 'Lỗi đồng bộ Firebase'
                         : `Đã đồng bộ lúc ${formatSyncTime(lastSyncedAt)}`}
                   </span>
+                </div>
+
+                {/* Scannable Mobile QR Login Card */}
+                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row items-center gap-4">
+                  <div className="p-2 bg-white border border-slate-200 rounded-lg shrink-0">
+                    <QrCanvas
+                      value={buildQrPairUri({
+                        channelId: syncChannelId,
+                        apkRepo,
+                        accountLabel: userEmail ?? '',
+                      })}
+                      size={104}
+                      errorCorrectionLevel="M"
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-2 text-center sm:text-left">
+                    <div className="text-xs font-bold text-slate-900">
+                      Mã QR đăng nhập nhanh cho App Android
+                    </div>
+                    <p className="text-[11px] text-slate-600 leading-relaxed">
+                      Mở app <strong>QRBatch Auto Click</strong> trên điện thoại →
+                      bấm <strong>Quét QR đăng nhập</strong> → đưa camera vào mã
+                      này để tự động liên kết tài khoản và đồng bộ Firebase ngay.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onOpenAuthModal}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-white border border-blue-200 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <QrCode className="w-3.5 h-3.5" />
+                      <span>Phóng to mã QR đăng nhập</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">

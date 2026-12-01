@@ -5,7 +5,7 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { AlertCircle, Cloud, LogIn, LogOut, Upload, X } from 'lucide-react';
+import { AlertCircle, Cloud, QrCode, Upload, X } from 'lucide-react';
 import { auth, googleProvider } from './firebase';
 import type {
   ActiveView,
@@ -32,7 +32,9 @@ import {
   isValidChannelIdFormat,
   publishSyncChannel,
   saveUserWorkspace,
+  subscribeSyncChannel,
   subscribeUserWorkspace,
+  type SyncChannelSnapshot,
 } from './utils/firebaseSync';
 import {
   APK_TEMPLATE_VERSION_CODE,
@@ -41,6 +43,8 @@ import {
   type ApkReleaseInfo,
 } from './utils/githubRelease';
 import { buildQrPayload, getTotalTicksForItem, playStepBeep } from './utils/qr';
+import type { QrLinkedSession } from './utils/qrAuth';
+import { AuthModal } from './components/AuthModal';
 import { AutoClickView, type CloudSyncStatus } from './components/AutoClickView';
 import { ExcelMappingModal } from './components/ExcelMappingModal';
 import { FullscreenRunner } from './components/FullscreenRunner';
@@ -48,12 +52,15 @@ import { GuideView } from './components/GuideView';
 import { PrintGridView } from './components/PrintGridView';
 import { ProductTable, type CellField } from './components/ProductTable';
 import { RunnerPanel } from './components/RunnerPanel';
+import { WelcomeScreen } from './components/WelcomeScreen';
 
 const STORAGE_ITEMS_KEY = 'qrbatch_items_v1';
 const STORAGE_CONFIG_KEY = 'qrbatch_config_v1';
 const STORAGE_AUTOCLICK_KEY = 'qrbatch_autoclick_v1';
 const STORAGE_CHANNEL_KEY = 'qrbatch_sync_channel_v1';
 const STORAGE_APK_REPO_KEY = 'qrbatch_apk_repo_v1';
+const STORAGE_WELCOME_SEEN_KEY = 'qrbatch_welcome_seen_v1';
+const STORAGE_QR_SESSION_KEY = 'qrbatch_qr_session_v1';
 
 const DEFAULT_AUTOCLICK_PROFILE: AutoClickProfile = {
   screenWidth: 1080,
@@ -164,7 +171,50 @@ function loadInitialApkRepo(): string {
   return DEFAULT_APK_GITHUB_REPO;
 }
 
+function loadInitialShowWelcome(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_WELCOME_SEEN_KEY) !== '1';
+  } catch {
+    return true;
+  }
+}
+
+function loadInitialQrSession(): QrLinkedSession | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_QR_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<QrLinkedSession>;
+    if (
+      parsed &&
+      typeof parsed.channelId === 'string' &&
+      isValidChannelIdFormat(parsed.channelId)
+    ) {
+      return {
+        channelId: parsed.channelId,
+        accountLabel:
+          typeof parsed.accountLabel === 'string' && parsed.accountLabel
+            ? parsed.accountLabel
+            : `Mobile (${parsed.channelId.slice(0, 10)})`,
+        apkRepo: typeof parsed.apkRepo === 'string' ? parsed.apkRepo : undefined,
+        linkedAt:
+          typeof parsed.linkedAt === 'number' ? parsed.linkedAt : Date.now(),
+      };
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return null;
+}
+
 export default function App() {
+  const [showWelcome, setShowWelcome] = useState<boolean>(
+    loadInitialShowWelcome
+  );
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [qrSession, setQrSession] = useState<QrLinkedSession | null>(
+    loadInitialQrSession
+  );
+
   const [activeView, setActiveView] = useState<ActiveView>('runner');
   const [gridRows, setGridRows] = useState<GridRow[]>(loadInitialGridRows);
   const [previousGridRows, setPreviousGridRows] = useState<GridRow[] | null>(
@@ -412,12 +462,59 @@ export default function App() {
     ]
   );
 
+  // Persist QR-linked session locally
+  useEffect(() => {
+    try {
+      if (qrSession) {
+        localStorage.setItem(STORAGE_QR_SESSION_KEY, JSON.stringify(qrSession));
+      } else {
+        localStorage.removeItem(STORAGE_QR_SESSION_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [qrSession]);
+
+  const applySyncChannelSnapshot = useCallback(
+    (snapshot: SyncChannelSnapshot) => {
+      if (snapshot.apkRepo && normalizeGithubRepo(snapshot.apkRepo)) {
+        setApkRepo(normalizeGithubRepo(snapshot.apkRepo));
+      }
+      setConfig((prev) => ({
+        ...prev,
+        intervalMs: snapshot.intervalMs,
+        rowStep: snapshot.rowStep,
+        qtyStep: snapshot.qtyStep,
+        repeatByQuantity: snapshot.repeatByQuantity,
+      }));
+      setAutoClickProfile((prev) => ({
+        ...prev,
+        customIntervalMs: snapshot.intervalMs,
+        customTotalClicks: snapshot.totalClicks,
+        startDelayMs: snapshot.startDelayMs,
+        offsetAfterQrMs: snapshot.offsetAfterQrMs,
+        randomJitterPx: snapshot.randomJitterPx,
+        screenWidth: snapshot.screenWidth,
+        screenHeight: snapshot.screenHeight,
+        points: snapshot.points.length > 0 ? snapshot.points : prev.points,
+      }));
+      if (snapshot.updatedAtMs) {
+        setLastSyncedAt(snapshot.updatedAtMs);
+      }
+      setCloudSyncStatus('synced');
+      setCloudSyncError(null);
+    },
+    []
+  );
+
   // Firebase Auth listener
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (user) => {
       setAuthUser(user);
       setAuthReady(true);
-      if (!user) {
+      if (user) {
+        setQrSession(null);
+      } else {
         setCloudHydrated(false);
         setCloudSyncStatus('idle');
         setCloudSyncError(null);
@@ -426,6 +523,25 @@ export default function App() {
     });
     return () => unsub();
   }, []);
+
+  // Live subscription when signed in via Mobile QR (without Google session)
+  useEffect(() => {
+    if (!authReady || authUser || !qrSession) return;
+
+    const unsub = subscribeSyncChannel(
+      qrSession.channelId,
+      (snapshot) => {
+        if (!snapshot) return;
+        applySyncChannelSnapshot(snapshot);
+      },
+      (err) => {
+        setCloudSyncStatus('error');
+        setCloudSyncError(err.message);
+      }
+    );
+
+    return () => unsub();
+  }, [authReady, authUser, qrSession, applySyncChannelSnapshot]);
 
   const apkRepoRef = useRef(apkRepo);
   apkRepoRef.current = apkRepo;
@@ -539,6 +655,42 @@ export default function App() {
     } catch {
       // Ignore sign out errors
     }
+  }, []);
+
+  const handleStartWorkspace = useCallback((dontShowAgain: boolean) => {
+    if (dontShowAgain) {
+      try {
+        localStorage.setItem(STORAGE_WELCOME_SEEN_KEY, '1');
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    setShowWelcome(false);
+  }, []);
+
+  const handleQrLoginSuccess = useCallback(
+    (session: QrLinkedSession, snapshot: SyncChannelSnapshot) => {
+      setQrSession(session);
+      setSyncChannelId(session.channelId);
+      applySyncChannelSnapshot(snapshot);
+      try {
+        localStorage.setItem(STORAGE_WELCOME_SEEN_KEY, '1');
+      } catch {
+        // Ignore storage errors
+      }
+      setShowWelcome(false);
+      setStatusNote(
+        `Đã đăng nhập bằng mã QR (${session.accountLabel}) và đồng bộ dữ liệu trực tiếp.`
+      );
+    },
+    [applySyncChannelSnapshot]
+  );
+
+  const handleSignOutQrSession = useCallback(() => {
+    setQrSession(null);
+    setCloudSyncStatus('idle');
+    setCloudSyncError(null);
+    setStatusNote('Đã ngắt kết nối phiên đăng nhập QR.');
   }, []);
 
   const handleSyncNow = useCallback(() => {
@@ -1005,6 +1157,43 @@ export default function App() {
     setAutoClickProfile((prev) => ({ ...prev, ...patch }));
   };
 
+  const activeAccountLabel = authUser
+    ? authUser.displayName || authUser.email || 'Tài khoản Google'
+    : qrSession?.accountLabel ?? null;
+
+  const authModalNode = showAuthModal ? (
+    <AuthModal
+      authUser={authUser}
+      qrSession={qrSession}
+      syncChannelId={syncChannelId}
+      apkRepo={apkRepo}
+      onClose={() => setShowAuthModal(false)}
+      onSignInGoogle={handleSignInGoogle}
+      onSignOutGoogle={handleSignOutGoogle}
+      onRotateSyncChannel={handleRotateSyncChannel}
+      onQrLoginSuccess={handleQrLoginSuccess}
+      onSignOutQrSession={handleSignOutQrSession}
+    />
+  ) : null;
+
+  if (showWelcome) {
+    return (
+      <>
+        <WelcomeScreen
+          isSignedIn={Boolean(authUser || qrSession)}
+          accountLabel={activeAccountLabel}
+          onStartWorkspace={handleStartWorkspace}
+          onOpenAuthModal={() => setShowAuthModal(true)}
+          onOpenAutoClickTab={() => {
+            handleStartWorkspace(true);
+            setActiveView('autoclick');
+          }}
+        />
+        {authModalNode}
+      </>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       {/* Hidden Global Excel File Input */}
@@ -1031,6 +1220,16 @@ export default function App() {
             aria-label="Điều hướng chính"
             className="flex items-center gap-6 text-sm font-medium"
           >
+            <button
+              type="button"
+              onClick={() => {
+                setIsPlaying(false);
+                setShowWelcome(true);
+              }}
+              className="py-1 border-b-2 border-transparent text-slate-500 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Giới thiệu
+            </button>
             <button
               type="button"
               onClick={() => setActiveView('runner')}
@@ -1090,8 +1289,8 @@ export default function App() {
             {authUser ? (
               <button
                 type="button"
-                onClick={handleSignOutGoogle}
-                title={`Đang đồng bộ Firebase (${authUser.email ?? 'Google'}) — Bấm để đăng xuất`}
+                onClick={() => setShowAuthModal(true)}
+                title={`Đang đồng bộ Firebase (${authUser.email ?? 'Google'}) — Bấm để xem mã QR đăng nhập App Mobile hoặc đăng xuất`}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/80 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Cloud
@@ -1106,16 +1305,28 @@ export default function App() {
                 <span className="hidden sm:inline max-w-[130px] truncate">
                   {authUser.displayName || authUser.email}
                 </span>
-                <LogOut className="w-3.5 h-3.5 text-slate-500" />
+                <QrCode className="w-3.5 h-3.5 text-blue-700" />
+              </button>
+            ) : qrSession ? (
+              <button
+                type="button"
+                onClick={() => setShowAuthModal(true)}
+                title={`Đang đăng nhập qua QR (${qrSession.accountLabel})`}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <QrCode className="w-3.5 h-3.5 text-emerald-600" />
+                <span className="hidden sm:inline max-w-[130px] truncate">
+                  {qrSession.accountLabel}
+                </span>
               </button>
             ) : (
               <button
                 type="button"
-                onClick={handleSignInGoogle}
+                onClick={() => setShowAuthModal(true)}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <LogIn className="w-3.5 h-3.5 text-blue-700" />
-                <span>Đồng bộ Firebase</span>
+                <QrCode className="w-3.5 h-3.5 text-blue-700" />
+                <span>Đăng nhập QR</span>
               </button>
             )}
 
@@ -1239,6 +1450,7 @@ export default function App() {
             qrBatchProductCount={validItems.length}
             onUpdateProfile={handleUpdateAutoClickProfile}
             userEmail={authUser?.email ?? null}
+            qrSessionLabel={qrSession?.accountLabel ?? null}
             syncChannelId={syncChannelId}
             apkRepo={apkRepo}
             onChangeApkRepo={setApkRepo}
@@ -1247,6 +1459,7 @@ export default function App() {
             lastSyncedAt={lastSyncedAt}
             cloudSyncError={cloudSyncError}
             onSignInGoogle={handleSignInGoogle}
+            onOpenAuthModal={() => setShowAuthModal(true)}
             onSyncNow={handleSyncNow}
             onRotateSyncChannel={handleRotateSyncChannel}
           />
@@ -1259,6 +1472,9 @@ export default function App() {
           />
         )}
       </main>
+
+      {/* QR & Google Authentication Modal */}
+      {authModalNode}
 
       {/* Excel Sheet & Column Mapping Modal */}
       {pendingWorkbook && (

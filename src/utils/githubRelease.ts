@@ -1,6 +1,6 @@
 export const DEFAULT_APK_GITHUB_REPO = 'tonynguyenit2k/autoclick';
-export const APK_TEMPLATE_VERSION_NAME = '1.2.0';
-export const APK_TEMPLATE_VERSION_CODE = 3;
+export const APK_TEMPLATE_VERSION_NAME = '1.5.0';
+export const APK_TEMPLATE_VERSION_CODE = 6;
 
 export interface ApkReleaseInfo {
   repo: string;
