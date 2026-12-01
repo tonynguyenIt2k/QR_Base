@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  Cloud,
   Code2,
   Copy,
   Download,
   FileJson,
+  LogIn,
   Package,
   Pause,
   Play,
   Plus,
+  RefreshCw,
   RotateCcw,
   Smartphone,
   Trash2,
@@ -22,12 +25,22 @@ import {
 } from '../utils/androidProjectGenerator';
 import { QrCanvas } from './QrCanvas';
 
+export type CloudSyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
+
 interface AutoClickViewProps {
   profile: AutoClickProfile;
   runnerConfig: RunnerConfig;
   qrBatchTotalSteps: number;
   qrBatchProductCount: number;
   onUpdateProfile: (patch: Partial<AutoClickProfile>) => void;
+  userEmail: string | null;
+  syncChannelId: string;
+  cloudSyncStatus: CloudSyncStatus;
+  lastSyncedAt: number | null;
+  cloudSyncError: string | null;
+  onSignInGoogle: () => void;
+  onSyncNow: () => void;
+  onRotateSyncChannel: () => void;
 }
 
 const SCREEN_PRESETS = [
@@ -37,12 +50,29 @@ const SCREEN_PRESETS = [
   { label: '1440 × 3200 (QHD+)', w: 1440, h: 3200 },
 ];
 
+function formatSyncTime(ts: number | null): string {
+  if (!ts) return 'Chưa đồng bộ';
+  return new Date(ts).toLocaleTimeString('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
+
 export function AutoClickView({
   profile,
   runnerConfig,
   qrBatchTotalSteps,
   qrBatchProductCount,
   onUpdateProfile,
+  userEmail,
+  syncChannelId,
+  cloudSyncStatus,
+  lastSyncedAt,
+  cloudSyncError,
+  onSignInGoogle,
+  onSyncNow,
+  onRotateSyncChannel,
 }: AutoClickViewProps) {
   const [selectedPointId, setSelectedPointId] = useState<string>(
     profile.points[0]?.id ?? ''
@@ -54,9 +84,10 @@ export function AutoClickView({
 
   const [isDownloadingZip, setIsDownloadingZip] = useState(false);
   const [copiedJson, setCopiedJson] = useState(false);
+  const [copiedChannel, setCopiedChannel] = useState(false);
   const [showCodePreview, setShowCodePreview] = useState(false);
   const [activeCodeFile, setActiveCodeFile] = useState(
-    'app/src/main/java/com/qrbatch/autoclick/AutoClickAccessibilityService.kt'
+    'app/src/main/java/com/qrbatch/autoclick/FirebaseSyncClient.kt'
   );
   const [copiedCode, setCopiedCode] = useState(false);
 
@@ -96,9 +127,10 @@ export function AutoClickView({
       getAndroidProjectFiles(
         profile,
         effectiveIntervalMs,
-        effectiveTotalClicks
+        effectiveTotalClicks,
+        userEmail ? syncChannelId : ''
       ),
-    [profile, effectiveIntervalMs, effectiveTotalClicks]
+    [profile, effectiveIntervalMs, effectiveTotalClicks, userEmail, syncChannelId]
   );
 
   const currentCodeFile = useMemo(
@@ -107,7 +139,6 @@ export function AutoClickView({
     [sourceFiles, activeCodeFile]
   );
 
-  // Clear simulation timers on unmount or stop
   const clearSimTimers = () => {
     simTimersRef.current.forEach((id) => window.clearTimeout(id));
     simTimersRef.current = [];
@@ -130,7 +161,6 @@ export function AutoClickView({
       return;
     }
 
-    // Fire taps sequentially inside this cycle
     let offset = 0;
     profile.points.forEach((pt) => {
       const startTimer = window.setTimeout(() => {
@@ -151,7 +181,13 @@ export function AutoClickView({
     simTimersRef.current.push(nextCycleTimer);
 
     return () => clearSimTimers();
-  }, [isSimulating, simCycle, effectiveIntervalMs, effectiveTotalClicks, profile.points]);
+  }, [
+    isSimulating,
+    simCycle,
+    effectiveIntervalMs,
+    effectiveTotalClicks,
+    profile.points,
+  ]);
 
   const updatePointFromClientCoords = (
     pointId: string,
@@ -204,12 +240,13 @@ export function AutoClickView({
   };
 
   const handleAddPoint = () => {
+    if (profile.points.length >= 20) return;
     const nextNum = profile.points.length + 1;
     const newPoint: TapPoint = {
       id: `tap-${Date.now()}`,
       label: nextNum === 2 ? 'Nút Quét tiếp' : `Điểm chạm ${nextNum}`,
       xPercent: Math.min(82, 35 + ((nextNum * 15) % 45)),
-      yPercent: Math.max(20, 82 - ((nextNum - 1) * 12) % 50),
+      yPercent: Math.max(20, 82 - (((nextNum - 1) * 12) % 50)),
       holdMs: 60,
       afterDelayMs: 120,
     };
@@ -240,10 +277,21 @@ export function AutoClickView({
       await downloadAndroidProjectZip(
         profile,
         effectiveIntervalMs,
-        effectiveTotalClicks
+        effectiveTotalClicks,
+        userEmail ? syncChannelId : ''
       );
     } finally {
       setIsDownloadingZip(false);
+    }
+  };
+
+  const handleCopyChannel = async () => {
+    try {
+      await navigator.clipboard.writeText(syncChannelId);
+      setCopiedChannel(true);
+      window.setTimeout(() => setCopiedChannel(false), 1800);
+    } catch {
+      // Ignore clipboard errors
     }
   };
 
@@ -253,7 +301,7 @@ export function AutoClickView({
       setCopiedJson(true);
       window.setTimeout(() => setCopiedJson(false), 1800);
     } catch {
-      // Ignore clipboard permission errors
+      // Ignore clipboard errors
     }
   };
 
@@ -264,7 +312,7 @@ export function AutoClickView({
       setCopiedCode(true);
       window.setTimeout(() => setCopiedCode(false), 1800);
     } catch {
-      // Ignore clipboard permission errors
+      // Ignore clipboard errors
     }
   };
 
@@ -363,7 +411,6 @@ export function AutoClickView({
               </select>
             </div>
 
-            {/* 9:19.5 Android Mock Viewport */}
             <div
               ref={screenRef}
               onClick={handleScreenClick}
@@ -372,7 +419,6 @@ export function AutoClickView({
               onPointerLeave={handlePointerUp}
               className="relative w-[224px] h-[448px] bg-slate-900 rounded-[26px] border-[6px] border-slate-800 shadow-sm overflow-hidden select-none cursor-crosshair touch-none"
             >
-              {/* Status Bar */}
               <div className="px-4 pt-2 pb-1 flex items-center justify-between text-[10px] font-mono text-slate-400">
                 <span>QRBatch Overlay</span>
                 <span>
@@ -380,19 +426,16 @@ export function AutoClickView({
                 </span>
               </div>
 
-              {/* Camera Scanner Reference Area */}
               <div className="mx-5 mt-6 h-40 rounded-lg border border-dashed border-slate-600/80 flex items-center justify-center">
                 <span className="text-[11px] text-slate-500 text-center px-3">
                   Vùng camera quét mã QR từ màn hình máy tính
                 </span>
               </div>
 
-              {/* Typical POS/Scanner Bottom Action Guide */}
               <div className="absolute bottom-8 left-5 right-5 h-10 rounded-lg border border-slate-700 bg-slate-800/70 flex items-center justify-center text-[11px] text-slate-400 pointer-events-none">
                 Vùng nút Xác nhận / Quét tiếp
               </div>
 
-              {/* Draggable Target Pins */}
               {profile.points.map((pt, idx) => {
                 const isSelected = pt.id === selectedPointId;
                 const isFiring = pt.id === activeTapId;
@@ -441,8 +484,9 @@ export function AutoClickView({
               </span>
               <button
                 type="button"
+                disabled={profile.points.length >= 20}
                 onClick={handleAddPoint}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 rounded-md transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-40 rounded-md transition-colors whitespace-nowrap shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Thêm điểm</span>
@@ -546,7 +590,7 @@ export function AutoClickView({
           </div>
         </section>
 
-        {/* Right Column: QRBatch Sync & Android APK Package Export */}
+        {/* Right Column: Timing Sync, Firebase Cloud Sync & APK Package Export */}
         <section className="lg:col-span-7 bg-white rounded-xl border border-slate-200 divide-y divide-slate-200 flex flex-col">
           {/* 1. Sync Timing with QRBatch */}
           <div className="p-6 space-y-4">
@@ -724,20 +768,123 @@ export function AutoClickView({
             </div>
           </div>
 
-          {/* 2. Build & Download Android APK Project */}
+          {/* 2. Live Firebase Cloud Sync for Android APK */}
+          <div className="p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold tracking-tight text-slate-900 flex items-center gap-1.5">
+                  <Cloud className="w-4 h-4 text-blue-700 shrink-0" />
+                  <span>Đồng bộ Firebase trực tiếp cho App Android</span>
+                </h2>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  Mọi thay đổi bảng Excel, tốc độ chạy QR và điểm chạm được đẩy tự
+                  động lên Firebase. App <strong>QRBatch Auto Click</strong> trên
+                  điện thoại tự lấy dữ liệu mới mỗi 4 giây (hoặc bấm nút{' '}
+                  <span className="font-mono">↻</span> trên thanh nổi) và cho phép
+                  chỉnh trực tiếp ngay trong app.
+                </p>
+              </div>
+            </div>
+
+            {!userEmail ? (
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs text-slate-700">
+                  Đăng nhập bằng tài khoản Google để kích hoạt kho lưu trữ
+                  Firebase và nhận <strong>Mã kênh đồng bộ</strong> gắn sẵn vào
+                  file APK.
+                </div>
+                <button
+                  type="button"
+                  onClick={onSignInGoogle}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>Đăng nhập Google để bật Firebase</span>
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                  <span>
+                    Tài khoản:{' '}
+                    <strong className="text-slate-900">{userEmail}</strong>
+                  </span>
+                  <span className="font-mono tabular-nums text-slate-600">
+                    {cloudSyncStatus === 'syncing'
+                      ? 'Đang đồng bộ lên Firebase...'
+                      : cloudSyncStatus === 'error'
+                        ? cloudSyncError || 'Lỗi đồng bộ Firebase'
+                        : `Đã đồng bộ lúc ${formatSyncTime(lastSyncedAt)}`}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex-1 min-w-[200px] flex items-center gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg">
+                    <span className="text-[11px] text-slate-500 whitespace-nowrap">
+                      Mã kênh:
+                    </span>
+                    <code className="font-mono text-xs font-semibold text-slate-900 truncate">
+                      {syncChannelId}
+                    </code>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleCopyChannel}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {copiedChannel ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Đã chép</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Chép mã kênh</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={cloudSyncStatus === 'syncing'}
+                    onClick={onSyncNow}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${
+                        cloudSyncStatus === 'syncing' ? 'animate-spin' : ''
+                      }`}
+                    />
+                    <span>Đồng bộ ngay</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onRotateSyncChannel}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:text-slate-900 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    title="Tạo mã kênh mới nếu muốn hủy liên kết thiết bị cũ"
+                  >
+                    <span>Đổi mã kênh</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 3. Build & Download Android APK Project */}
           <div className="p-6 space-y-4">
             <div>
               <h2 className="text-sm font-bold tracking-tight text-slate-900">
-                Xuất ứng dụng Android Auto Click (Kotlin Native · Không cần Root)
+                Xuất ứng dụng Android Auto Click (Kotlin Native · Tích hợp Firebase)
               </h2>
               <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-                Ứng dụng sử dụng <strong>AccessibilityService</strong> và{' '}
-                <strong>Floating Overlay</strong> chuẩn Android 8.0+ (API 26+), đã
-                nhúng sẵn toàn bộ tọa độ điểm chạm và nhịp chạy từ bảng Excel hiện
-                tại. Gói tải về bao gồm mã nguồn Android Studio hoàn chỉnh kèm file{' '}
-                <span className="font-mono">GitHub Actions</span> để tự động biên
-                dịch ra file <span className="font-mono">.apk</span> miễn phí mà
-                không cần cài Android Studio.
+                Gói dự án Android (API 26+) đã nhúng sẵn cấu hình kết nối
+                Firebase{userEmail ? ' cùng Mã kênh đồng bộ của bạn' : ''}. Chỉ
+                cần tải về build APK 1 lần trên GitHub Actions, về sau mọi thay
+                đổi Excel đều tự động đồng bộ xuống điện thoại mà không cần build
+                lại APK.
               </p>
             </div>
 
@@ -746,7 +893,7 @@ export function AutoClickView({
                 type="button"
                 disabled={isDownloadingZip}
                 onClick={handleDownloadZip}
-                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Package className="w-4 h-4" />
                 <span>
@@ -765,7 +912,7 @@ export function AutoClickView({
                     effectiveTotalClicks
                   )
                 }
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <FileJson className="w-3.5 h-3.5" />
                 <span>Tải cấu hình (.json)</span>
@@ -774,7 +921,7 @@ export function AutoClickView({
               <button
                 type="button"
                 onClick={() => setShowCodePreview((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   showCodePreview
                     ? 'bg-slate-900 border-slate-900 text-white'
                     : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
@@ -812,12 +959,12 @@ export function AutoClickView({
             </div>
           </div>
 
-          {/* 3. Quick Sync QR & JSON for Already-Installed APK */}
+          {/* 4. Offline Fallback JSON & QR */}
           <div className="p-6 flex flex-col sm:flex-row items-start sm:items-center gap-5">
             <div className="shrink-0">
               <QrCanvas
                 value={syncJsonString}
-                size={136}
+                size={120}
                 errorCorrectionLevel="M"
                 showFrameGuides={false}
               />
@@ -826,12 +973,11 @@ export function AutoClickView({
             <div className="min-w-0 flex-1 space-y-2.5">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Đồng bộ nhanh khi thay đổi file Excel (không cần build lại APK)
+                  Đồng bộ dự phòng bằng JSON (khi không có Internet)
                 </h3>
                 <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                  Sau khi đã cài <strong>QRBatch Auto Click</strong> trên điện
-                  thoại, mỗi lần đổi danh sách Excel hoặc tốc độ chạy, chỉ cần sao
-                  chép hoặc quét chuỗi JSON này để dán vào ứng dụng Android.
+                  Nếu điện thoại đang mất mạng, có thể sao chép chuỗi JSON này rồi
+                  bấm <strong>Dán JSON dự phòng</strong> ngay trong app Android.
                 </p>
               </div>
 
@@ -842,7 +988,7 @@ export function AutoClickView({
                 <button
                   type="button"
                   onClick={handleCopyJson}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {copiedJson ? (
                     <>
@@ -867,7 +1013,7 @@ export function AutoClickView({
         <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70">
             <div className="flex flex-wrap items-center gap-1.5">
-              {sourceFiles.slice(0, 6).map((file) => (
+              {sourceFiles.slice(0, 7).map((file) => (
                 <button
                   key={file.path}
                   type="button"

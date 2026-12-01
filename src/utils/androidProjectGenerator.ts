@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { FIREBASE_PUBLIC_CONFIG } from '../firebase';
 import type { AutoClickProfile } from '../types';
 
 export interface AndroidSourceFile {
@@ -40,10 +41,18 @@ export function buildCompactSyncPayload(
   };
 }
 
+function escapeKotlinString(value: string): string {
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\$/g, '\\$');
+}
+
 export function getAndroidProjectFiles(
   profile: AutoClickProfile,
   effectiveIntervalMs: number,
-  effectiveTotalClicks: number
+  effectiveTotalClicks: number,
+  syncChannelId = ''
 ): AndroidSourceFile[] {
   const payload = buildCompactSyncPayload(
     profile,
@@ -51,11 +60,18 @@ export function getAndroidProjectFiles(
     effectiveTotalClicks
   );
 
+  const safeProjectId = escapeKotlinString(FIREBASE_PUBLIC_CONFIG.projectId);
+  const safeDatabaseId = escapeKotlinString(
+    FIREBASE_PUBLIC_CONFIG.firestoreDatabaseId
+  );
+  const safeApiKey = escapeKotlinString(FIREBASE_PUBLIC_CONFIG.apiKey);
+  const safeChannelId = escapeKotlinString(syncChannelId.trim());
+
   const kotlinPointsLiteral = profile.points
     .map((pt) => {
       const xPx = Math.round((pt.xPercent / 100) * profile.screenWidth);
       const yPx = Math.round((pt.yPercent / 100) * profile.screenHeight);
-      const safeLabel = pt.label.replace(/"/g, '\\"');
+      const safeLabel = escapeKotlinString(pt.label);
       return `            TapPoint(label = "${safeLabel}", x = ${xPx}f, y = ${yPx}f, holdMs = ${Math.max(25, Math.round(pt.holdMs))}L, afterDelayMs = ${Math.max(0, Math.round(pt.afterDelayMs))}L)`;
     })
     .join(',\n');
@@ -103,8 +119,8 @@ android {
         applicationId = "com.qrbatch.autoclick"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
     buildTypes {
@@ -136,6 +152,7 @@ dependencies {
   const manifestXml = `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -277,24 +294,26 @@ ${kotlinPointsLiteral}
         @Volatile
         var current: AutoClickConfig = AutoClickConfig()
 
-        fun applyFromJson(jsonText: String): Boolean {
+        fun applyFromJson(jsonText: String, keepLocalPoints: Boolean = false): Boolean {
             return try {
                 val obj = JSONObject(jsonText.trim())
                 val nextPoints = mutableListOf<TapPoint>()
-                val arr = obj.optJSONArray("p")
-                if (arr != null) {
-                    for (idx in 0 until arr.length()) {
-                        val tuple = arr.optJSONArray(idx) ?: continue
-                        if (tuple.length() >= 2) {
-                            nextPoints.add(
-                                TapPoint(
-                                    label = "Điểm \${idx + 1}",
-                                    x = tuple.optDouble(0, 540.0).toFloat(),
-                                    y = tuple.optDouble(1, 1800.0).toFloat(),
-                                    holdMs = tuple.optLong(2, 60L).coerceAtLeast(25L),
-                                    afterDelayMs = tuple.optLong(3, 0L).coerceAtLeast(0L)
+                if (!keepLocalPoints) {
+                    val arr = obj.optJSONArray("p")
+                    if (arr != null) {
+                        for (idx in 0 until arr.length()) {
+                            val tuple = arr.optJSONArray(idx) ?: continue
+                            if (tuple.length() >= 2) {
+                                nextPoints.add(
+                                    TapPoint(
+                                        label = "Điểm \${idx + 1}",
+                                        x = tuple.optDouble(0, 540.0).toFloat(),
+                                        y = tuple.optDouble(1, 1800.0).toFloat(),
+                                        holdMs = tuple.optLong(2, 60L).coerceAtLeast(25L),
+                                        afterDelayMs = tuple.optLong(3, 0L).coerceAtLeast(0L)
+                                    )
                                 )
-                            )
+                            }
                         }
                     }
                 }
@@ -304,13 +323,294 @@ ${kotlinPointsLiteral}
                     startDelayMs = obj.optLong("s", current.startDelayMs).coerceAtLeast(0L),
                     offsetAfterQrMs = obj.optLong("o", current.offsetAfterQrMs).coerceAtLeast(0L),
                     randomJitterPx = obj.optInt("j", current.randomJitterPx).coerceAtLeast(0),
-                    points = if (nextPoints.isNotEmpty()) nextPoints else current.points
+                    points = if (!keepLocalPoints && nextPoints.isNotEmpty()) nextPoints else current.points
                 )
                 true
             } catch (_: Exception) {
                 false
             }
         }
+    }
+}
+`;
+
+  const firebaseSyncClientKt = `package com.qrbatch.autoclick
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+
+object FirebaseSyncClient {
+
+    private const val PREFS_NAME = "qrbatch_firebase_sync_prefs"
+    private const val KEY_CHANNEL_ID = "sync_channel_id"
+    private const val KEY_AUTO_SYNC = "auto_sync_enabled"
+    private const val KEY_KEEP_POINTS = "keep_local_points"
+    private const val KEY_LAST_UPDATE_TIME = "last_update_time"
+
+    private const val PROJECT_ID = "${safeProjectId}"
+    private const val DATABASE_ID = "${safeDatabaseId}"
+    private const val API_KEY = "${safeApiKey}"
+    const val DEFAULT_CHANNEL_ID = "${safeChannelId}"
+
+    private val executor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    data class SyncResult(
+        val success: Boolean,
+        val changed: Boolean,
+        val productCount: Int = 0,
+        val syncedAtLabel: String = "",
+        val message: String = ""
+    )
+
+    fun getChannelId(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_CHANNEL_ID, DEFAULT_CHANNEL_ID).orEmpty().trim()
+    }
+
+    fun saveChannelId(context: Context, channelId: String) {
+        val cleaned = channelId.trim()
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val prev = prefs.getString(KEY_CHANNEL_ID, "").orEmpty()
+        val editor = prefs.edit().putString(KEY_CHANNEL_ID, cleaned)
+        if (prev != cleaned) {
+            editor.remove(KEY_LAST_UPDATE_TIME)
+        }
+        editor.apply()
+    }
+
+    fun isAutoSyncEnabled(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_AUTO_SYNC, true)
+    }
+
+    fun setAutoSyncEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_AUTO_SYNC, enabled)
+            .apply()
+    }
+
+    fun isKeepLocalPoints(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_KEEP_POINTS, false)
+    }
+
+    fun setKeepLocalPoints(context: Context, keep: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_KEEP_POINTS, keep)
+            .apply()
+    }
+
+    fun fetchLatest(
+        context: Context,
+        forceApply: Boolean,
+        onResult: (SyncResult) -> Unit
+    ) {
+        val appCtx = context.applicationContext
+        val channelId = getChannelId(appCtx)
+        if (channelId.length < 16) {
+            mainHandler.post {
+                onResult(
+                    SyncResult(
+                        success = false,
+                        changed = false,
+                        message = "Chưa có Mã kênh đồng bộ hợp lệ. Hãy đăng nhập Google trên web QRBatch rồi chép Mã kênh vào đây."
+                    )
+                )
+            }
+            return
+        }
+
+        executor.execute {
+            val result = performHttpFetch(appCtx, channelId, forceApply)
+            mainHandler.post { onResult(result) }
+        }
+    }
+
+    private fun performHttpFetch(
+        context: Context,
+        channelId: String,
+        forceApply: Boolean
+    ): SyncResult {
+        var conn: HttpURLConnection? = null
+        return try {
+            val encodedChannel = URLEncoder.encode(channelId, "UTF-8")
+            val encodedDb = URLEncoder.encode(DATABASE_ID, "UTF-8")
+            val encodedKey = URLEncoder.encode(API_KEY, "UTF-8")
+            val urlStr =
+                "https://firestore.googleapis.com/v1/projects/\$PROJECT_ID/databases/\$encodedDb/documents/syncChannels/\$encodedChannel?key=\$encodedKey"
+
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 6000
+                readTimeout = 6000
+                setRequestProperty("Accept", "application/json")
+            }
+
+            val code = conn.responseCode
+            if (code == 404) {
+                return SyncResult(
+                    success = false,
+                    changed = false,
+                    message = "Chưa tìm thấy kênh này trên Firebase. Hãy mở web QRBatch và bấm Đồng bộ lên Firebase."
+                )
+            }
+            if (code != 200) {
+                return SyncResult(
+                    success = false,
+                    changed = false,
+                    message = "Không thể đọc Firebase (HTTP \$code)."
+                )
+            }
+
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val root = JSONObject(body)
+            val updateTime = root.optString("updateTime", "")
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val lastSeen = prefs.getString(KEY_LAST_UPDATE_TIME, "").orEmpty()
+
+            val fields = root.optJSONObject("fields")
+                ?: return SyncResult(
+                    success = false,
+                    changed = false,
+                    message = "Dữ liệu Firebase trống."
+                )
+
+            val productCount = readInt(fields, "productCount", 0)
+            val timeLabel = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+
+            if (!forceApply && updateTime.isNotEmpty() && updateTime == lastSeen) {
+                return SyncResult(
+                    success = true,
+                    changed = false,
+                    productCount = productCount,
+                    syncedAtLabel = timeLabel,
+                    message = "Đã khớp bản mới nhất trên Firebase"
+                )
+            }
+
+            val intervalMs = readLong(fields, "intervalMs", AutoClickConfig.current.intervalMs).coerceAtLeast(200L)
+            val totalClicks = readInt(fields, "totalClicks", AutoClickConfig.current.totalCycles).coerceAtLeast(1)
+            val startDelayMs = readLong(fields, "startDelayMs", AutoClickConfig.current.startDelayMs).coerceAtLeast(0L)
+            val offsetAfterQrMs = readLong(fields, "offsetAfterQrMs", AutoClickConfig.current.offsetAfterQrMs).coerceAtLeast(0L)
+            val randomJitterPx = readInt(fields, "randomJitterPx", AutoClickConfig.current.randomJitterPx).coerceAtLeast(0)
+
+            val keepLocalPoints = isKeepLocalPoints(context)
+            val nextPoints = mutableListOf<TapPoint>()
+            if (!keepLocalPoints) {
+                val metrics = context.resources.displayMetrics
+                val screenW = metrics.widthPixels.toFloat().coerceAtLeast(320f)
+                val screenH = metrics.heightPixels.toFloat().coerceAtLeast(480f)
+                val arrValues = fields
+                    .optJSONObject("points")
+                    ?.optJSONObject("arrayValue")
+                    ?.optJSONArray("values")
+
+                if (arrValues != null) {
+                    for (i in 0 until arrValues.length()) {
+                        val ptFields = arrValues
+                            .optJSONObject(i)
+                            ?.optJSONObject("mapValue")
+                            ?.optJSONObject("fields") ?: continue
+
+                        val label = readString(ptFields, "label", "Điểm \${i + 1}")
+                        val xPct = readDouble(ptFields, "xPercent", 50.0).coerceIn(2.0, 98.0)
+                        val yPct = readDouble(ptFields, "yPercent", 85.0).coerceIn(2.0, 98.0)
+                        val holdMs = readLong(ptFields, "holdMs", 60L).coerceAtLeast(25L)
+                        val afterDelayMs = readLong(ptFields, "afterDelayMs", 0L).coerceAtLeast(0L)
+
+                        nextPoints.add(
+                            TapPoint(
+                                label = label,
+                                x = (xPct / 100.0 * screenW).toFloat(),
+                                y = (yPct / 100.0 * screenH).toFloat(),
+                                holdMs = holdMs,
+                                afterDelayMs = afterDelayMs
+                            )
+                        )
+                    }
+                }
+            }
+
+            AutoClickConfig.current = AutoClickConfig(
+                intervalMs = intervalMs,
+                totalCycles = totalClicks,
+                startDelayMs = startDelayMs,
+                offsetAfterQrMs = offsetAfterQrMs,
+                randomJitterPx = randomJitterPx,
+                points = if (!keepLocalPoints && nextPoints.isNotEmpty()) nextPoints else AutoClickConfig.current.points
+            )
+
+            if (updateTime.isNotEmpty()) {
+                prefs.edit().putString(KEY_LAST_UPDATE_TIME, updateTime).apply()
+            }
+
+            SyncResult(
+                success = true,
+                changed = true,
+                productCount = productCount,
+                syncedAtLabel = timeLabel,
+                message = "Đã cập nhật từ Firebase lúc \$timeLabel"
+            )
+        } catch (e: Exception) {
+            SyncResult(
+                success = false,
+                changed = false,
+                message = "Lỗi kết nối mạng: \${e.message ?: "Không xác định"}"
+            )
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun readInt(fields: JSONObject, key: String, fallback: Int): Int {
+        val obj = fields.optJSONObject(key) ?: return fallback
+        if (obj.has("integerValue")) {
+            return obj.optString("integerValue").toIntOrNull() ?: fallback
+        }
+        if (obj.has("doubleValue")) {
+            return obj.optDouble("doubleValue", fallback.toDouble()).toInt()
+        }
+        return fallback
+    }
+
+    private fun readLong(fields: JSONObject, key: String, fallback: Long): Long {
+        val obj = fields.optJSONObject(key) ?: return fallback
+        if (obj.has("integerValue")) {
+            return obj.optString("integerValue").toLongOrNull() ?: fallback
+        }
+        if (obj.has("doubleValue")) {
+            return obj.optDouble("doubleValue", fallback.toDouble()).toLong()
+        }
+        return fallback
+    }
+
+    private fun readDouble(fields: JSONObject, key: String, fallback: Double): Double {
+        val obj = fields.optJSONObject(key) ?: return fallback
+        if (obj.has("doubleValue")) {
+            return obj.optDouble("doubleValue", fallback)
+        }
+        if (obj.has("integerValue")) {
+            return obj.optString("integerValue").toDoubleOrNull() ?: fallback
+        }
+        return fallback
+    }
+
+    private fun readString(fields: JSONObject, key: String, fallback: String): String {
+        val obj = fields.optJSONObject(key) ?: return fallback
+        val str = obj.optString("stringValue", "")
+        return if (str.isNotEmpty()) str else fallback
     }
 }
 `;
@@ -619,7 +919,7 @@ class FloatingControlService : Service(), AutoClickAccessibilityService.StatusLi
             setTextColor(Color.parseColor(textHex))
             gravity = Gravity.CENTER
             background = makeRoundedBg(bgHex, 10f)
-            setPadding(dp(11f), dp(7f), dp(11f), dp(7f))
+            setPadding(dp(10f), dp(7f), dp(10f), dp(7f))
             val lp = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -675,6 +975,29 @@ class FloatingControlService : Service(), AutoClickAccessibilityService.StatusLi
         }
         playPauseBtn = toggleBtn
 
+        val syncBtn = makeDockButton("↻", "#1E293B", "#93C5FD") {
+            if (AutoClickAccessibilityService.instance?.isClicking() == true) return@makeDockButton
+            FirebaseSyncClient.fetchLatest(this@FloatingControlService, forceApply = true) { res ->
+                if (res.success) {
+                    statusText?.text = "0/\${AutoClickConfig.current.totalCycles}"
+                    if (!FirebaseSyncClient.isKeepLocalPoints(this@FloatingControlService)) {
+                        rebuildMarkers()
+                    }
+                    Toast.makeText(
+                        this@FloatingControlService,
+                        "Đã lấy Firebase: \${AutoClickConfig.current.intervalMs}ms · \${AutoClickConfig.current.totalCycles} lượt",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    Toast.makeText(
+                        this@FloatingControlService,
+                        res.message,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+
         val addBtn = makeDockButton("+", "#1E293B", "#E2E8F0") {
             if (AutoClickAccessibilityService.instance?.isClicking() == true) return@makeDockButton
             val metrics = resources.displayMetrics
@@ -713,6 +1036,7 @@ class FloatingControlService : Service(), AutoClickAccessibilityService.StatusLi
         container.addView(grip)
         container.addView(status)
         container.addView(toggleBtn)
+        container.addView(syncBtn)
         container.addView(addBtn)
         container.addView(removeBtn)
         container.addView(hideBtn)
@@ -726,7 +1050,7 @@ class FloatingControlService : Service(), AutoClickAccessibilityService.StatusLi
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dp(16f)
+            x = dp(12f)
             y = dp(110f)
         }
 
@@ -884,12 +1208,15 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -904,14 +1231,28 @@ class MainActivity : AppCompatActivity() {
     private lateinit var summaryLine: TextView
     private lateinit var pointsCountLabel: TextView
     private lateinit var launchBtn: TextView
+    private lateinit var firebaseStatusText: TextView
 
     private lateinit var intervalInput: EditText
     private lateinit var totalInput: EditText
     private lateinit var delayInput: EditText
     private lateinit var offsetInput: EditText
-    private lateinit var jsonInput: EditText
+    private lateinit var channelInput: EditText
+    private lateinit var autoSyncCheck: CheckBox
+    private lateinit var keepPointsCheck: CheckBox
 
     private val speedPresetViews = mutableListOf<Pair<Long, TextView>>()
+    private val pollHandler = Handler(Looper.getMainLooper())
+    private var isProgrammaticUpdate = false
+
+    private val pollRunnable = object : Runnable {
+        override fun run() {
+            if (FirebaseSyncClient.isAutoSyncEnabled(this@MainActivity)) {
+                triggerFirebaseSync(forceApply = false, showToast = false)
+            }
+            pollHandler.postDelayed(this, 4000L)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -934,7 +1275,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
         })
         header.addView(TextView(this).apply {
-            text = "Tự động chạm đồng bộ theo nhịp và số lượng của web QRBatch"
+            text = "Tự động lấy dữ liệu Firebase từ web QRBatch & tùy chỉnh trực tiếp"
             textSize = 12.5f
             setTextColor(Color.parseColor("#94A3B8"))
             setPadding(0, dp(4f), 0, 0)
@@ -989,7 +1330,6 @@ class MainActivity : AppCompatActivity() {
 
         permCard.addView(makeDivider())
 
-        // Restricted settings helper box for Xiaomi HyperOS / Android 13-15
         val restrictedBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = makeRoundedBg("#FFFBEB", 10f, "#FDE68A")
@@ -1024,16 +1364,130 @@ class MainActivity : AppCompatActivity() {
         permCard.addView(restrictedBox)
         content.addView(permCard)
 
-        // Card 2: Timing & Tap Points
-        val timingCard = makeCard("2. Nhịp chạy & số lượt chạm")
+        // Card 2: Firebase Cloud Auto-Sync
+        val syncCard = makeCard("2. Đồng bộ Firebase tự động")
+
+        firebaseStatusText = TextView(this).apply {
+            text = "Đang chờ đồng bộ từ Firebase..."
+            textSize = 12f
+            setTextColor(Color.parseColor("#475569"))
+            setPadding(0, 0, 0, dp(8f))
+        }
+        syncCard.addView(firebaseStatusText)
+
+        syncCard.addView(TextView(this).apply {
+            text = "Mã kênh đồng bộ (lấy từ tab Auto Click trên web QRBatch)"
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#475569"))
+            setPadding(0, 0, 0, dp(4f))
+        })
+
+        channelInput = EditText(this).apply {
+            setText(FirebaseSyncClient.getChannelId(this@MainActivity))
+            hint = "qrb_xxxxxxxxxxxxxxxxxxxx"
+            textSize = 13f
+            typeface = Typeface.MONOSPACE
+            isSingleLine = true
+            setTextColor(Color.parseColor("#0F172A"))
+            setHintTextColor(Color.parseColor("#94A3B8"))
+            background = makeRoundedBg("#F8FAFC", 10f, "#CBD5E1")
+            setPadding(dp(12f), dp(9f), dp(12f), dp(9f))
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    FirebaseSyncClient.saveChannelId(this@MainActivity, s?.toString().orEmpty())
+                }
+            })
+        }
+        syncCard.addView(channelInput)
+
+        autoSyncCheck = CheckBox(this).apply {
+            text = "Tự động lấy dữ liệu mới từ Firebase (mỗi 4 giây)"
+            textSize = 12.5f
+            setTextColor(Color.parseColor("#0F172A"))
+            isChecked = FirebaseSyncClient.isAutoSyncEnabled(this@MainActivity)
+            setPadding(0, dp(8f), 0, dp(2f))
+            setOnCheckedChangeListener { _, checked ->
+                FirebaseSyncClient.setAutoSyncEnabled(this@MainActivity, checked)
+                if (checked) {
+                    triggerFirebaseSync(forceApply = false, showToast = false)
+                }
+            }
+        }
+        syncCard.addView(autoSyncCheck)
+
+        keepPointsCheck = CheckBox(this).apply {
+            text = "Giữ nguyên vị trí điểm chạm đã kéo trên máy"
+            textSize = 12.5f
+            setTextColor(Color.parseColor("#334155"))
+            isChecked = FirebaseSyncClient.isKeepLocalPoints(this@MainActivity)
+            setPadding(0, dp(2f), 0, dp(8f))
+            setOnCheckedChangeListener { _, checked ->
+                FirebaseSyncClient.setKeepLocalPoints(this@MainActivity, checked)
+            }
+        }
+        syncCard.addView(keepPointsCheck)
+
+        val syncBtnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4f) }
+        }
+        val fetchNowBtn = TextView(this).apply {
+            text = "Lấy từ Firebase ngay"
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = makeRoundedBg("#1D4ED8", 10f)
+            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f)
+            setOnClickListener {
+                FirebaseSyncClient.saveChannelId(this@MainActivity, channelInput.text.toString())
+                triggerFirebaseSync(forceApply = true, showToast = true)
+            }
+        }
+        val pasteJsonBtn = makeOutlineButton("Dán JSON dự phòng", "#334155", "#CBD5E1") {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            val clipText = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+            if (clipText.isBlank()) {
+                Toast.makeText(this, "Bộ nhớ tạm đang trống.", Toast.LENGTH_SHORT).show()
+            } else if (AutoClickConfig.applyFromJson(clipText, keepPointsCheck.isChecked)) {
+                applyConfigToInputs()
+                Toast.makeText(this, "Đã nhập cấu hình từ JSON!", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Bộ nhớ tạm không phải chuỗi JSON QRBatch.", Toast.LENGTH_SHORT).show()
+            }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                leftMargin = dp(8f)
+            }
+        }
+        syncBtnRow.addView(fetchNowBtn)
+        syncBtnRow.addView(pasteJsonBtn)
+        syncCard.addView(syncBtnRow)
+        content.addView(syncCard)
+
+        // Card 3: Local Fine-Tuning & Tap Points (editable right after Firebase sync)
+        val timingCard = makeCard("3. Điều chỉnh nhịp chạy & điểm chạm")
 
         summaryLine = TextView(this).apply {
             textSize = 12f
             typeface = Typeface.MONOSPACE
             setTextColor(Color.parseColor("#1D4ED8"))
-            setPadding(0, 0, 0, dp(10f))
+            setPadding(0, 0, 0, dp(4f))
         }
         timingCard.addView(summaryLine)
+
+        timingCard.addView(TextView(this).apply {
+            text = "Sau khi lấy dữ liệu Firebase, bạn vẫn có thể chỉnh sửa trực tiếp các thông số dưới đây."
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#64748B"))
+            setPadding(0, 0, 0, dp(10f))
+        })
 
         intervalInput = makeNumberInput(AutoClickConfig.current.intervalMs.toString())
         totalInput = makeNumberInput(AutoClickConfig.current.totalCycles.toString())
@@ -1044,12 +1498,16 @@ class MainActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
+                if (!isProgrammaticUpdate) {
+                    saveInputsToConfig()
+                }
                 updateSummaryPreview()
             }
         }
         intervalInput.addTextChangedListener(watcher)
         totalInput.addTextChangedListener(watcher)
         delayInput.addTextChangedListener(watcher)
+        offsetInput.addTextChangedListener(watcher)
 
         timingCard.addView(
             makeTwoColRow(
@@ -1058,7 +1516,6 @@ class MainActivity : AppCompatActivity() {
             )
         )
 
-        // Quick interval presets
         val presetRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
@@ -1100,7 +1557,6 @@ class MainActivity : AppCompatActivity() {
             )
         )
 
-        // Point count stepper row
         val pointRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1136,77 +1592,6 @@ class MainActivity : AppCompatActivity() {
         timingCard.addView(pointRow)
 
         content.addView(timingCard)
-
-        // Card 3: Quick JSON Sync from Web QRBatch
-        val syncCard = makeCard("3. Đồng bộ nhanh từ Web QRBatch")
-        syncCard.addView(TextView(this).apply {
-            text = "Bấm “Chép JSON” trên web QRBatch rồi dán vào đây để cập nhật ngay nhịp chạy và tổng lượt chạm mới."
-            textSize = 12f
-            setTextColor(Color.parseColor("#64748B"))
-            setPadding(0, 0, 0, dp(10f))
-        })
-
-        jsonInput = EditText(this).apply {
-            hint = "{\\"i\\":1200,\\"n\\":15,...}"
-            textSize = 12f
-            typeface = Typeface.MONOSPACE
-            minLines = 2
-            maxLines = 4
-            gravity = Gravity.TOP or Gravity.START
-            setTextColor(Color.parseColor("#0F172A"))
-            setHintTextColor(Color.parseColor("#94A3B8"))
-            background = makeRoundedBg("#F8FAFC", 10f, "#CBD5E1")
-            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
-        }
-        syncCard.addView(jsonInput)
-
-        val syncBtnRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(10f) }
-        }
-        val pasteBtn = makeOutlineButton("Dán từ bộ nhớ tạm", "#334155", "#CBD5E1") {
-            val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            val clipText = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
-            if (clipText.isBlank()) {
-                Toast.makeText(this, "Bộ nhớ tạm đang trống.", Toast.LENGTH_SHORT).show()
-            } else {
-                jsonInput.setText(clipText)
-            }
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val applyBtn = TextView(this).apply {
-            text = "Áp dụng"
-            textSize = 12.5f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = makeRoundedBg("#0F172A", 10f)
-            setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                leftMargin = dp(8f)
-            }
-            setOnClickListener {
-                if (AutoClickConfig.applyFromJson(jsonInput.text.toString())) {
-                    intervalInput.setText(AutoClickConfig.current.intervalMs.toString())
-                    totalInput.setText(AutoClickConfig.current.totalCycles.toString())
-                    delayInput.setText(AutoClickConfig.current.startDelayMs.toString())
-                    offsetInput.setText(AutoClickConfig.current.offsetAfterQrMs.toString())
-                    updateSummaryPreview()
-                    Toast.makeText(this@MainActivity, "Đã đồng bộ cấu hình từ web!", Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(this@MainActivity, "Chuỗi JSON không hợp lệ.", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-        syncBtnRow.addView(pasteBtn)
-        syncBtnRow.addView(applyBtn)
-        syncCard.addView(syncBtnRow)
-        content.addView(syncCard)
-
         scrollView.addView(content)
 
         // Bottom Sticky Launch Bar
@@ -1241,6 +1626,67 @@ class MainActivity : AppCompatActivity() {
         refreshPermissionBadges()
         refreshOverlayButtonState()
         updateSummaryPreview()
+        pollHandler.removeCallbacks(pollRunnable)
+        if (FirebaseSyncClient.isAutoSyncEnabled(this)) {
+            triggerFirebaseSync(forceApply = false, showToast = false)
+            pollHandler.postDelayed(pollRunnable, 4000L)
+        }
+    }
+
+    override fun onPause() {
+        pollHandler.removeCallbacks(pollRunnable)
+        super.onPause()
+    }
+
+    private fun triggerFirebaseSync(forceApply: Boolean, showToast: Boolean) {
+        if (forceApply) {
+            firebaseStatusText.text = "Đang lấy dữ liệu từ Firebase..."
+            firebaseStatusText.setTextColor(Color.parseColor("#1D4ED8"))
+        }
+        FirebaseSyncClient.fetchLatest(this, forceApply) { res ->
+            if (res.success) {
+                if (res.changed) {
+                    applyConfigToInputs()
+                }
+                val prodInfo = if (res.productCount > 0) " · \${res.productCount} mã SP" else ""
+                firebaseStatusText.text = "\${res.message}\$prodInfo"
+                firebaseStatusText.setTextColor(Color.parseColor("#15803D"))
+                if (showToast) {
+                    Toast.makeText(
+                        this,
+                        "Đã cập nhật: \${AutoClickConfig.current.intervalMs}ms · \${AutoClickConfig.current.totalCycles} lượt",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            } else {
+                firebaseStatusText.text = res.message
+                firebaseStatusText.setTextColor(Color.parseColor("#B45309"))
+                if (showToast) {
+                    Toast.makeText(this, res.message, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun applyConfigToInputs() {
+        isProgrammaticUpdate = true
+        intervalInput.setText(AutoClickConfig.current.intervalMs.toString())
+        totalInput.setText(AutoClickConfig.current.totalCycles.toString())
+        delayInput.setText(AutoClickConfig.current.startDelayMs.toString())
+        offsetInput.setText(AutoClickConfig.current.offsetAfterQrMs.toString())
+        isProgrammaticUpdate = false
+        updateSummaryPreview()
+    }
+
+    private fun saveInputsToConfig() {
+        AutoClickConfig.current.intervalMs =
+            intervalInput.text.toString().toLongOrNull()?.coerceAtLeast(200L) ?: AutoClickConfig.current.intervalMs
+        AutoClickConfig.current.totalCycles =
+            totalInput.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: AutoClickConfig.current.totalCycles
+        AutoClickConfig.current.startDelayMs =
+            delayInput.text.toString().toLongOrNull()?.coerceAtLeast(0L) ?: AutoClickConfig.current.startDelayMs
+        AutoClickConfig.current.offsetAfterQrMs =
+            offsetInput.text.toString().toLongOrNull()?.coerceAtLeast(0L) ?: AutoClickConfig.current.offsetAfterQrMs
     }
 
     private fun toggleFloatingOverlay() {
@@ -1255,14 +1701,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        AutoClickConfig.current.intervalMs =
-            intervalInput.text.toString().toLongOrNull()?.coerceAtLeast(200L) ?: ${payload.i}L
-        AutoClickConfig.current.totalCycles =
-            totalInput.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: ${payload.n}
-        AutoClickConfig.current.startDelayMs =
-            delayInput.text.toString().toLongOrNull()?.coerceAtLeast(0L) ?: ${payload.s}L
-        AutoClickConfig.current.offsetAfterQrMs =
-            offsetInput.text.toString().toLongOrNull()?.coerceAtLeast(0L) ?: ${payload.o}L
+        saveInputsToConfig()
 
         val serviceIntent = Intent(this, FloatingControlService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -1292,9 +1731,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateSummaryPreview() {
-        val interval = intervalInput.text.toString().toLongOrNull()?.coerceAtLeast(200L) ?: ${payload.i}L
-        val total = totalInput.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: ${payload.n}
-        val delay = delayInput.text.toString().toLongOrNull()?.coerceAtLeast(0L) ?: ${payload.s}L
+        val interval = intervalInput.text.toString().toLongOrNull()?.coerceAtLeast(200L) ?: AutoClickConfig.current.intervalMs
+        val total = totalInput.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: AutoClickConfig.current.totalCycles
+        val delay = delayInput.text.toString().toLongOrNull()?.coerceAtLeast(0L) ?: AutoClickConfig.current.startDelayMs
         val estSec = (interval * total + delay) / 1000.0
         val ptCount = AutoClickConfig.current.points.size
 
@@ -1515,37 +1954,37 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
 `;
 
-  const readmeMd = `# QRBatch Auto Click (Android APK)
+  const readmeMd = `# QRBatch Auto Click (Android APK · Đồng bộ Firebase)
 
-Ứng dụng Android Auto Click không cần root (dùng AccessibilityService + Floating Overlay) được cấu hình sẵn theo nhịp chạy của web **QRBatch**:
-- Chu kỳ chạm: **${payload.i} ms**
-- Tổng lượt chạm: **${payload.n} lượt**
+Ứng dụng Android Auto Click không cần root (dùng AccessibilityService + Floating Overlay + đồng bộ trực tiếp Firebase Firestore) được cấu hình sẵn theo nhịp chạy của web **QRBatch**:
+- Chu kỳ chạm mặc định: **${payload.i} ms**
+- Tổng lượt chạm mặc định: **${payload.n} lượt**
 - Độ trễ khởi động: **${payload.s} ms**
 - Độ lệch sau khi đổi QR: **${payload.o} ms**
 - Số điểm chạm mỗi lượt: **${profile.points.length} điểm**
+- Mã kênh đồng bộ Firebase: \`${syncChannelId || '(nhập trong ứng dụng sau khi đăng nhập Google trên web)'}\`
 
-## Cách 1: Tự động tạo file .APK miễn phí trên GitHub (không cần cài Android Studio)
-1. Giải nén file zip này và đẩy toàn bộ lên một repository mới trên GitHub.
-2. Mở tab **Actions** trên GitHub → chọn workflow **Build QRBatch AutoClick APK** → nhấn **Run workflow**.
-3. Sau khoảng 2 phút, tải Artifact **QRBatch-AutoClick-APK** về giải nén lấy file \`app-debug.apk\` cài lên điện thoại Android.
+## Đồng bộ Firebase tự động & tự điều chỉnh trong app
+1. Đăng nhập Google trên web **QRBatch** để tự động đẩy bảng Excel, tốc độ QR và điểm chạm lên Firebase.
+2. Mở ứng dụng **QRBatch Auto Click** trên Android: app tự động lấy dữ liệu mới nhất mỗi 4 giây (hoặc bấm **Lấy từ Firebase ngay** / nút **↻** trên thanh nổi).
+3. Sau khi lấy dữ liệu, bạn có thể chỉnh trực tiếp chu kỳ, tổng lượt, độ trễ hoặc kéo điểm chạm ngay trên điện thoại.
 
-## Cách 2: Biên dịch trực tiếp bằng Android Studio
-1. Mở thư mục này bằng **Android Studio (JDK 17)**.
-2. Chờ Gradle đồng bộ xong, vào menu **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
-3. Lấy file APK tại \`app/build/outputs/apk/debug/app-debug.apk\`.
-
-## Hướng dẫn sử dụng cùng QRBatch
-1. Mở ứng dụng **QRBatch Auto Click** trên điện thoại Android.
-2. Bật **Quyền hiển thị trên ứng dụng khác** và **Dịch vụ Trợ năng (Accessibility)**.
-3. Nhấn **Bật bảng nổi Auto Click**, mở ứng dụng quét mã của bạn, kéo chấm tròn mục tiêu (#1, #2...) đặt đúng vị trí nút cần bấm.
-4. Nhấn **Chạy** trên điện thoại và **Chạy QR** trên web QRBatch.
+## Build file .APK qua GitHub Actions
+1. Giải nén file zip này và đẩy toàn bộ lên repository GitHub.
+2. Mở tab **Actions** → chọn **Build QRBatch AutoClick APK** → nhấn **Run workflow**.
+3. Tải Artifact **QRBatch-AutoClick-APK** về giải nén lấy file \`app-debug.apk\` cài lên Android.
 `;
 
   return [
     {
-      path: 'app/src/main/java/com/qrbatch/autoclick/AutoClickAccessibilityService.kt',
-      label: 'AutoClickAccessibilityService.kt',
-      content: accessibilityServiceKt,
+      path: 'app/src/main/java/com/qrbatch/autoclick/FirebaseSyncClient.kt',
+      label: 'FirebaseSyncClient.kt',
+      content: firebaseSyncClientKt,
+    },
+    {
+      path: 'app/src/main/java/com/qrbatch/autoclick/MainActivity.kt',
+      label: 'MainActivity.kt',
+      content: mainActivityKt,
     },
     {
       path: 'app/src/main/java/com/qrbatch/autoclick/FloatingControlService.kt',
@@ -1553,9 +1992,9 @@ jobs:
       content: floatingServiceKt,
     },
     {
-      path: 'app/src/main/java/com/qrbatch/autoclick/MainActivity.kt',
-      label: 'MainActivity.kt',
-      content: mainActivityKt,
+      path: 'app/src/main/java/com/qrbatch/autoclick/AutoClickAccessibilityService.kt',
+      label: 'AutoClickAccessibilityService.kt',
+      content: accessibilityServiceKt,
     },
     {
       path: 'app/src/main/java/com/qrbatch/autoclick/AutoClickConfig.kt',
@@ -1638,7 +2077,8 @@ jobs:
 export async function downloadAndroidProjectZip(
   profile: AutoClickProfile,
   effectiveIntervalMs: number,
-  effectiveTotalClicks: number
+  effectiveTotalClicks: number,
+  syncChannelId = ''
 ): Promise<void> {
   const zip = new JSZip();
   const rootFolder = zip.folder('QRBatch-AutoClick-Android');
@@ -1647,7 +2087,8 @@ export async function downloadAndroidProjectZip(
   const files = getAndroidProjectFiles(
     profile,
     effectiveIntervalMs,
-    effectiveTotalClicks
+    effectiveTotalClicks,
+    syncChannelId
   );
 
   for (const file of files) {

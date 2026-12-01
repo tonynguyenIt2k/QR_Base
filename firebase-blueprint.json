@@ -1,0 +1,155 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Private QRBatch workspace belonging to a verified Google user, storing Excel product items, QR runner configuration, Auto Click profile, and linked Firebase sync channel ID.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the workspace owner."
+        },
+        "syncChannelId": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "High-entropy operational channel ID used by the QRBatch Auto Click Android APK to fetch non-PII timing and tap coordinates."
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list (max 500) of Excel/table product SKU items ({id, code, quantity, name})."
+        },
+        "runnerConfig": {
+          "type": "object",
+          "description": "QR batch runner timing, step, formatting, and display settings."
+        },
+        "autoClickProfile": {
+          "type": "object",
+          "description": "Android Auto Click screen preset, timing sync preferences, and bounded tap point list (1-20 points)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workspace was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workspace was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "syncChannelId",
+        "items",
+        "runnerConfig",
+        "autoClickProfile",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SyncChannel": {
+      "title": "SyncChannel",
+      "description": "Non-PII operational configuration snapshot keyed by a high-entropy secret channel ID so the sideloaded Android Auto Click APK can automatically fetch updated intervals, click counts, and touch points.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the channel owner."
+        },
+        "intervalMs": {
+          "type": "integer",
+          "description": "Cycle interval in milliseconds (200..60000)."
+        },
+        "totalClicks": {
+          "type": "integer",
+          "description": "Total click cycles matching the QR batch run (1..100000)."
+        },
+        "startDelayMs": {
+          "type": "integer",
+          "description": "Countdown delay before first tap in milliseconds (0..60000)."
+        },
+        "offsetAfterQrMs": {
+          "type": "integer",
+          "description": "Offset delay after QR change before tapping (0..10000)."
+        },
+        "randomJitterPx": {
+          "type": "integer",
+          "description": "Random coordinate jitter radius in pixels (0..50)."
+        },
+        "screenWidth": {
+          "type": "integer",
+          "description": "Reference Android screen width in pixels (320..4096)."
+        },
+        "screenHeight": {
+          "type": "integer",
+          "description": "Reference Android screen height in pixels (480..4096)."
+        },
+        "productCount": {
+          "type": "integer",
+          "description": "Count of active product rows in the QRBatch table (0..5000)."
+        },
+        "rowStep": {
+          "type": "integer",
+          "description": "Product row advance step (1..100)."
+        },
+        "qtyStep": {
+          "type": "integer",
+          "description": "Quantity units per tick when repeatByQuantity is enabled (1..1000)."
+        },
+        "repeatByQuantity": {
+          "type": "boolean",
+          "description": "Whether QR steps repeat per product quantity."
+        },
+        "points": {
+          "type": "array",
+          "description": "Bounded list (1-20) of tap point maps ({id, label, xPercent, yPercent, holdMs, afterDelayMs})."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the sync channel was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the sync channel was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "intervalMs",
+        "totalClicks",
+        "startDelayMs",
+        "offsetAfterQrMs",
+        "randomJitterPx",
+        "screenWidth",
+        "screenHeight",
+        "productCount",
+        "rowStep",
+        "qtyStep",
+        "repeatByQuantity",
+        "points",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/workspaces/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Private user workspace keyed directly by authenticated Firebase UID."
+    },
+    "/syncChannels/{channelId}": {
+      "schema": { "$ref": "#/entities/SyncChannel" },
+      "description": "Non-PII operational sync document keyed by high-entropy channel ID for Android Auto Click APK fetching."
+    }
+  }
+}

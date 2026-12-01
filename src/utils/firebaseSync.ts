@@ -1,0 +1,349 @@
+import {
+  deleteDoc,
+  doc,
+  getDoc,
+  onSnapshot,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../firebase';
+import type {
+  AutoClickProfile,
+  ErrorCorrectionLevel,
+  ProductItem,
+  QrFormatMode,
+  RunnerConfig,
+  TapPoint,
+} from '../types';
+
+export interface WorkspaceSnapshot {
+  syncChannelId: string;
+  items: ProductItem[];
+  runnerConfig: RunnerConfig;
+  autoClickProfile: AutoClickProfile;
+  updatedAtMs: number | null;
+}
+
+export interface SyncChannelInput {
+  intervalMs: number;
+  totalClicks: number;
+  startDelayMs: number;
+  offsetAfterQrMs: number;
+  randomJitterPx: number;
+  screenWidth: number;
+  screenHeight: number;
+  productCount: number;
+  rowStep: number;
+  qtyStep: number;
+  repeatByQuantity: boolean;
+  points: TapPoint[];
+}
+
+const CHANNEL_ALPHABET =
+  'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+
+export function generateSyncChannelId(): string {
+  const bytes = new Uint8Array(20);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  let suffix = '';
+  for (let i = 0; i < bytes.length; i++) {
+    suffix += CHANNEL_ALPHABET[bytes[i] % CHANNEL_ALPHABET.length];
+  }
+  return `qrb_${suffix}`;
+}
+
+export function isValidChannelIdFormat(id: string): boolean {
+  return /^[a-zA-Z0-9_-]{16,64}$/.test(id);
+}
+
+function clampInt(val: number, min: number, max: number, fallback: number): number {
+  if (!Number.isFinite(val)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(val)));
+}
+
+function clampNum(val: number, min: number, max: number, fallback: number): number {
+  if (!Number.isFinite(val)) return fallback;
+  const clamped = Math.min(max, Math.max(min, val));
+  return Math.round(clamped * 10) / 10;
+}
+
+function sanitizeSafeId(raw: string, fallback: string, maxLen = 64): string {
+  const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, maxLen);
+  return cleaned.length > 0 ? cleaned : fallback;
+}
+
+export function sanitizeTapPoints(points: TapPoint[]): TapPoint[] {
+  const safeList = (points.length > 0 ? points : [
+    {
+      id: 'tap-default-1',
+      label: 'Nút Xác nhận',
+      xPercent: 50,
+      yPercent: 86,
+      holdMs: 60,
+      afterDelayMs: 0,
+    },
+  ]).slice(0, 20);
+
+  return safeList.map((pt, idx) => ({
+    id: sanitizeSafeId(pt.id || `tap-${idx + 1}`, `tap-${idx + 1}`, 64),
+    label: (pt.label?.trim() || `Điểm ${idx + 1}`).slice(0, 80),
+    xPercent: clampNum(pt.xPercent, 0, 100, 50),
+    yPercent: clampNum(pt.yPercent, 0, 100, 86),
+    holdMs: clampInt(pt.holdMs, 25, 5000, 60),
+    afterDelayMs: clampInt(pt.afterDelayMs, 0, 10000, 0),
+  }));
+}
+
+export function sanitizeProductItems(items: ProductItem[]): ProductItem[] {
+  return items
+    .filter((item) => item.code.trim().length > 0)
+    .slice(0, 500)
+    .map((item, idx) => {
+      const clean: ProductItem = {
+        id: sanitizeSafeId(item.id || `item-${idx + 1}`, `item-${idx + 1}`, 64),
+        code: item.code.trim().slice(0, 200),
+        quantity: clampInt(item.quantity, 1, 100000, 1),
+      };
+      const trimmedName = item.name?.trim().slice(0, 200);
+      if (trimmedName) {
+        clean.name = trimmedName;
+      }
+      return clean;
+    });
+}
+
+const VALID_FORMAT_MODES: QrFormatMode[] = ['code_only', 'code_qty', 'code_seq'];
+const VALID_ECL: ErrorCorrectionLevel[] = ['L', 'M', 'Q', 'H'];
+
+export function sanitizeRunnerConfig(cfg: RunnerConfig): RunnerConfig {
+  const formatMode: QrFormatMode = VALID_FORMAT_MODES.includes(cfg.formatMode)
+    ? cfg.formatMode
+    : 'code_only';
+  const errorCorrection: ErrorCorrectionLevel = VALID_ECL.includes(
+    cfg.errorCorrection
+  )
+    ? cfg.errorCorrection
+    : 'M';
+
+  return {
+    intervalMs: clampInt(cfg.intervalMs, 200, 60000, 1200),
+    rowStep: clampInt(cfg.rowStep, 1, 100, 1),
+    repeatByQuantity: Boolean(cfg.repeatByQuantity),
+    qtyStep: clampInt(cfg.qtyStep, 1, 1000, 1),
+    blankFlashMs: clampInt(cfg.blankFlashMs, 0, 5000, 150),
+    formatMode,
+    delimiter: (cfg.delimiter ?? '|').slice(0, 8),
+    loop: Boolean(cfg.loop),
+    beepEnabled: Boolean(cfg.beepEnabled),
+    qrSize: clampInt(cfg.qrSize, 120, 600, 250),
+    errorCorrection,
+  };
+}
+
+export function sanitizeAutoClickProfile(
+  prof: AutoClickProfile
+): AutoClickProfile {
+  return {
+    screenWidth: clampInt(prof.screenWidth, 320, 4096, 1080),
+    screenHeight: clampInt(prof.screenHeight, 480, 4096, 2400),
+    syncWithQr: Boolean(prof.syncWithQr),
+    customIntervalMs: clampInt(prof.customIntervalMs, 200, 60000, 1200),
+    customTotalClicks: clampInt(prof.customTotalClicks, 1, 100000, 15),
+    startDelayMs: clampInt(prof.startDelayMs, 0, 60000, 3000),
+    offsetAfterQrMs: clampInt(prof.offsetAfterQrMs, 0, 10000, 250),
+    randomJitterPx: clampInt(prof.randomJitterPx, 0, 50, 3),
+    points: sanitizeTapPoints(prof.points),
+  };
+}
+
+// Track known existing docs in memory to decide setDoc(create) vs updateDoc(update)
+const knownWorkspaceDocs = new Set<string>();
+const knownChannelDocs = new Set<string>();
+
+export function subscribeUserWorkspace(
+  uid: string,
+  onSnapshotData: (data: WorkspaceSnapshot | null, fromCache: boolean) => void,
+  onFailure?: (err: Error) => void
+): Unsubscribe {
+  const path = `workspaces/${uid}`;
+  const ref = doc(db, 'workspaces', uid);
+
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        knownWorkspaceDocs.delete(uid);
+        onSnapshotData(null, snap.metadata.fromCache);
+        return;
+      }
+      knownWorkspaceDocs.add(uid);
+      const raw = snap.data();
+      const updatedAtTs = raw.updatedAt instanceof Timestamp ? raw.updatedAt : null;
+      const syncChannelId =
+        typeof raw.syncChannelId === 'string' &&
+        isValidChannelIdFormat(raw.syncChannelId)
+          ? raw.syncChannelId
+          : generateSyncChannelId();
+
+      onSnapshotData(
+        {
+          syncChannelId,
+          items: Array.isArray(raw.items)
+            ? sanitizeProductItems(raw.items as ProductItem[])
+            : [],
+          runnerConfig: sanitizeRunnerConfig(raw.runnerConfig as RunnerConfig),
+          autoClickProfile: sanitizeAutoClickProfile(
+            raw.autoClickProfile as AutoClickProfile
+          ),
+          updatedAtMs: updatedAtTs ? updatedAtTs.toMillis() : Date.now(),
+        },
+        snap.metadata.fromCache
+      );
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, path);
+      } catch (wrapped) {
+        if (onFailure && wrapped instanceof Error) {
+          onFailure(wrapped);
+        } else {
+          throw wrapped;
+        }
+      }
+    }
+  );
+}
+
+export async function saveUserWorkspace(
+  uid: string,
+  data: {
+    syncChannelId: string;
+    items: ProductItem[];
+    runnerConfig: RunnerConfig;
+    autoClickProfile: AutoClickProfile;
+  }
+): Promise<void> {
+  const path = `workspaces/${uid}`;
+  const ref = doc(db, 'workspaces', uid);
+  const safeChannelId = isValidChannelIdFormat(data.syncChannelId)
+    ? data.syncChannelId
+    : generateSyncChannelId();
+
+  const body = {
+    syncChannelId: safeChannelId,
+    items: sanitizeProductItems(data.items),
+    runnerConfig: sanitizeRunnerConfig(data.runnerConfig),
+    autoClickProfile: sanitizeAutoClickProfile(data.autoClickProfile),
+    updatedAt: serverTimestamp(),
+  };
+
+  let docExists = knownWorkspaceDocs.has(uid);
+  if (!docExists) {
+    try {
+      const existing = await getDoc(ref);
+      docExists = existing.exists();
+      if (docExists) knownWorkspaceDocs.add(uid);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+  }
+
+  if (docExists) {
+    try {
+      await updateDoc(ref, body);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  } else {
+    try {
+      await setDoc(ref, {
+        ownerId: uid,
+        ...body,
+        createdAt: serverTimestamp(),
+      });
+      knownWorkspaceDocs.add(uid);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  }
+}
+
+export async function publishSyncChannel(
+  uid: string,
+  channelId: string,
+  input: SyncChannelInput
+): Promise<void> {
+  if (!isValidChannelIdFormat(channelId)) {
+    throw new Error('Mã kênh đồng bộ không hợp lệ.');
+  }
+
+  const path = `syncChannels/${channelId}`;
+  const ref = doc(db, 'syncChannels', channelId);
+
+  const operationalBody = {
+    intervalMs: clampInt(input.intervalMs, 200, 60000, 1200),
+    totalClicks: clampInt(input.totalClicks, 1, 100000, 1),
+    startDelayMs: clampInt(input.startDelayMs, 0, 60000, 3000),
+    offsetAfterQrMs: clampInt(input.offsetAfterQrMs, 0, 10000, 250),
+    randomJitterPx: clampInt(input.randomJitterPx, 0, 50, 3),
+    screenWidth: clampInt(input.screenWidth, 320, 4096, 1080),
+    screenHeight: clampInt(input.screenHeight, 480, 4096, 2400),
+    productCount: clampInt(input.productCount, 0, 5000, 0),
+    rowStep: clampInt(input.rowStep, 1, 100, 1),
+    qtyStep: clampInt(input.qtyStep, 1, 1000, 1),
+    repeatByQuantity: Boolean(input.repeatByQuantity),
+    points: sanitizeTapPoints(input.points),
+    updatedAt: serverTimestamp(),
+  };
+
+  let docExists = knownChannelDocs.has(channelId);
+  if (!docExists) {
+    try {
+      const existing = await getDoc(ref);
+      docExists = existing.exists();
+      if (docExists) knownChannelDocs.add(channelId);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+  }
+
+  if (docExists) {
+    try {
+      await updateDoc(ref, operationalBody);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  } else {
+    try {
+      await setDoc(ref, {
+        ownerId: uid,
+        ...operationalBody,
+        createdAt: serverTimestamp(),
+      });
+      knownChannelDocs.add(channelId);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  }
+}
+
+export async function deleteSyncChannel(channelId: string): Promise<void> {
+  if (!isValidChannelIdFormat(channelId)) return;
+  const path = `syncChannels/${channelId}`;
+  const ref = doc(db, 'syncChannels', channelId);
+  try {
+    await deleteDoc(ref);
+    knownChannelDocs.delete(channelId);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}

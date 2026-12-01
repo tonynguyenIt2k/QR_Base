@@ -1,0 +1,230 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidChannelId(id) {
+      return id is string && id.size() >= 16 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTapPoint(pt) {
+      return pt is map
+        && pt.keys().hasAll(['id', 'label', 'xPercent', 'yPercent', 'holdMs', 'afterDelayMs'])
+        && pt.keys().hasOnly(['id', 'label', 'xPercent', 'yPercent', 'holdMs', 'afterDelayMs'])
+        && pt.id is string && pt.id.size() >= 1 && pt.id.size() <= 64
+        && pt.label is string && pt.label.size() >= 1 && pt.label.size() <= 80
+        && pt.xPercent is number && pt.xPercent >= 0 && pt.xPercent <= 100
+        && pt.yPercent is number && pt.yPercent >= 0 && pt.yPercent <= 100
+        && pt.holdMs is int && pt.holdMs >= 25 && pt.holdMs <= 5000
+        && pt.afterDelayMs is int && pt.afterDelayMs >= 0 && pt.afterDelayMs <= 10000;
+    }
+
+    function isValidProductItem(item) {
+      return item is map
+        && item.keys().hasAll(['id', 'code', 'quantity'])
+        && item.keys().hasOnly(['id', 'code', 'quantity', 'name'])
+        && item.id is string && item.id.size() >= 1 && item.id.size() <= 64
+        && item.code is string && item.code.size() >= 1 && item.code.size() <= 200
+        && item.quantity is int && item.quantity >= 1 && item.quantity <= 100000
+        && (!item.keys().hasAny(['name']) || (item.name is string && item.name.size() <= 200));
+    }
+
+    function isValidRunnerConfig(cfg) {
+      return cfg is map
+        && cfg.keys().hasAll([
+          'intervalMs', 'rowStep', 'repeatByQuantity', 'qtyStep',
+          'blankFlashMs', 'formatMode', 'delimiter', 'loop',
+          'beepEnabled', 'qrSize', 'errorCorrection'
+        ])
+        && cfg.keys().hasOnly([
+          'intervalMs', 'rowStep', 'repeatByQuantity', 'qtyStep',
+          'blankFlashMs', 'formatMode', 'delimiter', 'loop',
+          'beepEnabled', 'qrSize', 'errorCorrection'
+        ])
+        && cfg.intervalMs is int && cfg.intervalMs >= 200 && cfg.intervalMs <= 60000
+        && cfg.rowStep is int && cfg.rowStep >= 1 && cfg.rowStep <= 100
+        && cfg.repeatByQuantity is bool
+        && cfg.qtyStep is int && cfg.qtyStep >= 1 && cfg.qtyStep <= 1000
+        && cfg.blankFlashMs is int && cfg.blankFlashMs >= 0 && cfg.blankFlashMs <= 5000
+        && cfg.formatMode is string && cfg.formatMode.size() <= 20
+        && cfg.formatMode in ['code_only', 'code_qty', 'code_seq']
+        && cfg.delimiter is string && cfg.delimiter.size() <= 8
+        && cfg.loop is bool
+        && cfg.beepEnabled is bool
+        && cfg.qrSize is int && cfg.qrSize >= 120 && cfg.qrSize <= 600
+        && cfg.errorCorrection is string && cfg.errorCorrection.size() == 1
+        && cfg.errorCorrection in ['L', 'M', 'Q', 'H'];
+    }
+
+    function isValidAutoClickProfile(prof) {
+      return prof is map
+        && prof.keys().hasAll([
+          'screenWidth', 'screenHeight', 'syncWithQr',
+          'customIntervalMs', 'customTotalClicks', 'startDelayMs',
+          'offsetAfterQrMs', 'randomJitterPx', 'points'
+        ])
+        && prof.keys().hasOnly([
+          'screenWidth', 'screenHeight', 'syncWithQr',
+          'customIntervalMs', 'customTotalClicks', 'startDelayMs',
+          'offsetAfterQrMs', 'randomJitterPx', 'points'
+        ])
+        && prof.screenWidth is int && prof.screenWidth >= 320 && prof.screenWidth <= 4096
+        && prof.screenHeight is int && prof.screenHeight >= 480 && prof.screenHeight <= 4096
+        && prof.syncWithQr is bool
+        && prof.customIntervalMs is int && prof.customIntervalMs >= 200 && prof.customIntervalMs <= 60000
+        && prof.customTotalClicks is int && prof.customTotalClicks >= 1 && prof.customTotalClicks <= 100000
+        && prof.startDelayMs is int && prof.startDelayMs >= 0 && prof.startDelayMs <= 60000
+        && prof.offsetAfterQrMs is int && prof.offsetAfterQrMs >= 0 && prof.offsetAfterQrMs <= 10000
+        && prof.randomJitterPx is int && prof.randomJitterPx >= 0 && prof.randomJitterPx <= 50
+        && prof.points is list && prof.points.size() >= 1 && prof.points.size() <= 20
+        && isValidTapPoint(prof.points[0]);
+    }
+
+    function isValidWorkspace(data) {
+      return data.keys().hasAll([
+          'ownerId', 'syncChannelId', 'items',
+          'runnerConfig', 'autoClickProfile', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'syncChannelId', 'items',
+          'runnerConfig', 'autoClickProfile', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidChannelId(data.syncChannelId)
+        && data.items is list && data.items.size() <= 500
+        && (data.items.size() == 0 || isValidProductItem(data.items[0]))
+        && isValidRunnerConfig(data.runnerConfig)
+        && isValidAutoClickProfile(data.autoClickProfile)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSyncChannel(data) {
+      return data.keys().hasAll([
+          'ownerId', 'intervalMs', 'totalClicks', 'startDelayMs',
+          'offsetAfterQrMs', 'randomJitterPx', 'screenWidth', 'screenHeight',
+          'productCount', 'rowStep', 'qtyStep', 'repeatByQuantity',
+          'points', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'intervalMs', 'totalClicks', 'startDelayMs',
+          'offsetAfterQrMs', 'randomJitterPx', 'screenWidth', 'screenHeight',
+          'productCount', 'rowStep', 'qtyStep', 'repeatByQuantity',
+          'points', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.intervalMs is int && data.intervalMs >= 200 && data.intervalMs <= 60000
+        && data.totalClicks is int && data.totalClicks >= 1 && data.totalClicks <= 100000
+        && data.startDelayMs is int && data.startDelayMs >= 0 && data.startDelayMs <= 60000
+        && data.offsetAfterQrMs is int && data.offsetAfterQrMs >= 0 && data.offsetAfterQrMs <= 10000
+        && data.randomJitterPx is int && data.randomJitterPx >= 0 && data.randomJitterPx <= 50
+        && data.screenWidth is int && data.screenWidth >= 320 && data.screenWidth <= 4096
+        && data.screenHeight is int && data.screenHeight >= 480 && data.screenHeight <= 4096
+        && data.productCount is int && data.productCount >= 0 && data.productCount <= 5000
+        && data.rowStep is int && data.rowStep >= 1 && data.rowStep <= 100
+        && data.qtyStep is int && data.qtyStep >= 1 && data.qtyStep <= 1000
+        && data.repeatByQuantity is bool
+        && data.points is list && data.points.size() >= 1 && data.points.size() <= 20
+        && isValidTapPoint(data.points[0])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Private per-user QRBatch workspace
+    match /workspaces/{userId} {
+      allow list: if false;
+
+      allow get: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidWorkspace(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidWorkspace(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Save workspace items & configuration
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'items', 'runnerConfig', 'autoClickProfile', 'syncChannelId', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // Operational non-PII Auto Click sync channel (capability-token single-doc read for Android APK)
+    match /syncChannels/{channelId} {
+      allow list: if false;
+
+      allow get: if isValidChannelId(channelId);
+
+      allow create: if isVerifiedUser()
+        && isValidChannelId(channelId)
+        && isValidSyncChannel(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidChannelId(channelId)
+        && isValidSyncChannel(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Publish updated Auto Click timing & tap targets
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'intervalMs', 'totalClicks', 'startDelayMs', 'offsetAfterQrMs',
+            'randomJitterPx', 'screenWidth', 'screenHeight', 'productCount',
+            'rowStep', 'qtyStep', 'repeatByQuantity', 'points', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidChannelId(channelId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

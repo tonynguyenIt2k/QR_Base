@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Upload, X } from 'lucide-react';
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
+import { AlertCircle, Cloud, LogIn, LogOut, Upload, X } from 'lucide-react';
+import { auth, googleProvider } from './firebase';
 import type {
   ActiveView,
   AutoClickProfile,
@@ -19,8 +26,16 @@ import {
   parseExcelFile,
   productsToGridRows,
 } from './utils/excel';
+import {
+  deleteSyncChannel,
+  generateSyncChannelId,
+  isValidChannelIdFormat,
+  publishSyncChannel,
+  saveUserWorkspace,
+  subscribeUserWorkspace,
+} from './utils/firebaseSync';
 import { buildQrPayload, getTotalTicksForItem, playStepBeep } from './utils/qr';
-import { AutoClickView } from './components/AutoClickView';
+import { AutoClickView, type CloudSyncStatus } from './components/AutoClickView';
 import { ExcelMappingModal } from './components/ExcelMappingModal';
 import { FullscreenRunner } from './components/FullscreenRunner';
 import { GuideView } from './components/GuideView';
@@ -31,6 +46,7 @@ import { RunnerPanel } from './components/RunnerPanel';
 const STORAGE_ITEMS_KEY = 'qrbatch_items_v1';
 const STORAGE_CONFIG_KEY = 'qrbatch_config_v1';
 const STORAGE_AUTOCLICK_KEY = 'qrbatch_autoclick_v1';
+const STORAGE_CHANNEL_KEY = 'qrbatch_sync_channel_v1';
 
 const DEFAULT_AUTOCLICK_PROFILE: AutoClickProfile = {
   screenWidth: 1080,
@@ -112,6 +128,22 @@ function loadInitialAutoClickProfile(): AutoClickProfile {
   return DEFAULT_AUTOCLICK_PROFILE;
 }
 
+function loadInitialSyncChannelId(): string {
+  try {
+    const raw = localStorage.getItem(STORAGE_CHANNEL_KEY);
+    if (raw && isValidChannelIdFormat(raw)) return raw;
+  } catch {
+    // Fallback to newly generated channel ID
+  }
+  const fresh = generateSyncChannelId();
+  try {
+    localStorage.setItem(STORAGE_CHANNEL_KEY, fresh);
+  } catch {
+    // Ignore storage errors
+  }
+  return fresh;
+}
+
 export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>('runner');
   const [gridRows, setGridRows] = useState<GridRow[]>(loadInitialGridRows);
@@ -125,6 +157,17 @@ export default function App() {
   const [autoClickProfile, setAutoClickProfile] = useState<AutoClickProfile>(
     loadInitialAutoClickProfile
   );
+  const [syncChannelId, setSyncChannelId] = useState<string>(
+    loadInitialSyncChannelId
+  );
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [cloudHydrated, setCloudHydrated] = useState(false);
+  const [cloudSyncStatus, setCloudSyncStatus] =
+    useState<CloudSyncStatus>('idle');
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+
   const [activeIndex, setActiveIndex] = useState(0);
   const [tickIndex, setTickIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -138,6 +181,8 @@ export default function App() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const flashTimeoutRef = useRef<number | null>(null);
+  const syncTimerRef = useRef<number | null>(null);
+  const lastSyncedSignatureRef = useRef<string>('');
 
   // Derive valid non-empty products for QR runner, print grid, and Excel export
   const validItems = useMemo(() => gridRowsToProducts(gridRows), [gridRows]);
@@ -241,6 +286,230 @@ export default function App() {
     config.rowStep,
     config.repeatByQuantity,
     config.qtyStep,
+  ]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_CHANNEL_KEY, syncChannelId);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [syncChannelId]);
+
+  const workspaceSignature = useMemo(
+    () =>
+      JSON.stringify({
+        syncChannelId,
+        items: validItems,
+        runnerConfig: config,
+        autoClickProfile,
+      }),
+    [syncChannelId, validItems, config, autoClickProfile]
+  );
+
+  const pushWorkspaceToFirebase = useCallback(
+    async (
+      uid: string,
+      targetChannelId: string,
+      signatureToMark: string
+    ): Promise<void> => {
+      setCloudSyncStatus('syncing');
+      setCloudSyncError(null);
+      try {
+        const effectiveIntervalMs = autoClickProfile.syncWithQr
+          ? config.intervalMs
+          : Math.max(200, autoClickProfile.customIntervalMs);
+        const effectiveTotalClicks = autoClickProfile.syncWithQr
+          ? Math.max(1, overallStepTotal)
+          : Math.max(1, autoClickProfile.customTotalClicks);
+
+        await Promise.all([
+          saveUserWorkspace(uid, {
+            syncChannelId: targetChannelId,
+            items: validItems,
+            runnerConfig: config,
+            autoClickProfile,
+          }),
+          publishSyncChannel(uid, targetChannelId, {
+            intervalMs: effectiveIntervalMs,
+            totalClicks: effectiveTotalClicks,
+            startDelayMs: autoClickProfile.startDelayMs,
+            offsetAfterQrMs: autoClickProfile.offsetAfterQrMs,
+            randomJitterPx: autoClickProfile.randomJitterPx,
+            screenWidth: autoClickProfile.screenWidth,
+            screenHeight: autoClickProfile.screenHeight,
+            productCount: validItems.length,
+            rowStep: config.rowStep,
+            qtyStep: config.qtyStep,
+            repeatByQuantity: config.repeatByQuantity,
+            points: autoClickProfile.points,
+          }),
+        ]);
+        lastSyncedSignatureRef.current = signatureToMark;
+        setLastSyncedAt(Date.now());
+        setCloudSyncStatus('synced');
+      } catch (err) {
+        setCloudSyncStatus('error');
+        setCloudSyncError(
+          err instanceof Error ? err.message : 'Không thể đồng bộ lên Firebase.'
+        );
+      }
+    },
+    [autoClickProfile, config, overallStepTotal, validItems]
+  );
+
+  // Firebase Auth listener
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      setAuthUser(user);
+      setAuthReady(true);
+      if (!user) {
+        setCloudHydrated(false);
+        setCloudSyncStatus('idle');
+        setCloudSyncError(null);
+        lastSyncedSignatureRef.current = '';
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  // Real-time Firestore workspace subscription (only when authenticated)
+  useEffect(() => {
+    if (!authReady || !authUser) return;
+
+    const uid = authUser.uid;
+    const unsub = subscribeUserWorkspace(
+      uid,
+      (remote) => {
+        if (!remote) {
+          setCloudHydrated(true);
+          return;
+        }
+        const remoteSig = JSON.stringify({
+          syncChannelId: remote.syncChannelId,
+          items: remote.items,
+          runnerConfig: remote.runnerConfig,
+          autoClickProfile: remote.autoClickProfile,
+        });
+        if (remoteSig !== lastSyncedSignatureRef.current) {
+          lastSyncedSignatureRef.current = remoteSig;
+          setSyncChannelId(remote.syncChannelId);
+          setGridRows(
+            remote.items.length > 0
+              ? productsToGridRows(remote.items)
+              : createBlankGridRows(MIN_SPREADSHEET_ROWS)
+          );
+          setConfig(remote.runnerConfig);
+          setAutoClickProfile(remote.autoClickProfile);
+        }
+        if (remote.updatedAtMs) {
+          setLastSyncedAt(remote.updatedAtMs);
+        }
+        setCloudSyncStatus('synced');
+        setCloudHydrated(true);
+      },
+      (err) => {
+        setCloudSyncStatus('error');
+        setCloudSyncError(err.message);
+        setCloudHydrated(true);
+      }
+    );
+
+    return () => unsub();
+  }, [authReady, authUser]);
+
+  // Auto-debounced cloud sync when local spreadsheet, QR config, or Auto Click profile changes
+  useEffect(() => {
+    if (!authReady || !authUser || !cloudHydrated) return;
+    if (workspaceSignature === lastSyncedSignatureRef.current) return;
+
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+    }
+
+    const uid = authUser.uid;
+    const channel = syncChannelId;
+    const sig = workspaceSignature;
+
+    syncTimerRef.current = window.setTimeout(() => {
+      void pushWorkspaceToFirebase(uid, channel, sig);
+    }, 700);
+
+    return () => {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+      }
+    };
+  }, [
+    authReady,
+    authUser,
+    cloudHydrated,
+    syncChannelId,
+    workspaceSignature,
+    pushWorkspaceToFirebase,
+  ]);
+
+  const handleSignInGoogle = useCallback(async () => {
+    setErrorMessage(null);
+    setCloudSyncError(null);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Đăng nhập Google không thành công.';
+      if (!msg.includes('popup-closed-by-user')) {
+        setErrorMessage(`Không thể đăng nhập Google: ${msg}`);
+      }
+    }
+  }, []);
+
+  const handleSignOutGoogle = useCallback(async () => {
+    try {
+      await signOut(auth);
+      setStatusNote('Đã đăng xuất tài khoản đồng bộ Firebase.');
+    } catch {
+      // Ignore sign out errors
+    }
+  }, []);
+
+  const handleSyncNow = useCallback(() => {
+    if (!authUser) return;
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+    }
+    void pushWorkspaceToFirebase(
+      authUser.uid,
+      syncChannelId,
+      workspaceSignature
+    );
+  }, [authUser, syncChannelId, workspaceSignature, pushWorkspaceToFirebase]);
+
+  const handleRotateSyncChannel = useCallback(async () => {
+    const oldChannel = syncChannelId;
+    const nextChannel = generateSyncChannelId();
+    setSyncChannelId(nextChannel);
+    if (authUser) {
+      const nextSig = JSON.stringify({
+        syncChannelId: nextChannel,
+        items: validItems,
+        runnerConfig: config,
+        autoClickProfile,
+      });
+      await pushWorkspaceToFirebase(authUser.uid, nextChannel, nextSig);
+      try {
+        await deleteSyncChannel(oldChannel);
+      } catch {
+        // Ignore cleanup failure for non-existent old channel
+      }
+      setStatusNote('Đã tạo mã kênh đồng bộ Firebase mới.');
+    }
+  }, [
+    syncChannelId,
+    authUser,
+    validItems,
+    config,
+    autoClickProfile,
+    pushWorkspaceToFirebase,
   ]);
 
   const triggerBlankFlash = useCallback(() => {
@@ -743,7 +1012,39 @@ export default function App() {
             </button>
           </nav>
 
-          <div className="flex items-center shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            {authUser ? (
+              <button
+                type="button"
+                onClick={handleSignOutGoogle}
+                title={`Đang đồng bộ Firebase (${authUser.email ?? 'Google'}) — Bấm để đăng xuất`}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/80 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Cloud
+                  className={`w-3.5 h-3.5 ${
+                    cloudSyncStatus === 'error'
+                      ? 'text-red-600'
+                      : cloudSyncStatus === 'syncing'
+                        ? 'text-blue-700'
+                        : 'text-emerald-600'
+                  }`}
+                />
+                <span className="hidden sm:inline max-w-[130px] truncate">
+                  {authUser.displayName || authUser.email}
+                </span>
+                <LogOut className="w-3.5 h-3.5 text-slate-500" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleSignInGoogle}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <LogIn className="w-3.5 h-3.5 text-blue-700" />
+                <span>Đồng bộ Firebase</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleTriggerFilePicker}
@@ -863,6 +1164,14 @@ export default function App() {
             qrBatchTotalSteps={overallStepTotal}
             qrBatchProductCount={validItems.length}
             onUpdateProfile={handleUpdateAutoClickProfile}
+            userEmail={authUser?.email ?? null}
+            syncChannelId={syncChannelId}
+            cloudSyncStatus={cloudSyncStatus}
+            lastSyncedAt={lastSyncedAt}
+            cloudSyncError={cloudSyncError}
+            onSignInGoogle={handleSignInGoogle}
+            onSyncNow={handleSyncNow}
+            onRotateSyncChannel={handleRotateSyncChannel}
           />
         )}
 
