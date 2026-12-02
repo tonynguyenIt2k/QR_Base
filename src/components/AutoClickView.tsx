@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowRight,
   ArrowUpCircle,
   Check,
   Cloud,
@@ -8,12 +9,10 @@ import {
   Download,
   ExternalLink,
   FileJson,
-  LogIn,
   Package,
   Pause,
   Play,
   Plus,
-  QrCode,
   RefreshCw,
   RotateCcw,
   Smartphone,
@@ -21,7 +20,6 @@ import {
 } from 'lucide-react';
 import type { AutoClickProfile, RunnerConfig, TapPoint } from '../types';
 import {
-  buildCompactSyncPayload,
   downloadAndroidProjectZip,
   downloadAutoClickConfigJson,
   getAndroidProjectFiles,
@@ -53,10 +51,7 @@ interface AutoClickViewProps {
   cloudSyncStatus: CloudSyncStatus;
   lastSyncedAt: number | null;
   cloudSyncError: string | null;
-  onSignInGoogle: () => void;
-  onOpenAuthModal: () => void;
-  onSyncNow: () => void;
-  onRotateSyncChannel: () => void;
+  onOpenAccountSync: () => void;
 }
 
 const SCREEN_PRESETS = [
@@ -102,10 +97,7 @@ export function AutoClickView({
   cloudSyncStatus,
   lastSyncedAt,
   cloudSyncError,
-  onSignInGoogle,
-  onOpenAuthModal,
-  onSyncNow,
-  onRotateSyncChannel,
+  onOpenAccountSync,
 }: AutoClickViewProps) {
   const [selectedPointId, setSelectedPointId] = useState<string>(
     profile.points[0]?.id ?? ''
@@ -124,12 +116,10 @@ export function AutoClickView({
   const [workflowOutdated, setWorkflowOutdated] = useState(false);
 
   const [isDownloadingZip, setIsDownloadingZip] = useState(false);
-  const [copiedJson, setCopiedJson] = useState(false);
-  const [copiedChannel, setCopiedChannel] = useState(false);
   const [copiedWorkflow, setCopiedWorkflow] = useState(false);
   const [showCodePreview, setShowCodePreview] = useState(false);
   const [activeCodeFile, setActiveCodeFile] = useState(
-    'app/src/main/java/com/qrbatch/autoclick/AppUpdater.kt'
+    'app/src/main/java/com/qrbatch/autoclick/MainActivity.kt'
   );
   const [copiedCode, setCopiedCode] = useState(false);
 
@@ -141,7 +131,7 @@ export function AutoClickView({
   }, [apkRepo]);
 
   const checkGithubRelease = useCallback(
-    async (targetRepo: string) => {
+    async (targetRepo: string, force = false) => {
       const normalized = normalizeGithubRepo(targetRepo);
       if (!normalized) {
         setLatestRelease(null);
@@ -155,7 +145,7 @@ export function AutoClickView({
       setReleaseLoading(true);
       setReleaseStatusMsg(null);
       try {
-        const res = await fetchLatestApkRelease(normalized);
+        const res = await fetchLatestApkRelease(normalized, { force });
         setLatestRelease(res.release);
         setReleaseStatusMsg(res.message ?? null);
         setWorkflowOutdated(Boolean(res.workflowOutdated));
@@ -169,7 +159,7 @@ export function AutoClickView({
 
   useEffect(() => {
     if (apkRepo) {
-      void checkGithubRelease(apkRepo);
+      void checkGithubRelease(apkRepo, false);
     }
   }, [apkRepo, checkGithubRelease]);
 
@@ -189,21 +179,6 @@ export function AutoClickView({
   const hasNewerTemplateThanRelease =
     latestRelease !== null &&
     compareSemver(APK_TEMPLATE_VERSION_NAME, latestRelease.versionName) > 0;
-
-  const syncPayload = useMemo(
-    () =>
-      buildCompactSyncPayload(
-        profile,
-        effectiveIntervalMs,
-        effectiveTotalClicks
-      ),
-    [profile, effectiveIntervalMs, effectiveTotalClicks]
-  );
-
-  const syncJsonString = useMemo(
-    () => JSON.stringify(syncPayload),
-    [syncPayload]
-  );
 
   const sourceFiles = useMemo(
     () =>
@@ -392,7 +367,7 @@ export function AutoClickView({
     if (normalized !== apkRepo) {
       onChangeApkRepo(normalized);
     } else {
-      void checkGithubRelease(normalized);
+      void checkGithubRelease(normalized, true);
     }
   };
 
@@ -408,26 +383,6 @@ export function AutoClickView({
       );
     } finally {
       setIsDownloadingZip(false);
-    }
-  };
-
-  const handleCopyChannel = async () => {
-    try {
-      await navigator.clipboard.writeText(syncChannelId);
-      setCopiedChannel(true);
-      window.setTimeout(() => setCopiedChannel(false), 1800);
-    } catch {
-      // Ignore clipboard errors
-    }
-  };
-
-  const handleCopyJson = async () => {
-    try {
-      await navigator.clipboard.writeText(syncJsonString);
-      setCopiedJson(true);
-      window.setTimeout(() => setCopiedJson(false), 1800);
-    } catch {
-      // Ignore clipboard errors
     }
   };
 
@@ -808,15 +763,22 @@ export function AutoClickView({
                               <code className="font-mono font-semibold">
                                 .github/workflows/build-apk.yml
                               </code>{' '}
-                              trên GitHub đang là bản cũ (chưa có bước tự tạo
-                              Release & giữ chữ ký APK), nên dù Actions chạy
-                              xanh vẫn chưa ra bản v{APK_TEMPLATE_VERSION_NAME}.
+                              trên GitHub vừa bị ghi đè về bản cũ (do máy tính
+                              ẩn thư mục <code className="font-mono">.github/</code>{' '}
+                              khi copy đè), nên Actions chạy xanh nhưng chưa tạo
+                              Release mới. Bấm 2 nút dưới để cập nhật thẳng trên
+                              GitHub, sau đó nhớ chạy{' '}
+                              <code className="font-mono font-semibold">
+                                git pull
+                              </code>{' '}
+                              ở máy trước các lần push sau.
                             </>
                           ) : (
                             <>
-                              Bản mã nguồn mới v{APK_TEMPLATE_VERSION_NAME} đã
-                              sẵn sàng — tải gói .zip bên dưới đẩy lên GitHub để
-                              tự phát hành cập nhật.
+                              Bản mã nguồn mới v{APK_TEMPLATE_VERSION_NAME} (đã
+                              cố định chữ ký APK & sửa lỗi tự cập nhật) đã sẵn
+                              sàng — tải gói .zip bên dưới đẩy lên GitHub để tự
+                              phát hành cập nhật.
                             </>
                           )}
                         </span>
@@ -984,145 +946,38 @@ export function AutoClickView({
             </div>
           </div>
 
-          {/* 2. Live Firebase Cloud Sync for Android APK */}
-          <div className="p-6 space-y-4">
-            <div>
-              <h2 className="text-sm font-bold tracking-tight text-slate-900 flex items-center gap-1.5">
-                <Cloud className="w-4 h-4 text-blue-700 shrink-0" />
-                <span>Đồng bộ Firebase trực tiếp cho App Android</span>
-              </h2>
-              <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                Mọi thay đổi bảng Excel, tốc độ chạy QR và điểm chạm được đẩy tự
-                động lên Firebase. App <strong>QRBatch Auto Click</strong> tự lấy
-                dữ liệu mới mỗi 4 giây (hoặc bấm{' '}
-                <span className="font-mono">↻</span> trên thanh nổi) và cho phép
-                tự chỉnh trực tiếp ngay trong app.
+          {/* 2. Quick Status Link to Dedicated Account & Web Sync Page */}
+          <div className="px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 space-y-0.5">
+              <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
+                <Cloud className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                <span>
+                  {userEmail
+                    ? `Đang đồng bộ: ${userEmail}`
+                    : qrSessionLabel
+                      ? `Phiên QR Mobile: ${qrSessionLabel}`
+                      : 'Chưa đăng nhập đồng bộ Firebase'}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 font-mono tabular-nums truncate">
+                {cloudSyncStatus === 'error'
+                  ? cloudSyncError || 'Lỗi đồng bộ Firebase'
+                  : cloudSyncStatus === 'syncing'
+                    ? 'Đang đồng bộ dữ liệu...'
+                    : lastSyncedAt
+                      ? `Cập nhật ${formatSyncTime(lastSyncedAt)} · Kênh ${syncChannelId}`
+                      : 'Quản lý đăng nhập (Mật khẩu, Google, QR App), mã kênh và JSON dự phòng ở trang riêng.'}
               </p>
             </div>
 
-            {!userEmail && !qrSessionLabel ? (
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs text-slate-700 max-w-md">
-                  Đăng nhập bằng <strong>Quét mã QR từ App Mobile</strong> hoặc{' '}
-                  <strong>Google</strong> để bật đồng bộ Firebase và đăng nhập 1
-                  chạm không cần mật khẩu.
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={onOpenAuthModal}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <QrCode className="w-3.5 h-3.5" />
-                    <span>Đăng nhập Quét QR</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onSignInGoogle}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <LogIn className="w-3.5 h-3.5 text-blue-700" />
-                    <span>Google</span>
-                  </button>
-                </div>
-              </div>
-            ) : !userEmail && qrSessionLabel ? (
-              <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-lg flex flex-wrap items-center justify-between gap-3">
-                <div className="space-y-1 min-w-0">
-                  <div className="text-xs font-bold text-emerald-900">
-                    Đang kết nối phiên QR Mobile: {qrSessionLabel}
-                  </div>
-                  <div className="text-[11px] font-mono text-emerald-700">
-                    Kênh: {syncChannelId} · Cập nhật lúc {formatSyncTime(lastSyncedAt)}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={onOpenAuthModal}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-900 bg-white border border-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <QrCode className="w-3.5 h-3.5" />
-                  <span>Quản lý phiên QR</span>
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-                  <span>
-                    Tài khoản:{' '}
-                    <strong className="text-slate-900">{userEmail}</strong>
-                  </span>
-                  <span className="font-mono tabular-nums text-slate-600">
-                    {cloudSyncStatus === 'syncing'
-                      ? 'Đang đồng bộ lên Firebase...'
-                      : cloudSyncStatus === 'error'
-                        ? cloudSyncError || 'Lỗi đồng bộ Firebase'
-                        : `Đã đồng bộ lúc ${formatSyncTime(lastSyncedAt)}`}
-                  </span>
-                </div>
-
-                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600 leading-relaxed">
-                  Trên điện thoại Android, mở ứng dụng{' '}
-                  <strong className="text-slate-900">QRBatch Auto Click</strong>{' '}
-                  và đăng nhập bằng <strong>cùng tài khoản Email/Mật khẩu hoặc Google</strong>{' '}
-                  này để tự động đồng bộ cấu hình & nhịp chạm qua Firebase. Sau khi
-                  đăng nhập trên điện thoại, bạn có thể dùng camera vuông trong
-                  app để quét mã QR đăng nhập nhanh cho Web trên máy tính khác.
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex-1 min-w-[200px] flex items-center gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg">
-                    <span className="text-[11px] text-slate-500 whitespace-nowrap">
-                      Mã kênh:
-                    </span>
-                    <code className="font-mono text-xs font-semibold text-slate-900 truncate">
-                      {syncChannelId}
-                    </code>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleCopyChannel}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    {copiedChannel ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Đã chép</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Chép mã kênh</span>
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={cloudSyncStatus === 'syncing'}
-                    onClick={onSyncNow}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 ${
-                        cloudSyncStatus === 'syncing' ? 'animate-spin' : ''
-                      }`}
-                    />
-                    <span>Đồng bộ ngay</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onRotateSyncChannel}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:text-slate-900 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    title="Tạo mã kênh mới nếu muốn hủy liên kết thiết bị cũ"
-                  >
-                    <span>Đổi mã kênh</span>
-                  </button>
-                </div>
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={onOpenAccountSync}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span>Trang Tài khoản & Đồng bộ</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           </div>
 
           {/* 3. Sync Timing with QRBatch */}
@@ -1301,52 +1156,6 @@ export function AutoClickView({
             </div>
           </div>
 
-          {/* 4. Offline Fallback JSON */}
-          <div className="p-6 flex flex-col sm:flex-row items-start sm:items-center gap-5">
-            <div className="shrink-0">
-              <QrCanvas
-                value={syncJsonString}
-                size={112}
-                errorCorrectionLevel="M"
-                showFrameGuides={false}
-              />
-            </div>
-
-            <div className="min-w-0 flex-1 space-y-2.5">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  Đồng bộ dự phòng bằng JSON (khi không có Internet)
-                </h3>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                  Nếu điện thoại đang mất mạng, có thể sao chép chuỗi JSON này rồi
-                  bấm <strong>Dán JSON dự phòng</strong> ngay trong app Android.
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <code className="flex-1 px-2.5 py-1.5 text-[11px] font-mono text-slate-700 bg-slate-50 border border-slate-200 rounded-md truncate">
-                  {syncJsonString}
-                </code>
-                <button
-                  type="button"
-                  onClick={handleCopyJson}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  {copiedJson ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Đã chép</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Chép JSON</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
         </section>
       </div>
 

@@ -15,6 +15,12 @@ export interface AndroidSourceFile {
   content: string;
 }
 
+// Fixed deterministic PKCS12 debug keystore (alias: qrbatchkey, pass: qrbatchdebug, valid 10000 days)
+// Embedded directly inside app/qrbatch-debug.p12 so every GitHub Actions & local APK build
+// shares the exact same signing certificate and in-app updates never hit signature conflicts.
+const FIXED_DEBUG_KEYSTORE_BASE64 =
+  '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';
+
 export interface CompactSyncPayload {
   i: number; // intervalMs
   n: number; // totalClicks (cycles)
@@ -137,7 +143,23 @@ android {
         versionName = "${APK_TEMPLATE_VERSION_NAME}"
     }
 
+    signingConfigs {
+        getByName("debug") {
+            val fixedKeystore = file("qrbatch-debug.p12")
+            if (fixedKeystore.exists()) {
+                storeFile = fixedKeystore
+                storeType = "PKCS12"
+                storePassword = "qrbatchdebug"
+                keyAlias = "qrbatchkey"
+                keyPassword = "qrbatchdebug"
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -250,6 +272,7 @@ dependencies {
   const filePathsXml = `<?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="apk_updates" path="updates/" />
+    <external-files-path name="apk_ext_updates" path="Download/" />
 </paths>
 `;
 
@@ -545,10 +568,13 @@ ${kotlinPointsLiteral}
   const appUpdaterKt = `package com.qrbatch.autoclick
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -556,6 +582,7 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -626,8 +653,11 @@ object AppUpdater {
 
             // 1. Check Firebase-synced release info first if provided
             if (fbDownloadUrl.startsWith("https://")) {
-                val fbNewer = (fbVersionCode > CURRENT_VERSION_CODE) ||
-                    (fbVersionName.isNotBlank() && compareVersions(fbVersionName, CURRENT_VERSION_NAME) > 0)
+                val fbNewer = if (fbVersionName.isNotBlank()) {
+                    compareVersions(fbVersionName, CURRENT_VERSION_NAME) > 0
+                } else {
+                    fbVersionCode > CURRENT_VERSION_CODE
+                }
                 if (fbNewer) {
                     bestInfo = UpdateInfo(
                         hasUpdate = true,
@@ -661,7 +691,7 @@ object AppUpdater {
     private fun fetchGithubLatest(repo: String): UpdateInfo? {
         if (!repo.contains("/")) return null
         var conn: HttpURLConnection? = null
-        return try {
+        val apiResult = try {
             val url = URL("https://api.github.com/repos/\$repo/releases/latest")
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -670,36 +700,80 @@ object AppUpdater {
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "QRBatchAutoClick/\$CURRENT_VERSION_NAME")
             }
-            if (conn.responseCode != 200) return null
+            if (conn.responseCode != 200) {
+                null
+            } else {
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val json = JSONObject(body)
+                val tag = json.optString("tag_name", "").trim()
+                val cleanVer = tag.removePrefix("v").removePrefix("V")
+                val notes = json.optString("body", "").trim()
+                val assets = json.optJSONArray("assets")
 
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val json = JSONObject(body)
-            val tag = json.optString("tag_name", "").trim()
-            val cleanVer = tag.removePrefix("v").removePrefix("V")
-            val notes = json.optString("body", "").trim()
-            val assets = json.optJSONArray("assets")
-
-            var apkUrl = ""
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val asset = assets.optJSONObject(i) ?: continue
-                    val name = asset.optString("name", "")
-                    val dl = asset.optString("browser_download_url", "")
-                    if (name.endsWith(".apk", ignoreCase = true) && dl.startsWith("https://")) {
-                        apkUrl = dl
-                        break
+                var apkUrl = ""
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val asset = assets.optJSONObject(i) ?: continue
+                        val name = asset.optString("name", "")
+                        val dl = asset.optString("browser_download_url", "")
+                        if (name.endsWith(".apk", ignoreCase = true) && dl.startsWith("https://")) {
+                            apkUrl = dl
+                            break
+                        }
                     }
                 }
+
+                if (apkUrl.isEmpty()) {
+                    null
+                } else {
+                    val isNewer = compareVersions(cleanVer, CURRENT_VERSION_NAME) > 0
+                    UpdateInfo(
+                        hasUpdate = isNewer,
+                        latestVersion = cleanVer.ifBlank { CURRENT_VERSION_NAME },
+                        downloadUrl = apkUrl,
+                        releaseNotes = notes,
+                        statusMessage = if (isNewer) {
+                            "Có phiên bản mới v\$cleanVer (hiện tại v\$CURRENT_VERSION_NAME)"
+                        } else {
+                            "Bạn đang dùng bản mới nhất (v\$CURRENT_VERSION_NAME)."
+                        }
+                    )
+                }
             }
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+        return apiResult ?: fetchGithubLatestViaRedirect(repo)
+    }
 
-            if (apkUrl.isEmpty()) return null
-
+    private fun fetchGithubLatestViaRedirect(repo: String): UpdateInfo? {
+        var conn: HttpURLConnection? = null
+        return try {
+            val url = URL("https://github.com/\$repo/releases/latest")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+                connectTimeout = 6000
+                readTimeout = 6000
+                setRequestProperty("User-Agent", "QRBatchAutoClick/\$CURRENT_VERSION_NAME")
+            }
+            val code = conn.responseCode
+            val location = conn.getHeaderField("Location").orEmpty()
+            if (code !in 301..308 || !location.contains("/releases/tag/")) {
+                return null
+            }
+            val tag = location.substringAfter("/releases/tag/").substringBefore("?").substringBefore("#").trim()
+            if (tag.isEmpty()) return null
+            val cleanVer = tag.removePrefix("v").removePrefix("V")
+            val apkUrl = "https://github.com/\$repo/releases/download/\$tag/QRBatch-AutoClick.apk"
             val isNewer = compareVersions(cleanVer, CURRENT_VERSION_NAME) > 0
             UpdateInfo(
                 hasUpdate = isNewer,
                 latestVersion = cleanVer.ifBlank { CURRENT_VERSION_NAME },
                 downloadUrl = apkUrl,
-                releaseNotes = notes,
+                releaseNotes = "Phiên bản v\$cleanVer đã phát hành trên GitHub Releases.",
                 statusMessage = if (isNewer) {
                     "Có phiên bản mới v\$cleanVer (hiện tại v\$CURRENT_VERSION_NAME)"
                 } else {
@@ -743,27 +817,33 @@ object AppUpdater {
 
         executor.execute {
             try {
-                val updatesDir = File(activity.cacheDir, "updates").apply { mkdirs() }
+                val extDownloads = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                val updatesDir = if (extDownloads != null) {
+                    extDownloads.apply { mkdirs() }
+                } else {
+                    File(activity.cacheDir, "updates").apply { mkdirs() }
+                }
                 val outFile = File(updatesDir, "QRBatch-AutoClick-update.apk")
                 if (outFile.exists()) outFile.delete()
 
-                var currentUrl = apkUrl
+                var currentUrl = apkUrl.trim()
                 var conn: HttpURLConnection? = null
                 var redirects = 0
 
-                while (redirects < 6) {
+                while (redirects < 10) {
                     conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
                         requestMethod = "GET"
                         instanceFollowRedirects = false
-                        connectTimeout = 10000
-                        readTimeout = 20000
+                        connectTimeout = 15000
+                        readTimeout = 60000
+                        setRequestProperty("Accept", "application/octet-stream, */*")
                         setRequestProperty("User-Agent", "QRBatchAutoClick/\$CURRENT_VERSION_NAME")
                     }
                     val code = conn.responseCode
                     if (code in 301..303 || code == 307 || code == 308) {
                         val nextLoc = conn.getHeaderField("Location") ?: break
                         conn.disconnect()
-                        currentUrl = nextLoc
+                        currentUrl = URL(URL(currentUrl), nextLoc).toString()
                         redirects++
                     } else {
                         break
@@ -779,7 +859,7 @@ object AppUpdater {
 
                 val totalBytes = activeConn.contentLengthLong
                 var downloaded = 0L
-                val buffer = ByteArray(8192)
+                val buffer = ByteArray(16384)
                 var lastPct = -1
 
                 activeConn.inputStream.use { input ->
@@ -797,9 +877,31 @@ object AppUpdater {
                                 }
                             }
                         }
+                        output.flush()
                     }
                 }
                 activeConn.disconnect()
+
+                if (!outFile.exists() || outFile.length() < 200_000L) {
+                    throw Exception("Tệp APK tải về chưa đầy đủ (\${outFile.length()} bytes). Hãy thử lại hoặc tải bằng trình duyệt.")
+                }
+
+                // Verify APK starts with ZIP magic bytes ('P','K')
+                val header = ByteArray(2)
+                FileInputStream(outFile).use { it.read(header) }
+                if (header[0] != 0x50.toByte() || header[1] != 0x4B.toByte()) {
+                    throw Exception("Tệp tải về không phải định dạng .apk hợp lệ.")
+                }
+
+                val pkgInfo = try {
+                    @Suppress("DEPRECATION")
+                    activity.packageManager.getPackageArchiveInfo(outFile.absolutePath, 0)
+                } catch (_: Exception) {
+                    null
+                }
+                if (pkgInfo == null) {
+                    throw Exception("Không đọc được gói cài đặt APK. Hãy thử tải trực tiếp bằng trình duyệt.")
+                }
 
                 mainHandler.post {
                     try {
@@ -810,11 +912,38 @@ object AppUpdater {
                         )
                         val installIntent = Intent(Intent.ACTION_VIEW).apply {
                             setDataAndType(apkUri, "application/vnd.android.package-archive")
+                            clipData = ClipData.newRawUri("apk", apkUri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
-                        activity.startActivity(installIntent)
-                        onFinished(true, "Đã tải xong bản cập nhật!")
+                        try {
+                            @Suppress("DEPRECATION")
+                            val resList = activity.packageManager.queryIntentActivities(
+                                installIntent,
+                                PackageManager.MATCH_DEFAULT_ONLY
+                            )
+                            for (ri in resList) {
+                                activity.grantUriPermission(
+                                    ri.activityInfo.packageName,
+                                    apkUri,
+                                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                )
+                            }
+                        } catch (_: Exception) {
+                        }
+                        try {
+                            activity.startActivity(installIntent)
+                        } catch (_: Exception) {
+                            @Suppress("DEPRECATION")
+                            val fallbackIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                                data = apkUri
+                                clipData = ClipData.newRawUri("apk", apkUri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            activity.startActivity(fallbackIntent)
+                        }
+                        onFinished(true, "Đã tải xong bản cập nhật! Hãy bấm Cài đặt trên hộp thoại hệ thống.")
                     } catch (installErr: Exception) {
                         val errMsg = installErr.message ?: "Không mở được trình cài đặt."
                         onFinished(false, "Lỗi mở trình cài đặt: \$errMsg")
@@ -2637,6 +2766,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var firebaseStatusText: TextView
     private lateinit var rootFrame: FrameLayout
     private lateinit var mainDashboardContainer: LinearLayout
+    private lateinit var autoClickScrollView: ScrollView
+    private lateinit var accountSyncScrollView: ScrollView
+    private lateinit var launchCtaWrapper: LinearLayout
+    private lateinit var navAutoClickTab: LinearLayout
+    private lateinit var navAccountTab: LinearLayout
+    private lateinit var navAutoClickIcon: TextView
+    private lateinit var navAutoClickLabel: TextView
+    private lateinit var navAccountIcon: TextView
+    private lateinit var navAccountLabel: TextView
+    private var activeTabIndex = 0
     private var gateOverlay: FrameLayout? = null
     private var welcomeOverlay: LinearLayout? = null
     private lateinit var qrAccountStatusText: TextView
@@ -2733,11 +2872,18 @@ class MainActivity : AppCompatActivity() {
         }
         mainDashboardContainer = rootLayout
 
-        val scrollView = ScrollView(this).apply {
+        val pageHost = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
                 1f
+            )
+        }
+
+        autoClickScrollView = ScrollView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
             )
             isVerticalScrollBarEnabled = false
         }
@@ -2790,6 +2936,7 @@ class MainActivity : AppCompatActivity() {
             ).apply {
                 topMargin = dp(6f)
             }
+            setOnClickListener { switchMainTab(1) }
         }
 
         val subtitleLine = TextView(this).apply {
@@ -3169,13 +3316,79 @@ class MainActivity : AppCompatActivity() {
         timingCard.addView(pointRow)
         content.addView(timingCard)
 
-        // ============================================================
-        // CARD 3: ACCOUNT & WEB QR APPROVAL + FIREBASE SYNC
-        // ============================================================
-        val syncCard = makeCardContainer()
+        autoClickScrollView.addView(content)
+        pageHost.addView(autoClickScrollView)
 
-        syncCard.addView(TextView(this).apply {
-            text = "3. Tài khoản & Đồng bộ Web"
+        // ============================================================
+        // PAGE 2: DEDICATED ACCOUNT & WEB SYNC PAGE
+        // ============================================================
+        accountSyncScrollView = ScrollView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            isVerticalScrollBarEnabled = false
+            visibility = View.GONE
+        }
+
+        val accountContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16f), dp(16f), dp(16f), dp(24f))
+        }
+
+        val accHeaderRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(16f) }
+        }
+        val accHeaderLeft = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = dp(10f)
+            }
+        }
+        accHeaderLeft.addView(TextView(this).apply {
+            text = "Tài khoản & Đồng bộ"
+            textSize = 21f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(pal.textPrimary))
+        })
+        accHeaderLeft.addView(TextView(this).apply {
+            text = "Quét QR đăng nhập cho Web và quản lý đồng bộ Firebase"
+            textSize = 12f
+            setTextColor(Color.parseColor(pal.textSecondary))
+            setPadding(0, dp(4f), 0, 0)
+            setLineSpacing(dp(2f).toFloat(), 1f)
+        })
+        val accHeaderActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+        }
+        val accThemeBtn = makeHeaderIconBtn(if (isDarkTheme) "☀" else "☾") {
+            saveInputsToConfig()
+            uiPrefs.edit().putBoolean("is_dark_mode", !isDarkTheme).apply()
+            recreate()
+        }
+        val accHelpBtn = makeHeaderIconBtn("?") {
+            showHelpDialog()
+        }.apply {
+            val lp = layoutParams as LinearLayout.LayoutParams
+            lp.leftMargin = dp(8f)
+            layoutParams = lp
+        }
+        accHeaderActions.addView(accThemeBtn)
+        accHeaderActions.addView(accHelpBtn)
+        accHeaderRow.addView(accHeaderLeft)
+        accHeaderRow.addView(accHeaderActions)
+        accountContent.addView(accHeaderRow)
+
+        // Card A: Account & Web QR Login Approval
+        val accountCard = makeCardContainer()
+        accountCard.addView(TextView(this).apply {
+            text = "1. Tài khoản & Đăng nhập Web"
             textSize = 15.5f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor(pal.textPrimary))
@@ -3184,16 +3397,16 @@ class MainActivity : AppCompatActivity() {
 
         qrAccountStatusText = TextView(this).apply {
             text = "Chưa đăng nhập tài khoản"
-            textSize = 12f
+            textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor(pal.summaryAccent))
-            setPadding(0, 0, 0, dp(10f))
+            setPadding(0, 0, 0, dp(12f))
         }
-        syncCard.addView(qrAccountStatusText)
+        accountCard.addView(qrAccountStatusText)
 
         scanQrLoginBtn = TextView(this).apply {
             text = "Quét QR đăng nhập cho Web"
-            textSize = 13.5f
+            textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
@@ -3203,28 +3416,30 @@ class MainActivity : AppCompatActivity() {
             ).apply { cornerRadius = dp(12f).toFloat() }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(46f)
-            ).apply { bottomMargin = dp(8f) }
+                dp(48f)
+            ).apply { bottomMargin = dp(10f) }
             setOnClickListener { launchQrLoginScanner() }
         }
-        syncCard.addView(scanQrLoginBtn)
+        accountCard.addView(scanQrLoginBtn)
 
         val googleCardBtn = makeGoogleSignInButton("Đổi sang tài khoản Google") {
             launchGoogleSignIn()
         }.apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(44f)
+                dp(46f)
             ).apply { bottomMargin = dp(10f) }
         }
-        syncCard.addView(googleCardBtn)
+        accountCard.addView(googleCardBtn)
 
         logoutQrBtn = TextView(this).apply {
             text = "Đăng xuất tài khoản"
-            textSize = 12f
+            textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#F87171"))
-            setPadding(0, 0, 0, dp(8f))
+            background = makeRoundedBg(pal.inputBg, 10f, "#7F1D1D")
+            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
             visibility = View.GONE
             setOnClickListener {
                 if (FloatingControlService.isOverlayActive) {
@@ -3237,17 +3452,28 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this@MainActivity, "Đã đăng xuất tài khoản.", Toast.LENGTH_SHORT).show()
             }
         }
-        syncCard.addView(logoutQrBtn)
+        accountCard.addView(logoutQrBtn)
+        accountContent.addView(accountCard)
+
+        // Card B: Live Firebase Cloud Sync
+        val firebaseCard = makeCardContainer()
+        firebaseCard.addView(TextView(this).apply {
+            text = "2. Đồng bộ Firebase với Web"
+            textSize = 15.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(pal.textPrimary))
+            setPadding(0, 0, 0, dp(4f))
+        })
 
         firebaseStatusText = TextView(this).apply {
             text = "Đang chờ đồng bộ từ Firebase..."
             textSize = 12f
             setTextColor(Color.parseColor(pal.textSecondary))
-            setPadding(0, 0, 0, dp(8f))
+            setPadding(0, 0, 0, dp(10f))
         }
-        syncCard.addView(firebaseStatusText)
+        firebaseCard.addView(firebaseStatusText)
 
-        syncCard.addView(TextView(this).apply {
+        firebaseCard.addView(TextView(this).apply {
             text = "Mã kênh đồng bộ Firebase (tự gắn theo tài khoản)"
             textSize = 11.5f
             setTextColor(Color.parseColor(pal.textSecondary))
@@ -3272,7 +3498,7 @@ class MainActivity : AppCompatActivity() {
                 }
             })
         }
-        syncCard.addView(channelInput)
+        firebaseCard.addView(channelInput)
 
         val checkTint = ColorStateList.valueOf(Color.parseColor("#3B82F6"))
 
@@ -3290,7 +3516,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        syncCard.addView(autoSyncCheck)
+        firebaseCard.addView(autoSyncCheck)
 
         keepPointsCheck = CheckBox(this).apply {
             text = "Giữ nguyên vị trí điểm chạm đã kéo trên máy"
@@ -3303,7 +3529,7 @@ class MainActivity : AppCompatActivity() {
                 FirebaseSyncClient.setKeepLocalPoints(this@MainActivity, checked)
             }
         }
-        syncCard.addView(keepPointsCheck)
+        firebaseCard.addView(keepPointsCheck)
 
         val fetchFirebaseBtn = TextView(this).apply {
             text = "Lấy dữ liệu từ Firebase ngay"
@@ -3322,12 +3548,21 @@ class MainActivity : AppCompatActivity() {
                 triggerFirebaseSync(forceApply = true, showToast = true)
             }
         }
-        syncCard.addView(fetchFirebaseBtn)
+        firebaseCard.addView(fetchFirebaseBtn)
+        accountContent.addView(firebaseCard)
 
-        syncCard.addView(makeDivider(topDp = 14f, bottomDp = 12f))
+        // Card C: Offline JSON Fallback Import
+        val jsonCard = makeCardContainer()
+        jsonCard.addView(TextView(this).apply {
+            text = "3. Nhập cấu hình JSON dự phòng"
+            textSize = 15.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(pal.textPrimary))
+            setPadding(0, 0, 0, dp(4f))
+        })
 
-        syncCard.addView(TextView(this).apply {
-            text = "Hoặc bấm “Chép JSON” trên web QRBatch rồi dán vào đây để cập nhật ngay nhịp chạy và tổng lượt chạm mới."
+        jsonCard.addView(TextView(this).apply {
+            text = "Khi không có mạng, bấm “Chép JSON” trên trang Tài khoản & Đồng bộ của web QRBatch rồi dán vào đây để cập nhật ngay nhịp chạy và tổng lượt chạm."
             textSize = 12f
             setTextColor(Color.parseColor(pal.textSecondary))
             setLineSpacing(dp(2f).toFloat(), 1f)
@@ -3346,7 +3581,7 @@ class MainActivity : AppCompatActivity() {
             background = makeRoundedBg(pal.inputBg, 12f, pal.inputBorder)
             setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
         }
-        syncCard.addView(jsonPayloadInput)
+        jsonCard.addView(jsonPayloadInput)
 
         val jsonBtnRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -3398,28 +3633,20 @@ class MainActivity : AppCompatActivity() {
 
         jsonBtnRow.addView(pasteBtn)
         jsonBtnRow.addView(applyJsonBtn)
-        syncCard.addView(jsonBtnRow)
-        content.addView(syncCard)
+        jsonCard.addView(jsonBtnRow)
+        accountContent.addView(jsonCard)
 
-        scrollView.addView(content)
+        accountSyncScrollView.addView(accountContent)
+        pageHost.addView(accountSyncScrollView)
 
         // ============================================================
-        // STICKY BOTTOM CTA BAR
+        // STICKY LAUNCH CTA (Shown on Auto Click page)
         // ============================================================
-        val bottomBar = LinearLayout(this).apply {
+        launchCtaWrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor(pal.bottomBarBg))
-            setPadding(dp(16f), dp(10f), dp(16f), dp(14f))
-            elevation = dp(10f).toFloat()
+            setBackgroundColor(Color.parseColor(pal.bg))
+            setPadding(dp(16f), dp(8f), dp(16f), dp(10f))
         }
-        bottomBar.addView(View(this).apply {
-            setBackgroundColor(Color.parseColor(pal.bottomBarBorder))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(1f).coerceAtLeast(1)
-            ).apply { bottomMargin = dp(10f) }
-        })
-
         launchBtn = TextView(this).apply {
             textSize = 14.5f
             typeface = Typeface.DEFAULT_BOLD
@@ -3429,12 +3656,91 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(16f), dp(13f), dp(16f), dp(13f))
             setOnClickListener { handleBottomCtaClick() }
         }
-        bottomBar.addView(launchBtn)
+        launchCtaWrapper.addView(launchBtn)
 
-        rootLayout.addView(scrollView)
-        rootLayout.addView(bottomBar)
+        // ============================================================
+        // 2-TAB BOTTOM NAVIGATION BAR (Auto Click | Tài khoản & Đồng bộ)
+        // ============================================================
+        val bottomNavContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor(pal.bottomBarBg))
+            elevation = dp(10f).toFloat()
+        }
+        bottomNavContainer.addView(View(this).apply {
+            setBackgroundColor(Color.parseColor(pal.bottomBarBorder))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(1f).coerceAtLeast(1)
+            )
+        })
+
+        val navRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(8f), dp(6f), dp(8f), dp(10f))
+        }
+
+        navAutoClickIcon = TextView(this).apply {
+            text = "⚡"
+            textSize = 17f
+            gravity = Gravity.CENTER
+        }
+        navAutoClickLabel = TextView(this).apply {
+            text = "Auto Click"
+            textSize = 11.5f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(0, dp(2f), 0, 0)
+        }
+        navAutoClickTab = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            minimumHeight = dp(48f)
+            setPadding(dp(8f), dp(6f), dp(8f), dp(6f))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = dp(4f)
+            }
+            addView(navAutoClickIcon)
+            addView(navAutoClickLabel)
+            setOnClickListener { switchMainTab(0) }
+        }
+
+        navAccountIcon = TextView(this).apply {
+            text = "☁"
+            textSize = 17f
+            gravity = Gravity.CENTER
+        }
+        navAccountLabel = TextView(this).apply {
+            text = "Tài khoản & Đồng bộ"
+            textSize = 11.5f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(0, dp(2f), 0, 0)
+        }
+        navAccountTab = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            minimumHeight = dp(48f)
+            setPadding(dp(8f), dp(6f), dp(8f), dp(6f))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                leftMargin = dp(4f)
+            }
+            addView(navAccountIcon)
+            addView(navAccountLabel)
+            setOnClickListener { switchMainTab(1) }
+        }
+
+        navRow.addView(navAutoClickTab)
+        navRow.addView(navAccountTab)
+        bottomNavContainer.addView(navRow)
+
+        rootLayout.addView(pageHost)
+        rootLayout.addView(launchCtaWrapper)
+        rootLayout.addView(bottomNavContainer)
         rootFrame.addView(rootLayout)
         setContentView(rootFrame)
+
+        activeTabIndex = uiPrefs.getInt("active_tab_idx", 0)
+        switchMainTab(activeTabIndex)
 
         updateSummaryPreview()
         refreshPermissionBadges()
@@ -3447,6 +3753,37 @@ class MainActivity : AppCompatActivity() {
         val hasSeenWelcome = uiPrefs.getBoolean("has_seen_welcome", false)
         if (!hasSeenWelcome && !QrAuthHelper.isLoggedIn(this)) {
             showWelcomeScreen()
+        }
+    }
+
+    private fun switchMainTab(tabIndex: Int) {
+        activeTabIndex = if (tabIndex == 1) 1 else 0
+        getSharedPreferences("qrbatch_ui_prefs", MODE_PRIVATE)
+            .edit()
+            .putInt("active_tab_idx", activeTabIndex)
+            .apply()
+
+        val isAutoClick = activeTabIndex == 0
+        autoClickScrollView.visibility = if (isAutoClick) View.VISIBLE else View.GONE
+        accountSyncScrollView.visibility = if (isAutoClick) View.GONE else View.VISIBLE
+        launchCtaWrapper.visibility = if (isAutoClick) View.VISIBLE else View.GONE
+
+        if (isAutoClick) {
+            navAutoClickTab.background = makeRoundedBg(pal.summaryBg, 12f, pal.summaryBorder)
+            navAutoClickIcon.setTextColor(Color.parseColor(pal.summaryAccent))
+            navAutoClickLabel.setTextColor(Color.parseColor(pal.summaryAccent))
+
+            navAccountTab.background = null
+            navAccountIcon.setTextColor(Color.parseColor(pal.textMuted))
+            navAccountLabel.setTextColor(Color.parseColor(pal.textSecondary))
+        } else {
+            navAutoClickTab.background = null
+            navAutoClickIcon.setTextColor(Color.parseColor(pal.textMuted))
+            navAutoClickLabel.setTextColor(Color.parseColor(pal.textSecondary))
+
+            navAccountTab.background = makeRoundedBg(pal.summaryBg, 12f, pal.summaryBorder)
+            navAccountIcon.setTextColor(Color.parseColor(pal.summaryAccent))
+            navAccountLabel.setTextColor(Color.parseColor(pal.summaryAccent))
         }
     }
 
@@ -4501,6 +4838,25 @@ class MainActivity : AppCompatActivity() {
                 isDownloadingUpdate = false
                 updateActionBtn.text = if (ok) "Mở cài đặt lại" else "Thử tải lại"
                 Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                if (!ok && !isFinishing) {
+                    AlertDialog.Builder(this)
+                        .setTitle("Cập nhật trong app gặp lỗi")
+                        .setMessage(
+                            "\$msg\\n\\nMẹo: Nếu bạn đang nâng cấp từ bản cũ (< v1.8.1) bị khác chữ ký APK, hãy gỡ bản cũ 1 lần rồi tải cài bản mới bằng trình duyệt. Từ v1.8.1 trở đi chữ ký đã được cố định."
+                        )
+                        .setPositiveButton("Tải bằng trình duyệt") { _, _ ->
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl)))
+                            } catch (_: Exception) {
+                                Toast.makeText(this, "Không mở được trình duyệt.", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        .setNeutralButton("Thử lại") { _, _ ->
+                            startApkUpdateDownload()
+                        }
+                        .setNegativeButton("Đóng", null)
+                        .show()
+                }
             }
         )
     }
@@ -4523,11 +4879,12 @@ class MainActivity : AppCompatActivity() {
                 headerSyncBadge.setTextColor(Color.parseColor(pal.syncOkText))
                 headerSyncBadge.background = makeRoundedBg(pal.syncOkBg, 99f, pal.syncOkBorder)
 
-                if (res.apkDownloadUrl.startsWith("https://") &&
-                    (res.apkVersionCode > AppUpdater.CURRENT_VERSION_CODE ||
-                        (res.apkVersionName.isNotBlank() &&
-                            AppUpdater.compareVersions(res.apkVersionName, AppUpdater.CURRENT_VERSION_NAME) > 0))
-                ) {
+                val fbHasNewer = if (res.apkVersionName.isNotBlank()) {
+                    AppUpdater.compareVersions(res.apkVersionName, AppUpdater.CURRENT_VERSION_NAME) > 0
+                } else {
+                    res.apkVersionCode > AppUpdater.CURRENT_VERSION_CODE
+                }
+                if (res.apkDownloadUrl.startsWith("https://") && fbHasNewer) {
                     checkAppUpdate(
                         manual = false,
                         fbVersionName = res.apkVersionName,
@@ -4929,27 +5286,25 @@ jobs:
         with:
           gradle-version: 8.7
 
-      - name: Restore consistent Android debug signing keystore
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: qrbatch-android-debug-keystore-v1
-
-      - name: Ensure Android debug keystore exists
+      - name: Verify Fixed APK Signing Keystore (qrbatch-debug.p12)
         run: |
-          mkdir -p ~/.android
-          if [ -n "\${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
-            echo "\${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > ~/.android/debug.keystore
-          elif [ ! -f ~/.android/debug.keystore ]; then
-            keytool -genkey -v \\
-              -keystore ~/.android/debug.keystore \\
-              -storepass android \\
-              -alias androiddebugkey \\
-              -keypass android \\
-              -keyalg RSA \\
-              -keysize 2048 \\
-              -validity 10000 \\
-              -dname "CN=QRBatch Debug,O=QRBatch,C=VN"
+          if [ -f app/qrbatch-debug.p12 ]; then
+            echo "Using fixed project keystore app/qrbatch-debug.p12 for consistent in-app updates."
+          else
+            mkdir -p ~/.android
+            if [ -n "\${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+              echo "\${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > ~/.android/debug.keystore
+            elif [ ! -f ~/.android/debug.keystore ]; then
+              keytool -genkey -v \\
+                -keystore ~/.android/debug.keystore \\
+                -storepass android \\
+                -alias androiddebugkey \\
+                -keypass android \\
+                -keyalg RSA \\
+                -keysize 2048 \\
+                -validity 10000 \\
+                -dname "CN=QRBatch Debug,O=QRBatch,C=VN"
+            fi
           fi
 
       - name: Build Debug APK
@@ -4977,7 +5332,7 @@ jobs:
             gh release create "\$TAG" QRBatch-AutoClick.apk \\
               --latest \\
               --title "QRBatch Auto Click \$TAG" \\
-              --notes "Bản build tự động \$TAG hỗ trợ đồng bộ Firebase và tự động cập nhật trong ứng dụng."
+              --notes "Bản build tự động \$TAG hỗ trợ đồng bộ Firebase, chữ ký cố định và tự động cập nhật trong ứng dụng."
           fi
 `;
 
@@ -5147,6 +5502,9 @@ export async function downloadAndroidProjectZip(
   for (const file of files) {
     rootFolder.file(file.path, file.content);
   }
+  rootFolder.file('app/qrbatch-debug.p12', FIXED_DEBUG_KEYSTORE_BASE64, {
+    base64: true,
+  });
 
   const blob = await zip.generateAsync({ type: 'blob' });
   const url = URL.createObjectURL(blob);

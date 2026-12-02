@@ -1,6 +1,6 @@
 export const DEFAULT_APK_GITHUB_REPO = 'tonynguyenit2k/autoclick';
-export const APK_TEMPLATE_VERSION_NAME = '1.7.0';
-export const APK_TEMPLATE_VERSION_CODE = 8;
+export const APK_TEMPLATE_VERSION_NAME = '1.8.1';
+export const APK_TEMPLATE_VERSION_CODE = 10;
 export const DEFAULT_WEB_APP_URL =
   'https://ais-pre-fcsmxjaum4qqcebmo3hzva-816846408329.asia-southeast1.run.app';
 
@@ -76,24 +76,126 @@ export function buildLatestApkDirectUrl(repo: string): string {
   return `https://github.com/${normalized}/releases/latest/download/QRBatch-AutoClick.apk`;
 }
 
-async function checkWorkflowOutdated(repo: string): Promise<boolean> {
+const RELEASE_CACHE_PREFIX = 'qrbatch_gh_release_cache_v1:';
+const AUTO_CHECK_TTL_MS = 2 * 60 * 1000;
+
+interface CachedReleaseEntry {
+  savedAt: number;
+  release: ApkReleaseInfo;
+  workflowOutdated: boolean;
+}
+
+function readCachedRelease(repo: string): CachedReleaseEntry | null {
   try {
-    const res = await fetch(
-      `https://raw.githubusercontent.com/${repo}/main/.github/workflows/build-apk.yml`,
-      { cache: 'no-store' }
-    );
-    if (!res.ok) return false;
-    const text = await res.text();
-    const hasReleaseStep = text.includes('gh release create');
-    const hasKeystoreCache = text.includes('debug.keystore');
-    return !hasReleaseStep || !hasKeystoreCache;
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(`${RELEASE_CACHE_PREFIX}${repo}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedReleaseEntry>;
+    if (
+      parsed &&
+      typeof parsed.savedAt === 'number' &&
+      parsed.release &&
+      typeof parsed.release.downloadUrl === 'string' &&
+      parsed.release.downloadUrl.startsWith('https://')
+    ) {
+      return {
+        savedAt: parsed.savedAt,
+        release: parsed.release,
+        workflowOutdated: Boolean(parsed.workflowOutdated),
+      };
+    }
+    return null;
   } catch {
-    return false;
+    return null;
   }
 }
 
+function writeCachedRelease(
+  repo: string,
+  release: ApkReleaseInfo,
+  workflowOutdated: boolean
+): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const entry: CachedReleaseEntry = {
+      savedAt: Date.now(),
+      release,
+      workflowOutdated,
+    };
+    localStorage.setItem(`${RELEASE_CACHE_PREFIX}${repo}`, JSON.stringify(entry));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+async function fetchRawFileFromRepo(
+  repo: string,
+  filePath: string
+): Promise<string | null> {
+  for (const branch of ['main', 'master']) {
+    try {
+      const res = await fetch(
+        `https://raw.githubusercontent.com/${repo}/${branch}/${filePath}?t=${Date.now()}`,
+        { cache: 'no-store' }
+      );
+      if (res.ok) {
+        return await res.text();
+      }
+    } catch {
+      // Try next branch
+    }
+  }
+  return null;
+}
+
+async function checkWorkflowOutdated(repo: string): Promise<boolean> {
+  const text = await fetchRawFileFromRepo(repo, '.github/workflows/build-apk.yml');
+  if (!text) return false;
+  const hasReleaseStep = text.includes('gh release create');
+  const hasStableSigning =
+    text.includes('qrbatch-debug') || text.includes('debug.keystore');
+  return !hasReleaseStep || !hasStableSigning;
+}
+
+async function fetchFallbackReleaseViaRaw(
+  repo: string,
+  workflowOutdated: boolean,
+  cached: CachedReleaseEntry | null
+): Promise<ApkReleaseInfo | null> {
+  const gradleText = await fetchRawFileFromRepo(repo, 'app/build.gradle.kts');
+  const match = gradleText?.match(/versionName\s*=\s*"([^"]+)"/);
+  const parsedVersion = match?.[1] ? cleanVersionString(match[1]) : '';
+
+  if (!parsedVersion && !cached) {
+    return null;
+  }
+
+  const versionName = parsedVersion || cached!.release.versionName;
+  const tagName = `v${versionName}`;
+  const matchesCached =
+    cached !== null &&
+    compareSemver(cached.release.versionName, versionName) === 0;
+
+  return {
+    repo,
+    tagName,
+    versionName,
+    downloadUrl: buildLatestApkDirectUrl(repo),
+    assetName: 'QRBatch-AutoClick.apk',
+    assetSizeBytes: matchesCached ? cached!.release.assetSizeBytes : 0,
+    publishedAt: matchesCached ? cached!.release.publishedAt : '',
+    releaseNotes: matchesCached
+      ? cached!.release.releaseNotes
+      : workflowOutdated
+        ? ''
+        : 'Đang dùng liên kết tải trực tiếp (GitHub API tạm giới hạn lượt gọi theo IP).',
+    htmlUrl: `https://github.com/${repo}/releases/latest`,
+  };
+}
+
 export async function fetchLatestApkRelease(
-  rawRepo: string
+  rawRepo: string,
+  options?: { force?: boolean }
 ): Promise<{
   release: ApkReleaseInfo | null;
   status: 'found' | 'no_release' | 'invalid_repo' | 'error';
@@ -109,16 +211,28 @@ export async function fetchLatestApkRelease(
     };
   }
 
+  const cached = readCachedRelease(repo);
+  if (
+    !options?.force &&
+    cached &&
+    Date.now() - cached.savedAt < AUTO_CHECK_TTL_MS
+  ) {
+    return {
+      release: cached.release,
+      status: 'found',
+      workflowOutdated: cached.workflowOutdated,
+    };
+  }
+
+  const workflowOutdated = await checkWorkflowOutdated(repo);
+
   try {
-    const [res, workflowOutdated] = await Promise.all([
-      fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
-        cache: 'no-store',
-        headers: {
-          Accept: 'application/vnd.github+json',
-        },
-      }),
-      checkWorkflowOutdated(repo),
-    ]);
+    const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+      cache: 'no-store',
+      headers: {
+        Accept: 'application/vnd.github+json',
+      },
+    });
 
     if (res.status === 404) {
       return {
@@ -129,7 +243,45 @@ export async function fetchLatestApkRelease(
       };
     }
 
+    if (res.status === 403 || res.status === 429) {
+      const fallbackRelease = await fetchFallbackReleaseViaRaw(
+        repo,
+        workflowOutdated,
+        cached
+      );
+      if (fallbackRelease && !workflowOutdated) {
+        writeCachedRelease(repo, fallbackRelease, workflowOutdated);
+        return {
+          release: fallbackRelease,
+          status: 'found',
+          workflowOutdated,
+        };
+      }
+      if (cached) {
+        return {
+          release: cached.release,
+          status: 'found',
+          workflowOutdated,
+        };
+      }
+      return {
+        release: fallbackRelease,
+        status: fallbackRelease ? 'found' : 'error',
+        workflowOutdated,
+        message: fallbackRelease
+          ? undefined
+          : 'GitHub tạm giới hạn lượt gọi API theo IP (HTTP 403). Vui lòng kiểm tra repo đang ở chế độ Public hoặc thử lại sau vài phút.',
+      };
+    }
+
     if (!res.ok) {
+      if (cached) {
+        return {
+          release: cached.release,
+          status: 'found',
+          workflowOutdated,
+        };
+      }
       return {
         release: null,
         status: 'error',
@@ -169,25 +321,41 @@ export async function fetchLatestApkRelease(
     }
 
     const tagName = data.tag_name ?? `v${APK_TEMPLATE_VERSION_NAME}`;
+    const release: ApkReleaseInfo = {
+      repo,
+      tagName,
+      versionName: cleanVersionString(tagName),
+      downloadUrl: apkAsset.browser_download_url,
+      assetName: apkAsset.name ?? 'QRBatch-AutoClick.apk',
+      assetSizeBytes: Number(apkAsset.size ?? 0),
+      publishedAt: data.published_at ?? '',
+      releaseNotes: (data.body ?? '').trim(),
+      htmlUrl: data.html_url ?? `https://github.com/${repo}/releases/latest`,
+    };
+    writeCachedRelease(repo, release, workflowOutdated);
+
     return {
-      release: {
-        repo,
-        tagName,
-        versionName: cleanVersionString(tagName),
-        downloadUrl: apkAsset.browser_download_url,
-        assetName: apkAsset.name ?? 'QRBatch-AutoClick.apk',
-        assetSizeBytes: Number(apkAsset.size ?? 0),
-        publishedAt: data.published_at ?? '',
-        releaseNotes: (data.body ?? '').trim(),
-        htmlUrl: data.html_url ?? `https://github.com/${repo}/releases/latest`,
-      },
+      release,
       status: 'found',
       workflowOutdated,
     };
   } catch (err) {
+    const fallbackRelease = await fetchFallbackReleaseViaRaw(
+      repo,
+      workflowOutdated,
+      cached
+    );
+    if (fallbackRelease) {
+      return {
+        release: fallbackRelease,
+        status: 'found',
+        workflowOutdated,
+      };
+    }
     return {
       release: null,
       status: 'error',
+      workflowOutdated,
       message:
         err instanceof Error
           ? `Không thể kết nối GitHub: ${err.message}`

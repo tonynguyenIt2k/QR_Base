@@ -39,13 +39,13 @@ import {
   type SyncChannelSnapshot,
 } from './utils/firebaseSync';
 import {
-  APK_TEMPLATE_VERSION_CODE,
   DEFAULT_APK_GITHUB_REPO,
   normalizeGithubRepo,
   type ApkReleaseInfo,
 } from './utils/githubRelease';
 import { buildQrPayload, getTotalTicksForItem, playStepBeep } from './utils/qr';
 import type { QrLinkedSession } from './utils/qrAuth';
+import { AccountSyncView } from './components/AccountSyncView';
 import { AuthModal } from './components/AuthModal';
 import { AutoClickView, type CloudSyncStatus } from './components/AutoClickView';
 import { ExcelMappingModal } from './components/ExcelMappingModal';
@@ -447,7 +447,7 @@ export default function App() {
             points: autoClickProfile.points,
             apkRepo,
             apkVersionName: detectedRelease?.versionName ?? '',
-            apkVersionCode: detectedRelease ? APK_TEMPLATE_VERSION_CODE : 0,
+            apkVersionCode: 0,
             apkDownloadUrl: detectedRelease?.downloadUrl ?? '',
           }),
         ]);
@@ -1272,18 +1272,8 @@ export default function App() {
 
           <nav
             aria-label="Điều hướng chính"
-            className="flex items-center gap-6 text-sm font-medium"
+            className="flex items-center gap-6 text-sm font-medium overflow-x-auto"
           >
-            <button
-              type="button"
-              onClick={() => {
-                setIsPlaying(false);
-                setShowWelcome(true);
-              }}
-              className="py-1 border-b-2 border-transparent text-slate-500 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Giới thiệu
-            </button>
             <button
               type="button"
               onClick={() => setActiveView('runner')}
@@ -1327,6 +1317,20 @@ export default function App() {
               type="button"
               onClick={() => {
                 setIsPlaying(false);
+                setActiveView('account');
+              }}
+              className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeView === 'account'
+                  ? 'border-blue-700 text-slate-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              Tài khoản & Đồng bộ
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsPlaying(false);
                 setActiveView('guide');
               }}
               className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
@@ -1343,8 +1347,11 @@ export default function App() {
             {authUser ? (
               <button
                 type="button"
-                onClick={() => setShowAuthModal(true)}
-                title={`Đang đồng bộ Firebase (${authUser.email ?? 'Google'}) — Bấm để xem mã QR đăng nhập App Mobile hoặc đăng xuất`}
+                onClick={() => {
+                  setIsPlaying(false);
+                  setActiveView('account');
+                }}
+                title={`Đang đồng bộ Firebase (${authUser.email ?? 'Tài khoản'}) — Mở trang Tài khoản & Đồng bộ`}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/80 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Cloud
@@ -1359,13 +1366,15 @@ export default function App() {
                 <span className="hidden sm:inline max-w-[130px] truncate">
                   {authUser.displayName || authUser.email}
                 </span>
-                <QrCode className="w-3.5 h-3.5 text-blue-700" />
               </button>
             ) : qrSession ? (
               <button
                 type="button"
-                onClick={() => setShowAuthModal(true)}
-                title={`Đang đăng nhập qua QR (${qrSession.accountLabel})`}
+                onClick={() => {
+                  setIsPlaying(false);
+                  setActiveView('account');
+                }}
+                title={`Đang đăng nhập qua QR (${qrSession.accountLabel}) — Mở trang Tài khoản & Đồng bộ`}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <QrCode className="w-3.5 h-3.5 text-emerald-600" />
@@ -1376,7 +1385,10 @@ export default function App() {
             ) : (
               <button
                 type="button"
-                onClick={() => setShowAuthModal(true)}
+                onClick={() => {
+                  setIsPlaying(false);
+                  setActiveView('account');
+                }}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <QrCode className="w-3.5 h-3.5 text-blue-700" />
@@ -1512,10 +1524,34 @@ export default function App() {
             cloudSyncStatus={cloudSyncStatus}
             lastSyncedAt={lastSyncedAt}
             cloudSyncError={cloudSyncError}
+            onOpenAccountSync={() => setActiveView('account')}
+          />
+        )}
+
+        {activeView === 'account' && (
+          <AccountSyncView
+            authUser={authUser}
+            qrSession={qrSession}
+            syncChannelId={syncChannelId}
+            apkRepo={apkRepo}
+            cloudSyncStatus={cloudSyncStatus}
+            lastSyncedAt={lastSyncedAt}
+            cloudSyncError={cloudSyncError}
+            profile={autoClickProfile}
+            runnerConfig={config}
+            productCount={validItems.length}
+            totalSteps={overallStepTotal}
             onSignInGoogle={handleSignInGoogle}
-            onOpenAuthModal={() => setShowAuthModal(true)}
+            onSignInEmailPassword={handleSignInEmailPassword}
+            onSignUpEmailPassword={handleSignUpEmailPassword}
+            onSignOutGoogle={handleSignOutGoogle}
+            onQrLoginSuccess={handleQrLoginSuccess}
+            onSignOutQrSession={handleSignOutQrSession}
             onSyncNow={handleSyncNow}
             onRotateSyncChannel={handleRotateSyncChannel}
+            onGoToAutoClick={() => setActiveView('autoclick')}
+            onGoToRunner={() => setActiveView('runner')}
+            onShowWelcome={() => setShowWelcome(true)}
           />
         )}
 
