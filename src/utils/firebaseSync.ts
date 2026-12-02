@@ -2,6 +2,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   onSnapshot,
   serverTimestamp,
   setDoc,
@@ -204,8 +205,77 @@ export function sanitizeAutoClickProfile(
   };
 }
 
+export const CHANNEL_OWNER_MISMATCH_CODE = 'CHANNEL_OWNER_MISMATCH';
+
 const knownWorkspaceDocs = new Set<string>();
 const knownChannelDocs = new Set<string>();
+
+function parseWorkspaceDoc(raw: Record<string, unknown>): WorkspaceSnapshot {
+  const updatedAtTs =
+    raw.updatedAt instanceof Timestamp ? raw.updatedAt : null;
+  const syncChannelId =
+    typeof raw.syncChannelId === 'string' &&
+    isValidChannelIdFormat(raw.syncChannelId)
+      ? raw.syncChannelId
+      : generateSyncChannelId();
+
+  return {
+    syncChannelId,
+    apkRepo:
+      typeof raw.apkRepo === 'string'
+        ? sanitizeApkRepo(raw.apkRepo)
+        : undefined,
+    items: Array.isArray(raw.items)
+      ? sanitizeProductItems(raw.items as ProductItem[])
+      : [],
+    runnerConfig: sanitizeRunnerConfig(
+      (raw.runnerConfig ?? {}) as RunnerConfig
+    ),
+    autoClickProfile: sanitizeAutoClickProfile(
+      (raw.autoClickProfile ?? { points: [] }) as AutoClickProfile
+    ),
+    updatedAtMs: updatedAtTs ? updatedAtTs.toMillis() : Date.now(),
+  };
+}
+
+export async function fetchUserWorkspaceAuthoritative(
+  uid: string
+): Promise<WorkspaceSnapshot | null> {
+  const path = `workspaces/${uid}`;
+  const ref = doc(db, 'workspaces', uid);
+  try {
+    const snap = await getDocFromServer(ref);
+    if (!snap.exists()) {
+      knownWorkspaceDocs.delete(uid);
+      return null;
+    }
+    knownWorkspaceDocs.add(uid);
+    return parseWorkspaceDoc(snap.data() as Record<string, unknown>);
+  } catch (serverErr) {
+    const msg =
+      serverErr instanceof Error ? serverErr.message.toLowerCase() : '';
+    const isOffline =
+      msg.includes('offline') ||
+      msg.includes('unavailable') ||
+      msg.includes('network');
+    if (isOffline) {
+      try {
+        const fallbackSnap = await getDoc(ref);
+        if (!fallbackSnap.exists()) {
+          knownWorkspaceDocs.delete(uid);
+          return null;
+        }
+        knownWorkspaceDocs.add(uid);
+        return parseWorkspaceDoc(
+          fallbackSnap.data() as Record<string, unknown>
+        );
+      } catch (fallbackErr) {
+        handleFirestoreError(fallbackErr, OperationType.GET, path);
+      }
+    }
+    handleFirestoreError(serverErr, OperationType.GET, path);
+  }
+}
 
 export function subscribeUserWorkspace(
   uid: string,
@@ -219,36 +289,15 @@ export function subscribeUserWorkspace(
     ref,
     (snap) => {
       if (!snap.exists()) {
-        knownWorkspaceDocs.delete(uid);
+        if (!snap.metadata.fromCache) {
+          knownWorkspaceDocs.delete(uid);
+        }
         onSnapshotData(null, snap.metadata.fromCache);
         return;
       }
       knownWorkspaceDocs.add(uid);
-      const raw = snap.data();
-      const updatedAtTs =
-        raw.updatedAt instanceof Timestamp ? raw.updatedAt : null;
-      const syncChannelId =
-        typeof raw.syncChannelId === 'string' &&
-        isValidChannelIdFormat(raw.syncChannelId)
-          ? raw.syncChannelId
-          : generateSyncChannelId();
-
       onSnapshotData(
-        {
-          syncChannelId,
-          apkRepo:
-            typeof raw.apkRepo === 'string'
-              ? sanitizeApkRepo(raw.apkRepo)
-              : undefined,
-          items: Array.isArray(raw.items)
-            ? sanitizeProductItems(raw.items as ProductItem[])
-            : [],
-          runnerConfig: sanitizeRunnerConfig(raw.runnerConfig as RunnerConfig),
-          autoClickProfile: sanitizeAutoClickProfile(
-            raw.autoClickProfile as AutoClickProfile
-          ),
-          updatedAtMs: updatedAtTs ? updatedAtTs.toMillis() : Date.now(),
-        },
+        parseWorkspaceDoc(snap.data() as Record<string, unknown>),
         snap.metadata.fromCache
       );
     },
@@ -359,8 +408,20 @@ export async function publishSyncChannel(
     try {
       const existing = await getDoc(ref);
       docExists = existing.exists();
-      if (docExists) knownChannelDocs.add(channelId);
+      if (docExists) {
+        const existingOwner = existing.data()?.ownerId;
+        if (typeof existingOwner === 'string' && existingOwner !== uid) {
+          throw new Error(CHANNEL_OWNER_MISMATCH_CODE);
+        }
+        knownChannelDocs.add(channelId);
+      }
     } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message === CHANNEL_OWNER_MISMATCH_CODE
+      ) {
+        throw error;
+      }
       handleFirestoreError(error, OperationType.GET, path);
     }
   }

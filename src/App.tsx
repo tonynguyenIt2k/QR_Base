@@ -29,7 +29,9 @@ import {
   productsToGridRows,
 } from './utils/excel';
 import {
+  CHANNEL_OWNER_MISMATCH_CODE,
   deleteSyncChannel,
+  fetchUserWorkspaceAuthoritative,
   generateSyncChannelId,
   isValidChannelIdFormat,
   publishSyncChannel,
@@ -37,6 +39,7 @@ import {
   subscribeSyncChannel,
   subscribeUserWorkspace,
   type SyncChannelSnapshot,
+  type WorkspaceSnapshot,
 } from './utils/firebaseSync';
 import {
   DEFAULT_APK_GITHUB_REPO,
@@ -64,6 +67,88 @@ const STORAGE_CHANNEL_KEY = 'qrbatch_sync_channel_v1';
 const STORAGE_APK_REPO_KEY = 'qrbatch_apk_repo_v1';
 const STORAGE_WELCOME_SEEN_KEY = 'qrbatch_welcome_seen_v1';
 const STORAGE_QR_SESSION_KEY = 'qrbatch_qr_session_v1';
+const STORAGE_ACCOUNT_WORKSPACE_PREFIX = 'qrbatch_account_ws_v1:';
+const STORAGE_QR_WORKSPACE_PREFIX = 'qrbatch_qr_ws_v1:';
+
+interface StoredScopedWorkspace {
+  syncChannelId: string;
+  apkRepo: string;
+  items: ProductItem[];
+  runnerConfig: RunnerConfig;
+  autoClickProfile: AutoClickProfile;
+  updatedAtMs: number | null;
+}
+
+function readScopedWorkspace(key: string): StoredScopedWorkspace | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredScopedWorkspace>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const syncChannelId =
+      typeof parsed.syncChannelId === 'string' &&
+      isValidChannelIdFormat(parsed.syncChannelId)
+        ? parsed.syncChannelId
+        : generateSyncChannelId();
+    const apkRepo =
+      typeof parsed.apkRepo === 'string' && normalizeGithubRepo(parsed.apkRepo)
+        ? normalizeGithubRepo(parsed.apkRepo)
+        : DEFAULT_APK_GITHUB_REPO;
+    const items = Array.isArray(parsed.items)
+      ? (parsed.items as ProductItem[])
+      : [];
+    const runnerConfig: RunnerConfig =
+      parsed.runnerConfig && typeof parsed.runnerConfig === 'object'
+        ? { ...DEFAULT_CONFIG, ...parsed.runnerConfig }
+        : DEFAULT_CONFIG;
+    const autoClickProfile: AutoClickProfile =
+      parsed.autoClickProfile &&
+      typeof parsed.autoClickProfile === 'object' &&
+      Array.isArray(parsed.autoClickProfile.points) &&
+      parsed.autoClickProfile.points.length > 0
+        ? { ...DEFAULT_AUTOCLICK_PROFILE, ...parsed.autoClickProfile }
+        : DEFAULT_AUTOCLICK_PROFILE;
+
+    return {
+      syncChannelId,
+      apkRepo,
+      items,
+      runnerConfig,
+      autoClickProfile,
+      updatedAtMs:
+        typeof parsed.updatedAtMs === 'number' ? parsed.updatedAtMs : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeScopedWorkspace(
+  key: string,
+  data: StoredScopedWorkspace
+): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function buildWorkspaceSignature(params: {
+  syncChannelId: string;
+  apkRepo: string;
+  items: ProductItem[];
+  runnerConfig: RunnerConfig;
+  autoClickProfile: AutoClickProfile;
+}): string {
+  return JSON.stringify({
+    syncChannelId: params.syncChannelId,
+    apkRepo: params.apkRepo,
+    items: params.items,
+    runnerConfig: params.runnerConfig,
+    autoClickProfile: params.autoClickProfile,
+  });
+}
 
 const DEFAULT_AUTOCLICK_PROFILE: AutoClickProfile = {
   screenWidth: 1080,
@@ -245,7 +330,8 @@ export default function App() {
   );
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [cloudHydrated, setCloudHydrated] = useState(false);
+  const [hydratedUid, setHydratedUid] = useState<string | null>(null);
+  const cloudHydrated = Boolean(authUser && hydratedUid === authUser.uid);
   const [cloudSyncStatus, setCloudSyncStatus] =
     useState<CloudSyncStatus>('idle');
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
@@ -266,6 +352,8 @@ export default function App() {
   const flashTimeoutRef = useRef<number | null>(null);
   const syncTimerRef = useRef<number | null>(null);
   const lastSyncedSignatureRef = useRef<string>('');
+  const lastPublishedReleaseRef = useRef<string>('');
+  const activeSyncUidRef = useRef<string | null>(null);
 
   // Derive valid non-empty products for QR runner, print grid, and Excel export
   const validItems = useMemo(() => gridRowsToProducts(gridRows), [gridRows]);
@@ -278,33 +366,62 @@ export default function App() {
     return map;
   }, [validItems]);
 
-  // Persist filled items and runner settings locally
+  // Persist workspace strictly scoped to the active account (Firebase UID, QR session, or Guest)
   useEffect(() => {
+    if (!authReady) return;
+    if (authUser) {
+      if (hydratedUid !== authUser.uid) return;
+      writeScopedWorkspace(
+        `${STORAGE_ACCOUNT_WORKSPACE_PREFIX}${authUser.uid}`,
+        {
+          syncChannelId,
+          apkRepo,
+          items: validItems,
+          runnerConfig: config,
+          autoClickProfile,
+          updatedAtMs: Date.now(),
+        }
+      );
+      return;
+    }
+    if (qrSession) {
+      writeScopedWorkspace(
+        `${STORAGE_QR_WORKSPACE_PREFIX}${qrSession.channelId}`,
+        {
+          syncChannelId: qrSession.channelId,
+          apkRepo,
+          items: validItems,
+          runnerConfig: config,
+          autoClickProfile,
+          updatedAtMs: Date.now(),
+        }
+      );
+      return;
+    }
+    // Guest mode only: persist to guest localStorage keys
     try {
       localStorage.setItem(STORAGE_ITEMS_KEY, JSON.stringify(validItems));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [validItems]);
-
-  useEffect(() => {
-    try {
       localStorage.setItem(STORAGE_CONFIG_KEY, JSON.stringify(config));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [config]);
-
-  useEffect(() => {
-    try {
       localStorage.setItem(
         STORAGE_AUTOCLICK_KEY,
         JSON.stringify(autoClickProfile)
       );
+      localStorage.setItem(STORAGE_CHANNEL_KEY, syncChannelId);
+      localStorage.setItem(STORAGE_APK_REPO_KEY, apkRepo);
     } catch {
       // Ignore storage quota errors
     }
-  }, [autoClickProfile]);
+  }, [
+    authReady,
+    authUser,
+    hydratedUid,
+    qrSession,
+    validItems,
+    config,
+    autoClickProfile,
+    syncChannelId,
+    apkRepo,
+  ]);
 
   const safeIndex =
     validItems.length > 0 ? Math.min(activeIndex, validItems.length - 1) : 0;
@@ -371,104 +488,172 @@ export default function App() {
     config.qtyStep,
   ]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_CHANNEL_KEY, syncChannelId);
-    } catch {
-      // Ignore storage errors
-    }
-  }, [syncChannelId]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_APK_REPO_KEY, apkRepo);
-    } catch {
-      // Ignore storage errors
-    }
-  }, [apkRepo]);
-
   const workspaceSignature = useMemo(
     () =>
-      JSON.stringify({
+      buildWorkspaceSignature({
         syncChannelId,
         apkRepo,
         items: validItems,
         runnerConfig: config,
         autoClickProfile,
-        releaseVersion: detectedRelease?.versionName ?? '',
-        releaseUrl: detectedRelease?.downloadUrl ?? '',
       }),
-    [
-      syncChannelId,
-      apkRepo,
-      validItems,
-      config,
-      autoClickProfile,
-      detectedRelease,
-    ]
+    [syncChannelId, apkRepo, validItems, config, autoClickProfile]
   );
+
+  const releaseSignature = useMemo(
+    () =>
+      `${detectedRelease?.versionName ?? ''}|${detectedRelease?.downloadUrl ?? ''}`,
+    [detectedRelease]
+  );
+
+  const latestStateRef = useRef({
+    validItems,
+    config,
+    autoClickProfile,
+    syncChannelId,
+    apkRepo,
+    overallStepTotal,
+    detectedRelease,
+    workspaceSignature,
+    releaseSignature,
+  });
+  latestStateRef.current = {
+    validItems,
+    config,
+    autoClickProfile,
+    syncChannelId,
+    apkRepo,
+    overallStepTotal,
+    detectedRelease,
+    workspaceSignature,
+    releaseSignature,
+  };
 
   const pushWorkspaceToFirebase = useCallback(
     async (
       uid: string,
       targetChannelId: string,
-      signatureToMark: string
+      overrideData?: {
+        items?: ProductItem[];
+        runnerConfig?: RunnerConfig;
+        autoClickProfile?: AutoClickProfile;
+        apkRepo?: string;
+      }
     ): Promise<void> => {
+      if (activeSyncUidRef.current !== uid) return;
+
+      const cur = latestStateRef.current;
+      const itemsToSave = overrideData?.items ?? cur.validItems;
+      const configToSave = overrideData?.runnerConfig ?? cur.config;
+      const profileToSave =
+        overrideData?.autoClickProfile ?? cur.autoClickProfile;
+      const repoToSave = overrideData?.apkRepo ?? cur.apkRepo;
+      const releaseToSave = cur.detectedRelease;
+
+      const computeStepTotal = (
+        itemsList: ProductItem[],
+        cfg: RunnerConfig
+      ): number => {
+        if (itemsList.length === 0) return 1;
+        const stride = Math.max(1, cfg.rowStep);
+        let total = 0;
+        for (let i = 0; i < itemsList.length; i += stride) {
+          total += getTotalTicksForItem(
+            itemsList[i].quantity,
+            cfg.repeatByQuantity,
+            cfg.qtyStep
+          );
+        }
+        return Math.max(1, total);
+      };
+
+      const effectiveIntervalMs = profileToSave.syncWithQr
+        ? configToSave.intervalMs
+        : Math.max(200, profileToSave.customIntervalMs);
+      const effectiveTotalClicks = profileToSave.syncWithQr
+        ? computeStepTotal(itemsToSave, configToSave)
+        : Math.max(1, profileToSave.customTotalClicks);
+
       setCloudSyncStatus('syncing');
       setCloudSyncError(null);
-      try {
-        const effectiveIntervalMs = autoClickProfile.syncWithQr
-          ? config.intervalMs
-          : Math.max(200, autoClickProfile.customIntervalMs);
-        const effectiveTotalClicks = autoClickProfile.syncWithQr
-          ? Math.max(1, overallStepTotal)
-          : Math.max(1, autoClickProfile.customTotalClicks);
 
-        await Promise.all([
-          saveUserWorkspace(uid, {
-            syncChannelId: targetChannelId,
-            apkRepo,
-            items: validItems,
-            runnerConfig: config,
-            autoClickProfile,
-          }),
-          publishSyncChannel(uid, targetChannelId, {
-            intervalMs: effectiveIntervalMs,
-            totalClicks: effectiveTotalClicks,
-            startDelayMs: autoClickProfile.startDelayMs,
-            offsetAfterQrMs: autoClickProfile.offsetAfterQrMs,
-            randomJitterPx: autoClickProfile.randomJitterPx,
-            screenWidth: autoClickProfile.screenWidth,
-            screenHeight: autoClickProfile.screenHeight,
-            productCount: validItems.length,
-            rowStep: config.rowStep,
-            qtyStep: config.qtyStep,
-            repeatByQuantity: config.repeatByQuantity,
-            points: autoClickProfile.points,
-            apkRepo,
-            apkVersionName: detectedRelease?.versionName ?? '',
-            apkVersionCode: 0,
-            apkDownloadUrl: detectedRelease?.downloadUrl ?? '',
-          }),
-        ]);
-        lastSyncedSignatureRef.current = signatureToMark;
+      const writePair = async (channelToWrite: string) => {
+        await saveUserWorkspace(uid, {
+          syncChannelId: channelToWrite,
+          apkRepo: repoToSave,
+          items: itemsToSave,
+          runnerConfig: configToSave,
+          autoClickProfile: profileToSave,
+        });
+        await publishSyncChannel(uid, channelToWrite, {
+          intervalMs: effectiveIntervalMs,
+          totalClicks: effectiveTotalClicks,
+          startDelayMs: profileToSave.startDelayMs,
+          offsetAfterQrMs: profileToSave.offsetAfterQrMs,
+          randomJitterPx: profileToSave.randomJitterPx,
+          screenWidth: profileToSave.screenWidth,
+          screenHeight: profileToSave.screenHeight,
+          productCount: itemsToSave.length,
+          rowStep: configToSave.rowStep,
+          qtyStep: configToSave.qtyStep,
+          repeatByQuantity: configToSave.repeatByQuantity,
+          points: profileToSave.points,
+          apkRepo: repoToSave,
+          apkVersionName: releaseToSave?.versionName ?? '',
+          apkVersionCode: 0,
+          apkDownloadUrl: releaseToSave?.downloadUrl ?? '',
+        });
+      };
+
+      try {
+        let finalChannel = targetChannelId;
+        try {
+          await writePair(finalChannel);
+        } catch (firstErr) {
+          if (
+            firstErr instanceof Error &&
+            firstErr.message === CHANNEL_OWNER_MISMATCH_CODE
+          ) {
+            // Allocate a clean channel owned by this account so sync never collides across accounts
+            finalChannel = generateSyncChannelId();
+            if (activeSyncUidRef.current === uid) {
+              setSyncChannelId(finalChannel);
+            }
+            await writePair(finalChannel);
+          } else {
+            throw firstErr;
+          }
+        }
+
+        if (activeSyncUidRef.current !== uid) return;
+        const savedSig = buildWorkspaceSignature({
+          syncChannelId: finalChannel,
+          apkRepo: repoToSave,
+          items: itemsToSave,
+          runnerConfig: configToSave,
+          autoClickProfile: profileToSave,
+        });
+        lastSyncedSignatureRef.current = savedSig;
+        lastPublishedReleaseRef.current = `${releaseToSave?.versionName ?? ''}|${releaseToSave?.downloadUrl ?? ''}`;
+        writeScopedWorkspace(`${STORAGE_ACCOUNT_WORKSPACE_PREFIX}${uid}`, {
+          syncChannelId: finalChannel,
+          apkRepo: repoToSave,
+          items: itemsToSave,
+          runnerConfig: configToSave,
+          autoClickProfile: profileToSave,
+          updatedAtMs: Date.now(),
+        });
         setLastSyncedAt(Date.now());
         setCloudSyncStatus('synced');
       } catch (err) {
+        if (activeSyncUidRef.current !== uid) return;
         setCloudSyncStatus('error');
         setCloudSyncError(
           err instanceof Error ? err.message : 'Không thể đồng bộ lên Firebase.'
         );
       }
     },
-    [
-      autoClickProfile,
-      apkRepo,
-      config,
-      detectedRelease,
-      overallStepTotal,
-      validItems,
-    ]
+    []
   );
 
   // Persist QR-linked session locally
@@ -516,26 +701,126 @@ export default function App() {
     []
   );
 
+  const applyGuestWorkspaceToState = useCallback(() => {
+    setIsPlaying(false);
+    setActiveIndex(0);
+    setTickIndex(0);
+    setPreviousGridRows(null);
+    setGridRows(loadInitialGridRows());
+    setConfig(loadInitialConfig());
+    setAutoClickProfile(loadInitialAutoClickProfile());
+    setSyncChannelId(loadInitialSyncChannelId());
+    setApkRepo(loadInitialApkRepo());
+  }, []);
+
+  const applyAccountWorkspaceToState = useCallback(
+    (
+      uid: string,
+      workspace: WorkspaceSnapshot | StoredScopedWorkspace,
+      resetPlayback: boolean
+    ) => {
+      const resolvedRepo =
+        workspace.apkRepo && normalizeGithubRepo(workspace.apkRepo)
+          ? normalizeGithubRepo(workspace.apkRepo)
+          : DEFAULT_APK_GITHUB_REPO;
+      const sig = buildWorkspaceSignature({
+        syncChannelId: workspace.syncChannelId,
+        apkRepo: resolvedRepo,
+        items: workspace.items,
+        runnerConfig: workspace.runnerConfig,
+        autoClickProfile: workspace.autoClickProfile,
+      });
+      lastSyncedSignatureRef.current = sig;
+      setSyncChannelId(workspace.syncChannelId);
+      setApkRepo(resolvedRepo);
+      setGridRows(
+        workspace.items.length > 0
+          ? productsToGridRows(workspace.items)
+          : createBlankGridRows(MIN_SPREADSHEET_ROWS)
+      );
+      setConfig(workspace.runnerConfig);
+      setAutoClickProfile(workspace.autoClickProfile);
+      if (resetPlayback) {
+        setIsPlaying(false);
+        setActiveIndex(0);
+        setTickIndex(0);
+        setPreviousGridRows(null);
+      }
+      writeScopedWorkspace(`${STORAGE_ACCOUNT_WORKSPACE_PREFIX}${uid}`, {
+        syncChannelId: workspace.syncChannelId,
+        apkRepo: resolvedRepo,
+        items: workspace.items,
+        runnerConfig: workspace.runnerConfig,
+        autoClickProfile: workspace.autoClickProfile,
+        updatedAtMs: workspace.updatedAtMs ?? Date.now(),
+      });
+    },
+    []
+  );
+
   // Firebase Auth listener
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (user) => {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+      const prevUid = activeSyncUidRef.current;
+      activeSyncUidRef.current = user ? user.uid : null;
       setAuthUser(user);
       setAuthReady(true);
       if (user) {
+        if (prevUid !== user.uid) {
+          setHydratedUid(null);
+          lastSyncedSignatureRef.current = '';
+          lastPublishedReleaseRef.current = '';
+          setLastSyncedAt(null);
+          if (prevUid !== null) {
+            // Direct account switch (uidA -> uidB): clear uidA data immediately so it can never bleed into uidB
+            setIsPlaying(false);
+            setActiveIndex(0);
+            setTickIndex(0);
+            setPreviousGridRows(null);
+            setGridRows(createBlankGridRows(MIN_SPREADSHEET_ROWS));
+            setConfig(DEFAULT_CONFIG);
+            setAutoClickProfile(DEFAULT_AUTOCLICK_PROFILE);
+            setApkRepo(DEFAULT_APK_GITHUB_REPO);
+          }
+        }
         setQrSession(null);
       } else {
-        setCloudHydrated(false);
+        setHydratedUid(null);
         setCloudSyncStatus('idle');
         setCloudSyncError(null);
+        setLastSyncedAt(null);
         lastSyncedSignatureRef.current = '';
+        lastPublishedReleaseRef.current = '';
+        if (prevUid !== null) {
+          applyGuestWorkspaceToState();
+        }
       }
     });
     return () => unsub();
-  }, []);
+  }, [applyGuestWorkspaceToState]);
 
-  // Live subscription when signed in via Mobile QR (without Google session)
+  // Live subscription when signed in via Mobile QR (without Google/Email session)
   useEffect(() => {
     if (!authReady || authUser || !qrSession) return;
+
+    const cachedQr = readScopedWorkspace(
+      `${STORAGE_QR_WORKSPACE_PREFIX}${qrSession.channelId}`
+    );
+    if (cachedQr) {
+      setSyncChannelId(qrSession.channelId);
+      setApkRepo(cachedQr.apkRepo);
+      setGridRows(
+        cachedQr.items.length > 0
+          ? productsToGridRows(cachedQr.items)
+          : createBlankGridRows(MIN_SPREADSHEET_ROWS)
+      );
+      setConfig(cachedQr.runnerConfig);
+      setAutoClickProfile(cachedQr.autoClickProfile);
+    }
 
     const unsub = subscribeSyncChannel(
       qrSession.channelId,
@@ -552,70 +837,133 @@ export default function App() {
     return () => unsub();
   }, [authReady, authUser, qrSession, applySyncChannelSnapshot]);
 
-  const apkRepoRef = useRef(apkRepo);
-  apkRepoRef.current = apkRepo;
-  const detectedReleaseRef = useRef(detectedRelease);
-  detectedReleaseRef.current = detectedRelease;
-
-  // Real-time Firestore workspace subscription (only when authenticated)
+  // Authoritative per-account hydration + real-time Firestore workspace subscription
   useEffect(() => {
     if (!authReady || !authUser) return;
 
     const uid = authUser.uid;
-    const unsub = subscribeUserWorkspace(
-      uid,
-      (remote) => {
-        if (!remote) {
-          setCloudHydrated(true);
-          return;
-        }
-        const resolvedRepo =
-          remote.apkRepo && normalizeGithubRepo(remote.apkRepo)
-            ? normalizeGithubRepo(remote.apkRepo)
-            : apkRepoRef.current;
-        const remoteSig = JSON.stringify({
-          syncChannelId: remote.syncChannelId,
-          apkRepo: resolvedRepo,
-          items: remote.items,
-          runnerConfig: remote.runnerConfig,
-          autoClickProfile: remote.autoClickProfile,
-          releaseVersion: detectedReleaseRef.current?.versionName ?? '',
-          releaseUrl: detectedReleaseRef.current?.downloadUrl ?? '',
-        });
-        if (remoteSig !== lastSyncedSignatureRef.current) {
-          lastSyncedSignatureRef.current = remoteSig;
-          setSyncChannelId(remote.syncChannelId);
-          if (remote.apkRepo && normalizeGithubRepo(remote.apkRepo)) {
-            setApkRepo(normalizeGithubRepo(remote.apkRepo));
-          }
-          setGridRows(
-            remote.items.length > 0
-              ? productsToGridRows(remote.items)
-              : createBlankGridRows(MIN_SPREADSHEET_ROWS)
-          );
-          setConfig(remote.runnerConfig);
-          setAutoClickProfile(remote.autoClickProfile);
-        }
-        if (remote.updatedAtMs) {
-          setLastSyncedAt(remote.updatedAtMs);
-        }
-        setCloudSyncStatus('synced');
-        setCloudHydrated(true);
-      },
-      (err) => {
-        setCloudSyncStatus('error');
-        setCloudSyncError(err.message);
-        setCloudHydrated(true);
-      }
+    let cancelled = false;
+    let unsub: (() => void) | null = null;
+
+    setCloudSyncStatus('syncing');
+    setCloudSyncError(null);
+
+    // Instant local preview for THIS exact account if previously cached on this browser
+    const localAccountCache = readScopedWorkspace(
+      `${STORAGE_ACCOUNT_WORKSPACE_PREFIX}${uid}`
     );
+    if (localAccountCache) {
+      applyAccountWorkspaceToState(uid, localAccountCache, true);
+    }
 
-    return () => unsub();
-  }, [authReady, authUser]);
+    void (async () => {
+      try {
+        const remote = await fetchUserWorkspaceAuthoritative(uid);
+        if (cancelled || activeSyncUidRef.current !== uid) return;
 
-  // Auto-debounced cloud sync when local spreadsheet, QR config, or Auto Click profile changes
+        if (remote) {
+          applyAccountWorkspaceToState(uid, remote, true);
+          if (remote.updatedAtMs) {
+            setLastSyncedAt(remote.updatedAtMs);
+          }
+          setCloudSyncStatus('synced');
+          setHydratedUid(uid);
+        } else {
+          // Brand-new account (confirmed on server): initialize cleanly with its own fresh channel ID
+          const freshChannelId = generateSyncChannelId();
+          const initialItems = localAccountCache
+            ? localAccountCache.items
+            : latestStateRef.current.validItems;
+          const initialConfig = localAccountCache
+            ? localAccountCache.runnerConfig
+            : latestStateRef.current.config;
+          const initialProfile = localAccountCache
+            ? localAccountCache.autoClickProfile
+            : latestStateRef.current.autoClickProfile;
+          const initialRepo = localAccountCache
+            ? localAccountCache.apkRepo
+            : latestStateRef.current.apkRepo;
+
+          setSyncChannelId(freshChannelId);
+          setHydratedUid(uid);
+          await pushWorkspaceToFirebase(uid, freshChannelId, {
+            items: initialItems,
+            runnerConfig: initialConfig,
+            autoClickProfile: initialProfile,
+            apkRepo: initialRepo,
+          });
+        }
+
+        if (cancelled || activeSyncUidRef.current !== uid) return;
+
+        // Attach live listener AFTER authoritative hydration so cache misses can never wipe server data
+        unsub = subscribeUserWorkspace(
+          uid,
+          (liveRemote, fromCache) => {
+            if (cancelled || activeSyncUidRef.current !== uid) return;
+            if (!liveRemote) {
+              // Ignore offline/empty cache snapshots
+              if (fromCache) return;
+              return;
+            }
+            // Do not clobber unsaved local edits currently queued in the debounce window
+            if (syncTimerRef.current !== null) return;
+
+            const resolvedRepo =
+              liveRemote.apkRepo && normalizeGithubRepo(liveRemote.apkRepo)
+                ? normalizeGithubRepo(liveRemote.apkRepo)
+                : DEFAULT_APK_GITHUB_REPO;
+            const liveSig = buildWorkspaceSignature({
+              syncChannelId: liveRemote.syncChannelId,
+              apkRepo: resolvedRepo,
+              items: liveRemote.items,
+              runnerConfig: liveRemote.runnerConfig,
+              autoClickProfile: liveRemote.autoClickProfile,
+            });
+            if (liveSig !== lastSyncedSignatureRef.current) {
+              applyAccountWorkspaceToState(uid, liveRemote, false);
+            }
+            if (liveRemote.updatedAtMs) {
+              setLastSyncedAt(liveRemote.updatedAtMs);
+            }
+            setCloudSyncStatus('synced');
+          },
+          (err) => {
+            if (cancelled || activeSyncUidRef.current !== uid) return;
+            setCloudSyncStatus('error');
+            setCloudSyncError(err.message);
+          }
+        );
+      } catch (err) {
+        if (cancelled || activeSyncUidRef.current !== uid) return;
+        setCloudSyncStatus('error');
+        setCloudSyncError(
+          err instanceof Error
+            ? err.message
+            : 'Không thể tải dữ liệu tài khoản từ Firebase.'
+        );
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (unsub) unsub();
+    };
+  }, [
+    authReady,
+    authUser,
+    applyAccountWorkspaceToState,
+    pushWorkspaceToFirebase,
+  ]);
+
+  // Auto-debounced cloud sync when local spreadsheet, QR config, Auto Click profile, or APK release changes
   useEffect(() => {
-    if (!authReady || !authUser || !cloudHydrated) return;
-    if (workspaceSignature === lastSyncedSignatureRef.current) return;
+    if (!authReady || !authUser || hydratedUid !== authUser.uid) return;
+    const dataDirty = workspaceSignature !== lastSyncedSignatureRef.current;
+    const releaseDirty =
+      Boolean(detectedRelease) &&
+      releaseSignature !== lastPublishedReleaseRef.current;
+    if (!dataDirty && !releaseDirty) return;
 
     if (syncTimerRef.current !== null) {
       window.clearTimeout(syncTimerRef.current);
@@ -623,25 +971,46 @@ export default function App() {
 
     const uid = authUser.uid;
     const channel = syncChannelId;
-    const sig = workspaceSignature;
 
     syncTimerRef.current = window.setTimeout(() => {
-      void pushWorkspaceToFirebase(uid, channel, sig);
-    }, 700);
+      syncTimerRef.current = null;
+      void pushWorkspaceToFirebase(uid, channel);
+    }, 650);
 
     return () => {
       if (syncTimerRef.current !== null) {
         window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
       }
     };
   }, [
     authReady,
     authUser,
-    cloudHydrated,
+    hydratedUid,
     syncChannelId,
     workspaceSignature,
+    releaseSignature,
+    detectedRelease,
     pushWorkspaceToFirebase,
   ]);
+
+  // Flush pending cloud edits immediately when the tab is hidden so data is preserved even on fast tab close
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'hidden') return;
+      if (!authUser || hydratedUid !== authUser.uid) return;
+      const cur = latestStateRef.current;
+      if (cur.workspaceSignature === lastSyncedSignatureRef.current) return;
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+      void pushWorkspaceToFirebase(authUser.uid, cur.syncChannelId);
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () =>
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [authUser, hydratedUid, pushWorkspaceToFirebase]);
 
   const handleSignInGoogle = useCallback(async () => {
     setErrorMessage(null);
@@ -677,12 +1046,25 @@ export default function App() {
 
   const handleSignOutGoogle = useCallback(async () => {
     try {
+      // Flush any pending unsaved edits for the outgoing account BEFORE signing out
+      if (authUser && hydratedUid === authUser.uid) {
+        if (syncTimerRef.current !== null) {
+          window.clearTimeout(syncTimerRef.current);
+          syncTimerRef.current = null;
+        }
+        const cur = latestStateRef.current;
+        if (cur.workspaceSignature !== lastSyncedSignatureRef.current) {
+          await pushWorkspaceToFirebase(authUser.uid, cur.syncChannelId);
+        }
+      }
       await signOut(auth);
-      setStatusNote('Đã đăng xuất tài khoản đồng bộ Firebase.');
+      setStatusNote(
+        'Đã lưu dữ liệu tài khoản và đăng xuất đồng bộ Firebase.'
+      );
     } catch {
       // Ignore sign out errors
     }
-  }, []);
+  }, [authUser, hydratedUid, pushWorkspaceToFirebase]);
 
   const handleStartWorkspace = useCallback((dontShowAgain: boolean) => {
     if (dontShowAgain) {
@@ -699,6 +1081,14 @@ export default function App() {
     (session: QrLinkedSession, snapshot: SyncChannelSnapshot) => {
       setQrSession(session);
       setSyncChannelId(session.channelId);
+      const cachedQr = readScopedWorkspace(
+        `${STORAGE_QR_WORKSPACE_PREFIX}${session.channelId}`
+      );
+      if (cachedQr && cachedQr.items.length > 0) {
+        setGridRows(productsToGridRows(cachedQr.items));
+        setConfig(cachedQr.runnerConfig);
+        setAutoClickProfile(cachedQr.autoClickProfile);
+      }
       applySyncChannelSnapshot(snapshot);
       try {
         localStorage.setItem(STORAGE_WELCOME_SEEN_KEY, '1');
@@ -717,36 +1107,25 @@ export default function App() {
     setQrSession(null);
     setCloudSyncStatus('idle');
     setCloudSyncError(null);
+    applyGuestWorkspaceToState();
     setStatusNote('Đã ngắt kết nối phiên đăng nhập QR.');
-  }, []);
+  }, [applyGuestWorkspaceToState]);
 
-  const handleSyncNow = useCallback(() => {
-    if (!authUser) return;
+  const handleSyncNow = useCallback(async () => {
+    if (!authUser || hydratedUid !== authUser.uid) return;
     if (syncTimerRef.current !== null) {
       window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
     }
-    void pushWorkspaceToFirebase(
-      authUser.uid,
-      syncChannelId,
-      workspaceSignature
-    );
-  }, [authUser, syncChannelId, workspaceSignature, pushWorkspaceToFirebase]);
+    await pushWorkspaceToFirebase(authUser.uid, syncChannelId);
+  }, [authUser, hydratedUid, syncChannelId, pushWorkspaceToFirebase]);
 
   const handleRotateSyncChannel = useCallback(async () => {
     const oldChannel = syncChannelId;
     const nextChannel = generateSyncChannelId();
     setSyncChannelId(nextChannel);
-    if (authUser) {
-      const nextSig = JSON.stringify({
-        syncChannelId: nextChannel,
-        apkRepo,
-        items: validItems,
-        runnerConfig: config,
-        autoClickProfile,
-        releaseVersion: detectedRelease?.versionName ?? '',
-        releaseUrl: detectedRelease?.downloadUrl ?? '',
-      });
-      await pushWorkspaceToFirebase(authUser.uid, nextChannel, nextSig);
+    if (authUser && hydratedUid === authUser.uid) {
+      await pushWorkspaceToFirebase(authUser.uid, nextChannel);
       try {
         await deleteSyncChannel(oldChannel);
       } catch {
@@ -754,16 +1133,7 @@ export default function App() {
       }
       setStatusNote('Đã tạo mã kênh đồng bộ Firebase mới.');
     }
-  }, [
-    syncChannelId,
-    apkRepo,
-    authUser,
-    validItems,
-    config,
-    autoClickProfile,
-    detectedRelease,
-    pushWorkspaceToFirebase,
-  ]);
+  }, [syncChannelId, authUser, hydratedUid, pushWorkspaceToFirebase]);
 
   const triggerBlankFlash = useCallback(() => {
     if (config.blankFlashMs <= 0) return;
