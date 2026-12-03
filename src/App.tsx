@@ -31,6 +31,7 @@ import {
 import {
   CHANNEL_OWNER_MISMATCH_CODE,
   deleteSyncChannel,
+  fetchSyncChannelOnce,
   fetchUserWorkspaceAuthoritative,
   generateSyncChannelId,
   isValidChannelIdFormat,
@@ -38,6 +39,7 @@ import {
   saveUserWorkspace,
   subscribeSyncChannel,
   subscribeUserWorkspace,
+  updateSyncChannelViaQrSession,
   type SyncChannelSnapshot,
   type WorkspaceSnapshot,
 } from './utils/firebaseSync';
@@ -277,8 +279,14 @@ function loadInitialQrSession(): QrLinkedSession | null {
       typeof parsed.channelId === 'string' &&
       isValidChannelIdFormat(parsed.channelId)
     ) {
+      const validSessionId =
+        typeof parsed.sessionId === 'string' &&
+        /^qrs_[a-zA-Z0-9_-]{20,60}$/.test(parsed.sessionId)
+          ? parsed.sessionId
+          : undefined;
       return {
         channelId: parsed.channelId,
+        sessionId: validSessionId,
         accountLabel:
           typeof parsed.accountLabel === 'string' && parsed.accountLabel
             ? parsed.accountLabel
@@ -331,6 +339,9 @@ export default function App() {
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [hydratedUid, setHydratedUid] = useState<string | null>(null);
+  const [qrHydratedChannel, setQrHydratedChannel] = useState<string | null>(
+    null
+  );
   const cloudHydrated = Boolean(authUser && hydratedUid === authUser.uid);
   const [cloudSyncStatus, setCloudSyncStatus] =
     useState<CloudSyncStatus>('idle');
@@ -351,9 +362,12 @@ export default function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const flashTimeoutRef = useRef<number | null>(null);
   const syncTimerRef = useRef<number | null>(null);
+  const qrSyncTimerRef = useRef<number | null>(null);
   const lastSyncedSignatureRef = useRef<string>('');
+  const lastQrSyncedSignatureRef = useRef<string>('');
   const lastPublishedReleaseRef = useRef<string>('');
   const activeSyncUidRef = useRef<string | null>(null);
+  const activeQrChannelRef = useRef<string | null>(null);
 
   // Derive valid non-empty products for QR runner, print grid, and Excel export
   const validItems = useMemo(() => gridRowsToProducts(gridRows), [gridRows]);
@@ -385,6 +399,7 @@ export default function App() {
       return;
     }
     if (qrSession) {
+      if (qrHydratedChannel !== qrSession.channelId) return;
       writeScopedWorkspace(
         `${STORAGE_QR_WORKSPACE_PREFIX}${qrSession.channelId}`,
         {
@@ -416,6 +431,7 @@ export default function App() {
     authUser,
     hydratedUid,
     qrSession,
+    qrHydratedChannel,
     validItems,
     config,
     autoClickProfile,
@@ -602,6 +618,9 @@ export default function App() {
           apkVersionName: releaseToSave?.versionName ?? '',
           apkVersionCode: 0,
           apkDownloadUrl: releaseToSave?.downloadUrl ?? '',
+          items: itemsToSave,
+          runnerConfig: configToSave,
+          autoClickProfile: profileToSave,
         });
       };
 
@@ -656,6 +675,85 @@ export default function App() {
     []
   );
 
+  const pushQrSessionToFirebase = useCallback(
+    async (channelId: string, sessionId: string): Promise<void> => {
+      if (activeQrChannelRef.current !== channelId) return;
+
+      const cur = latestStateRef.current;
+      const itemsToSave = cur.validItems;
+      const configToSave = cur.config;
+      const profileToSave = cur.autoClickProfile;
+      const repoToSave = cur.apkRepo;
+
+      const stride = Math.max(1, configToSave.rowStep);
+      let stepTotal = 0;
+      for (let i = 0; i < itemsToSave.length; i += stride) {
+        stepTotal += getTotalTicksForItem(
+          itemsToSave[i].quantity,
+          configToSave.repeatByQuantity,
+          configToSave.qtyStep
+        );
+      }
+
+      const effectiveIntervalMs = profileToSave.syncWithQr
+        ? configToSave.intervalMs
+        : Math.max(200, profileToSave.customIntervalMs);
+      const effectiveTotalClicks = profileToSave.syncWithQr
+        ? Math.max(1, stepTotal)
+        : Math.max(1, profileToSave.customTotalClicks);
+
+      setCloudSyncStatus('syncing');
+      setCloudSyncError(null);
+      try {
+        await updateSyncChannelViaQrSession(channelId, sessionId, {
+          intervalMs: effectiveIntervalMs,
+          totalClicks: effectiveTotalClicks,
+          startDelayMs: profileToSave.startDelayMs,
+          offsetAfterQrMs: profileToSave.offsetAfterQrMs,
+          randomJitterPx: profileToSave.randomJitterPx,
+          screenWidth: profileToSave.screenWidth,
+          screenHeight: profileToSave.screenHeight,
+          productCount: itemsToSave.length,
+          rowStep: configToSave.rowStep,
+          qtyStep: configToSave.qtyStep,
+          repeatByQuantity: configToSave.repeatByQuantity,
+          points: profileToSave.points,
+          items: itemsToSave,
+          runnerConfig: configToSave,
+          autoClickProfile: profileToSave,
+        });
+        if (activeQrChannelRef.current !== channelId) return;
+        const savedSig = buildWorkspaceSignature({
+          syncChannelId: channelId,
+          apkRepo: repoToSave,
+          items: itemsToSave,
+          runnerConfig: configToSave,
+          autoClickProfile: profileToSave,
+        });
+        lastQrSyncedSignatureRef.current = savedSig;
+        writeScopedWorkspace(`${STORAGE_QR_WORKSPACE_PREFIX}${channelId}`, {
+          syncChannelId: channelId,
+          apkRepo: repoToSave,
+          items: itemsToSave,
+          runnerConfig: configToSave,
+          autoClickProfile: profileToSave,
+          updatedAtMs: Date.now(),
+        });
+        setLastSyncedAt(Date.now());
+        setCloudSyncStatus('synced');
+      } catch (err) {
+        if (activeQrChannelRef.current !== channelId) return;
+        setCloudSyncStatus('error');
+        setCloudSyncError(
+          err instanceof Error
+            ? err.message
+            : 'Không thể lưu thay đổi phiên QR lên Firebase.'
+        );
+      }
+    },
+    []
+  );
+
   // Persist QR-linked session locally
   useEffect(() => {
     try {
@@ -670,28 +768,91 @@ export default function App() {
   }, [qrSession]);
 
   const applySyncChannelSnapshot = useCallback(
-    (snapshot: SyncChannelSnapshot) => {
-      if (snapshot.apkRepo && normalizeGithubRepo(snapshot.apkRepo)) {
-        setApkRepo(normalizeGithubRepo(snapshot.apkRepo));
+    (
+      channelId: string,
+      snapshot: SyncChannelSnapshot,
+      resetPlayback = false
+    ) => {
+      const cur = latestStateRef.current;
+      const resolvedRepo =
+        snapshot.apkRepo && normalizeGithubRepo(snapshot.apkRepo)
+          ? normalizeGithubRepo(snapshot.apkRepo)
+          : cur.apkRepo || DEFAULT_APK_GITHUB_REPO;
+
+      const resolvedConfig: RunnerConfig = snapshot.runnerConfig
+        ? snapshot.runnerConfig
+        : {
+            ...cur.config,
+            intervalMs: snapshot.intervalMs,
+            rowStep: snapshot.rowStep,
+            qtyStep: snapshot.qtyStep,
+            repeatByQuantity: snapshot.repeatByQuantity,
+          };
+
+      const resolvedProfile: AutoClickProfile = snapshot.autoClickProfile
+        ? snapshot.autoClickProfile
+        : {
+            ...cur.autoClickProfile,
+            customIntervalMs: snapshot.intervalMs,
+            customTotalClicks: snapshot.totalClicks,
+            startDelayMs: snapshot.startDelayMs,
+            offsetAfterQrMs: snapshot.offsetAfterQrMs,
+            randomJitterPx: snapshot.randomJitterPx,
+            screenWidth: snapshot.screenWidth,
+            screenHeight: snapshot.screenHeight,
+            points:
+              snapshot.points.length > 0
+                ? snapshot.points
+                : cur.autoClickProfile.points,
+          };
+
+      const cachedQr = readScopedWorkspace(
+        `${STORAGE_QR_WORKSPACE_PREFIX}${channelId}`
+      );
+      const resolvedItems: ProductItem[] = snapshot.hasItems
+        ? snapshot.items
+        : cachedQr
+          ? cachedQr.items
+          : [];
+
+      const incomingSig = buildWorkspaceSignature({
+        syncChannelId: channelId,
+        apkRepo: resolvedRepo,
+        items: resolvedItems,
+        runnerConfig: resolvedConfig,
+        autoClickProfile: resolvedProfile,
+      });
+      lastQrSyncedSignatureRef.current = incomingSig;
+
+      setSyncChannelId(channelId);
+      setApkRepo(resolvedRepo);
+      if (snapshot.hasItems || cachedQr) {
+        setGridRows(
+          resolvedItems.length > 0
+            ? productsToGridRows(resolvedItems)
+            : createBlankGridRows(MIN_SPREADSHEET_ROWS)
+        );
+      } else {
+        // Legacy channel without mirrored items yet: clear sample rows rather than showing fake SP-2026-001 data
+        setGridRows(createBlankGridRows(MIN_SPREADSHEET_ROWS));
       }
-      setConfig((prev) => ({
-        ...prev,
-        intervalMs: snapshot.intervalMs,
-        rowStep: snapshot.rowStep,
-        qtyStep: snapshot.qtyStep,
-        repeatByQuantity: snapshot.repeatByQuantity,
-      }));
-      setAutoClickProfile((prev) => ({
-        ...prev,
-        customIntervalMs: snapshot.intervalMs,
-        customTotalClicks: snapshot.totalClicks,
-        startDelayMs: snapshot.startDelayMs,
-        offsetAfterQrMs: snapshot.offsetAfterQrMs,
-        randomJitterPx: snapshot.randomJitterPx,
-        screenWidth: snapshot.screenWidth,
-        screenHeight: snapshot.screenHeight,
-        points: snapshot.points.length > 0 ? snapshot.points : prev.points,
-      }));
+      setConfig(resolvedConfig);
+      setAutoClickProfile(resolvedProfile);
+      if (resetPlayback) {
+        setIsPlaying(false);
+        setActiveIndex(0);
+        setTickIndex(0);
+        setPreviousGridRows(null);
+      }
+      writeScopedWorkspace(`${STORAGE_QR_WORKSPACE_PREFIX}${channelId}`, {
+        syncChannelId: channelId,
+        apkRepo: resolvedRepo,
+        items: resolvedItems,
+        runnerConfig: resolvedConfig,
+        autoClickProfile: resolvedProfile,
+        updatedAtMs: snapshot.updatedAtMs ?? Date.now(),
+      });
+      setQrHydratedChannel(channelId);
       if (snapshot.updatedAtMs) {
         setLastSyncedAt(snapshot.updatedAtMs);
       }
@@ -765,11 +926,17 @@ export default function App() {
         window.clearTimeout(syncTimerRef.current);
         syncTimerRef.current = null;
       }
+      if (qrSyncTimerRef.current !== null) {
+        window.clearTimeout(qrSyncTimerRef.current);
+        qrSyncTimerRef.current = null;
+      }
       const prevUid = activeSyncUidRef.current;
       activeSyncUidRef.current = user ? user.uid : null;
       setAuthUser(user);
       setAuthReady(true);
       if (user) {
+        activeQrChannelRef.current = null;
+        setQrHydratedChannel(null);
         if (prevUid !== user.uid) {
           setHydratedUid(null);
           lastSyncedSignatureRef.current = '';
@@ -805,37 +972,122 @@ export default function App() {
 
   // Live subscription when signed in via Mobile QR (without Google/Email session)
   useEffect(() => {
-    if (!authReady || authUser || !qrSession) return;
-
-    const cachedQr = readScopedWorkspace(
-      `${STORAGE_QR_WORKSPACE_PREFIX}${qrSession.channelId}`
-    );
-    if (cachedQr) {
-      setSyncChannelId(qrSession.channelId);
-      setApkRepo(cachedQr.apkRepo);
-      setGridRows(
-        cachedQr.items.length > 0
-          ? productsToGridRows(cachedQr.items)
-          : createBlankGridRows(MIN_SPREADSHEET_ROWS)
-      );
-      setConfig(cachedQr.runnerConfig);
-      setAutoClickProfile(cachedQr.autoClickProfile);
+    if (!authReady || authUser || !qrSession) {
+      if (!qrSession) {
+        activeQrChannelRef.current = null;
+        setQrHydratedChannel(null);
+      }
+      return;
     }
 
-    const unsub = subscribeSyncChannel(
-      qrSession.channelId,
-      (snapshot) => {
-        if (!snapshot) return;
-        applySyncChannelSnapshot(snapshot);
-      },
-      (err) => {
-        setCloudSyncStatus('error');
-        setCloudSyncError(err.message);
-      }
-    );
+    const channelId = qrSession.channelId;
+    activeQrChannelRef.current = channelId;
+    let cancelled = false;
+    let unsub: (() => void) | null = null;
 
-    return () => unsub();
+    setCloudSyncStatus('syncing');
+    setCloudSyncError(null);
+
+    void (async () => {
+      try {
+        const fresh = await fetchSyncChannelOnce(channelId);
+        if (cancelled || activeQrChannelRef.current !== channelId) return;
+        if (fresh) {
+          applySyncChannelSnapshot(channelId, fresh, true);
+          if (!fresh.hasItems) {
+            setStatusNote(
+              'Kênh tài khoản chưa có bản sao bảng sản phẩm mới nhất. Hãy mở tab Web đã đăng nhập Google/Email (hoặc bấm Đồng bộ ngay) để đồng bộ bảng mã qua QR.'
+            );
+          }
+        }
+      } catch (err) {
+        if (cancelled || activeQrChannelRef.current !== channelId) return;
+        setCloudSyncStatus('error');
+        setCloudSyncError(
+          err instanceof Error
+            ? err.message
+            : 'Không thể tải dữ liệu kênh đồng bộ QR.'
+        );
+      }
+
+      if (cancelled || activeQrChannelRef.current !== channelId) return;
+
+      unsub = subscribeSyncChannel(
+        channelId,
+        (snapshot) => {
+          if (cancelled || activeQrChannelRef.current !== channelId) return;
+          if (!snapshot) return;
+          if (qrSyncTimerRef.current !== null) return;
+          const resolvedRepo =
+            snapshot.apkRepo && normalizeGithubRepo(snapshot.apkRepo)
+              ? normalizeGithubRepo(snapshot.apkRepo)
+              : latestStateRef.current.apkRepo || DEFAULT_APK_GITHUB_REPO;
+          const incomingSig = buildWorkspaceSignature({
+            syncChannelId: channelId,
+            apkRepo: resolvedRepo,
+            items: snapshot.hasItems
+              ? snapshot.items
+              : latestStateRef.current.validItems,
+            runnerConfig: snapshot.runnerConfig ?? latestStateRef.current.config,
+            autoClickProfile:
+              snapshot.autoClickProfile ??
+              latestStateRef.current.autoClickProfile,
+          });
+          if (incomingSig !== lastQrSyncedSignatureRef.current) {
+            applySyncChannelSnapshot(channelId, snapshot, false);
+          } else {
+            if (snapshot.updatedAtMs) {
+              setLastSyncedAt(snapshot.updatedAtMs);
+            }
+            setCloudSyncStatus('synced');
+          }
+        },
+        (err) => {
+          if (cancelled || activeQrChannelRef.current !== channelId) return;
+          setCloudSyncStatus('error');
+          setCloudSyncError(err.message);
+        }
+      );
+    })();
+
+    return () => {
+      cancelled = true;
+      if (unsub) unsub();
+    };
   }, [authReady, authUser, qrSession, applySyncChannelSnapshot]);
+
+  // Auto-debounced two-way sync back to Firebase when editing inside an approved Mobile-QR Web session
+  useEffect(() => {
+    if (!authReady || authUser || !qrSession?.sessionId) return;
+    if (qrHydratedChannel !== qrSession.channelId) return;
+    if (workspaceSignature === lastQrSyncedSignatureRef.current) return;
+
+    if (qrSyncTimerRef.current !== null) {
+      window.clearTimeout(qrSyncTimerRef.current);
+    }
+
+    const channelId = qrSession.channelId;
+    const sessionId = qrSession.sessionId;
+
+    qrSyncTimerRef.current = window.setTimeout(() => {
+      qrSyncTimerRef.current = null;
+      void pushQrSessionToFirebase(channelId, sessionId);
+    }, 650);
+
+    return () => {
+      if (qrSyncTimerRef.current !== null) {
+        window.clearTimeout(qrSyncTimerRef.current);
+        qrSyncTimerRef.current = null;
+      }
+    };
+  }, [
+    authReady,
+    authUser,
+    qrSession,
+    qrHydratedChannel,
+    workspaceSignature,
+    pushQrSessionToFirebase,
+  ]);
 
   // Authoritative per-account hydration + real-time Firestore workspace subscription
   useEffect(() => {
@@ -843,7 +1095,9 @@ export default function App() {
 
     const uid = authUser.uid;
     let cancelled = false;
-    let unsub: (() => void) | null = null;
+    let unsubWorkspace: (() => void) | null = null;
+    let unsubChannel: (() => void) | null = null;
+    let watchedChannelId = '';
 
     setCloudSyncStatus('syncing');
     setCloudSyncError(null);
@@ -856,18 +1110,126 @@ export default function App() {
       applyAccountWorkspaceToState(uid, localAccountCache, true);
     }
 
+    const attachChannelListener = (channelIdToWatch: string) => {
+      if (!channelIdToWatch || watchedChannelId === channelIdToWatch) return;
+      if (unsubChannel) {
+        unsubChannel();
+        unsubChannel = null;
+      }
+      watchedChannelId = channelIdToWatch;
+      unsubChannel = subscribeSyncChannel(
+        channelIdToWatch,
+        (channelSnap) => {
+          if (cancelled || activeSyncUidRef.current !== uid) return;
+          if (!channelSnap || !channelSnap.hasItems || !channelSnap.lastQrSessionId) {
+            return;
+          }
+          if (syncTimerRef.current !== null) return;
+
+          const resolvedRepo =
+            channelSnap.apkRepo && normalizeGithubRepo(channelSnap.apkRepo)
+              ? normalizeGithubRepo(channelSnap.apkRepo)
+              : latestStateRef.current.apkRepo || DEFAULT_APK_GITHUB_REPO;
+          const nextConfig =
+            channelSnap.runnerConfig ?? latestStateRef.current.config;
+          const nextProfile =
+            channelSnap.autoClickProfile ??
+            latestStateRef.current.autoClickProfile;
+
+          const incomingSig = buildWorkspaceSignature({
+            syncChannelId: channelIdToWatch,
+            apkRepo: resolvedRepo,
+            items: channelSnap.items,
+            runnerConfig: nextConfig,
+            autoClickProfile: nextProfile,
+          });
+          if (incomingSig !== lastSyncedSignatureRef.current) {
+            applyAccountWorkspaceToState(
+              uid,
+              {
+                syncChannelId: channelIdToWatch,
+                apkRepo: resolvedRepo,
+                items: channelSnap.items,
+                runnerConfig: nextConfig,
+                autoClickProfile: nextProfile,
+                updatedAtMs: channelSnap.updatedAtMs,
+              },
+              false
+            );
+            // Mirror Mobile-QR edits back into private /workspaces/{uid}
+            void saveUserWorkspace(uid, {
+              syncChannelId: channelIdToWatch,
+              apkRepo: resolvedRepo,
+              items: channelSnap.items,
+              runnerConfig: nextConfig,
+              autoClickProfile: nextProfile,
+            }).catch(() => {
+              // Ignore transient mirror error; next edit will resync
+            });
+          }
+          if (channelSnap.updatedAtMs) {
+            setLastSyncedAt(channelSnap.updatedAtMs);
+          }
+          setCloudSyncStatus('synced');
+        },
+        () => {
+          // Non-fatal channel listener error
+        }
+      );
+    };
+
     void (async () => {
       try {
         const remote = await fetchUserWorkspaceAuthoritative(uid);
         if (cancelled || activeSyncUidRef.current !== uid) return;
 
         if (remote) {
-          applyAccountWorkspaceToState(uid, remote, true);
-          if (remote.updatedAtMs) {
-            setLastSyncedAt(remote.updatedAtMs);
+          let effectiveWorkspace: WorkspaceSnapshot = remote;
+          let needsChannelBackfill = false;
+          let needsWorkspaceBackfill = false;
+
+          try {
+            const channelSnap = await fetchSyncChannelOnce(remote.syncChannelId);
+            if (cancelled || activeSyncUidRef.current !== uid) return;
+            if (!channelSnap || !channelSnap.hasItems) {
+              // Legacy channel doc missing mirrored items/runnerConfig: backfill immediately
+              needsChannelBackfill = true;
+            } else if (
+              channelSnap.lastQrSessionId &&
+              (channelSnap.updatedAtMs ?? 0) > (remote.updatedAtMs ?? 0)
+            ) {
+              // Mobile-QR Web session edited more recently than /workspaces/{uid}
+              effectiveWorkspace = {
+                ...remote,
+                items: channelSnap.items,
+                runnerConfig: channelSnap.runnerConfig ?? remote.runnerConfig,
+                autoClickProfile:
+                  channelSnap.autoClickProfile ?? remote.autoClickProfile,
+                updatedAtMs: channelSnap.updatedAtMs ?? remote.updatedAtMs,
+              };
+              needsWorkspaceBackfill = true;
+            }
+          } catch {
+            // Non-fatal channel pre-check error
+          }
+
+          applyAccountWorkspaceToState(uid, effectiveWorkspace, true);
+          if (effectiveWorkspace.updatedAtMs) {
+            setLastSyncedAt(effectiveWorkspace.updatedAtMs);
           }
           setCloudSyncStatus('synced');
           setHydratedUid(uid);
+
+          if (needsChannelBackfill || needsWorkspaceBackfill) {
+            void pushWorkspaceToFirebase(uid, effectiveWorkspace.syncChannelId, {
+              items: effectiveWorkspace.items,
+              runnerConfig: effectiveWorkspace.runnerConfig,
+              autoClickProfile: effectiveWorkspace.autoClickProfile,
+              apkRepo: effectiveWorkspace.apkRepo,
+            });
+          }
+
+          attachChannelListener(effectiveWorkspace.syncChannelId);
         } else {
           // Brand-new account (confirmed on server): initialize cleanly with its own fresh channel ID
           const freshChannelId = generateSyncChannelId();
@@ -892,22 +1254,23 @@ export default function App() {
             autoClickProfile: initialProfile,
             apkRepo: initialRepo,
           });
+          attachChannelListener(freshChannelId);
         }
 
         if (cancelled || activeSyncUidRef.current !== uid) return;
 
         // Attach live listener AFTER authoritative hydration so cache misses can never wipe server data
-        unsub = subscribeUserWorkspace(
+        unsubWorkspace = subscribeUserWorkspace(
           uid,
           (liveRemote, fromCache) => {
             if (cancelled || activeSyncUidRef.current !== uid) return;
             if (!liveRemote) {
-              // Ignore offline/empty cache snapshots
               if (fromCache) return;
               return;
             }
-            // Do not clobber unsaved local edits currently queued in the debounce window
             if (syncTimerRef.current !== null) return;
+
+            attachChannelListener(liveRemote.syncChannelId);
 
             const resolvedRepo =
               liveRemote.apkRepo && normalizeGithubRepo(liveRemote.apkRepo)
@@ -947,7 +1310,8 @@ export default function App() {
 
     return () => {
       cancelled = true;
-      if (unsub) unsub();
+      if (unsubWorkspace) unsubWorkspace();
+      if (unsubChannel) unsubChannel();
     };
   }, [
     authReady,
@@ -998,19 +1362,40 @@ export default function App() {
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState !== 'hidden') return;
-      if (!authUser || hydratedUid !== authUser.uid) return;
       const cur = latestStateRef.current;
-      if (cur.workspaceSignature === lastSyncedSignatureRef.current) return;
-      if (syncTimerRef.current !== null) {
-        window.clearTimeout(syncTimerRef.current);
-        syncTimerRef.current = null;
+      if (authUser && hydratedUid === authUser.uid) {
+        if (cur.workspaceSignature === lastSyncedSignatureRef.current) return;
+        if (syncTimerRef.current !== null) {
+          window.clearTimeout(syncTimerRef.current);
+          syncTimerRef.current = null;
+        }
+        void pushWorkspaceToFirebase(authUser.uid, cur.syncChannelId);
+        return;
       }
-      void pushWorkspaceToFirebase(authUser.uid, cur.syncChannelId);
+      if (
+        !authUser &&
+        qrSession?.sessionId &&
+        qrHydratedChannel === qrSession.channelId
+      ) {
+        if (cur.workspaceSignature === lastQrSyncedSignatureRef.current) return;
+        if (qrSyncTimerRef.current !== null) {
+          window.clearTimeout(qrSyncTimerRef.current);
+          qrSyncTimerRef.current = null;
+        }
+        void pushQrSessionToFirebase(qrSession.channelId, qrSession.sessionId);
+      }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () =>
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [authUser, hydratedUid, pushWorkspaceToFirebase]);
+  }, [
+    authUser,
+    hydratedUid,
+    qrSession,
+    qrHydratedChannel,
+    pushWorkspaceToFirebase,
+    pushQrSessionToFirebase,
+  ]);
 
   const handleSignInGoogle = useCallback(async () => {
     setErrorMessage(null);
@@ -1079,46 +1464,84 @@ export default function App() {
 
   const handleQrLoginSuccess = useCallback(
     (session: QrLinkedSession, snapshot: SyncChannelSnapshot) => {
+      activeQrChannelRef.current = session.channelId;
       setQrSession(session);
-      setSyncChannelId(session.channelId);
-      const cachedQr = readScopedWorkspace(
-        `${STORAGE_QR_WORKSPACE_PREFIX}${session.channelId}`
-      );
-      if (cachedQr && cachedQr.items.length > 0) {
-        setGridRows(productsToGridRows(cachedQr.items));
-        setConfig(cachedQr.runnerConfig);
-        setAutoClickProfile(cachedQr.autoClickProfile);
-      }
-      applySyncChannelSnapshot(snapshot);
+      applySyncChannelSnapshot(session.channelId, snapshot, true);
       try {
         localStorage.setItem(STORAGE_WELCOME_SEEN_KEY, '1');
       } catch {
         // Ignore storage errors
       }
       setShowWelcome(false);
-      setStatusNote(
-        `Đã đăng nhập bằng mã QR (${session.accountLabel}) và đồng bộ dữ liệu trực tiếp.`
-      );
+      if (snapshot.hasItems) {
+        setStatusNote(
+          `Đã đăng nhập bằng mã QR (${session.accountLabel}) và tải đầy đủ ${snapshot.items.length} mã sản phẩm của tài khoản.`
+        );
+      } else {
+        setStatusNote(
+          `Đã đăng nhập bằng mã QR (${session.accountLabel}). Nếu bảng sản phẩm chưa hiện đủ, hãy tải lại tab đã đăng nhập Google/Email 1 lần để đồng bộ bảng mã.`
+        );
+      }
     },
     [applySyncChannelSnapshot]
   );
 
   const handleSignOutQrSession = useCallback(() => {
+    if (
+      qrSession?.sessionId &&
+      qrHydratedChannel === qrSession.channelId &&
+      latestStateRef.current.workspaceSignature !==
+        lastQrSyncedSignatureRef.current
+    ) {
+      if (qrSyncTimerRef.current !== null) {
+        window.clearTimeout(qrSyncTimerRef.current);
+        qrSyncTimerRef.current = null;
+      }
+      void pushQrSessionToFirebase(qrSession.channelId, qrSession.sessionId);
+    }
+    activeQrChannelRef.current = null;
+    setQrHydratedChannel(null);
     setQrSession(null);
     setCloudSyncStatus('idle');
     setCloudSyncError(null);
     applyGuestWorkspaceToState();
     setStatusNote('Đã ngắt kết nối phiên đăng nhập QR.');
-  }, [applyGuestWorkspaceToState]);
+  }, [
+    qrSession,
+    qrHydratedChannel,
+    pushQrSessionToFirebase,
+    applyGuestWorkspaceToState,
+  ]);
 
   const handleSyncNow = useCallback(async () => {
-    if (!authUser || hydratedUid !== authUser.uid) return;
-    if (syncTimerRef.current !== null) {
-      window.clearTimeout(syncTimerRef.current);
-      syncTimerRef.current = null;
+    if (authUser && hydratedUid === authUser.uid) {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+      await pushWorkspaceToFirebase(authUser.uid, syncChannelId);
+      return;
     }
-    await pushWorkspaceToFirebase(authUser.uid, syncChannelId);
-  }, [authUser, hydratedUid, syncChannelId, pushWorkspaceToFirebase]);
+    if (
+      !authUser &&
+      qrSession?.sessionId &&
+      qrHydratedChannel === qrSession.channelId
+    ) {
+      if (qrSyncTimerRef.current !== null) {
+        window.clearTimeout(qrSyncTimerRef.current);
+        qrSyncTimerRef.current = null;
+      }
+      await pushQrSessionToFirebase(qrSession.channelId, qrSession.sessionId);
+    }
+  }, [
+    authUser,
+    hydratedUid,
+    syncChannelId,
+    qrSession,
+    qrHydratedChannel,
+    pushWorkspaceToFirebase,
+    pushQrSessionToFirebase,
+  ]);
 
   const handleRotateSyncChannel = useCallback(async () => {
     const oldChannel = syncChannelId;

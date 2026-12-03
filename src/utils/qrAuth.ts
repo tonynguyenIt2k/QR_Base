@@ -9,6 +9,7 @@ export interface QrPairPayload {
 
 export interface QrLinkedSession {
   channelId: string;
+  sessionId?: string;
   accountLabel: string;
   apkRepo?: string;
   linkedAt: number;

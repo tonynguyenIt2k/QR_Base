@@ -238,6 +238,7 @@ export function AccountSyncView({
             }
             const session: QrLinkedSession = {
               channelId: approval.channelId,
+              sessionId: approval.sessionId,
               accountLabel: approval.accountLabel,
               apkRepo: approval.apkRepo || snapshot.apkRepo,
               linkedAt: Date.now(),

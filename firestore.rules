@@ -160,10 +160,10 @@ service cloud.firestore {
           'offsetAfterQrMs', 'randomJitterPx', 'screenWidth', 'screenHeight',
           'productCount', 'rowStep', 'qtyStep', 'repeatByQuantity',
           'points', 'apkRepo', 'apkVersionName', 'apkVersionCode', 'apkDownloadUrl',
+          'items', 'runnerConfig', 'autoClickProfile', 'lastQrSessionId',
           'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
-        && data.ownerId == request.auth.uid
         && data.intervalMs is int && data.intervalMs >= 200 && data.intervalMs <= 60000
         && data.totalClicks is int && data.totalClicks >= 1 && data.totalClicks <= 100000
         && data.startDelayMs is int && data.startDelayMs >= 0 && data.startDelayMs <= 60000
@@ -181,6 +181,10 @@ service cloud.firestore {
         && (!data.keys().hasAny(['apkVersionName']) || isValidVersionName(data.apkVersionName))
         && (!data.keys().hasAny(['apkVersionCode']) || (data.apkVersionCode is int && data.apkVersionCode >= 0 && data.apkVersionCode <= 100000))
         && (!data.keys().hasAny(['apkDownloadUrl']) || isValidHttpsUrlOrEmpty(data.apkDownloadUrl))
+        && (!data.keys().hasAny(['items']) || (data.items is list && data.items.size() <= 500 && (data.items.size() == 0 || isValidProductItem(data.items[0]))))
+        && (!data.keys().hasAny(['runnerConfig']) || isValidRunnerConfig(data.runnerConfig))
+        && (!data.keys().hasAny(['autoClickProfile']) || isValidAutoClickProfile(data.autoClickProfile))
+        && (!data.keys().hasAny(['lastQrSessionId']) || isValidSessionId(data.lastQrSessionId))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -236,7 +240,7 @@ service cloud.firestore {
         && existing().ownerId == request.auth.uid;
     }
 
-    // Operational non-PII Auto Click sync channel (capability-token single-doc read for Android APK)
+    // Operational non-PII Auto Click & QR batch sync channel (capability-token single-doc read for Android APK & Mobile-QR Web)
     match /syncChannels/{channelId} {
       allow list: if false;
 
@@ -245,25 +249,45 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidChannelId(channelId)
         && isValidSyncChannel(incoming())
+        && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isVerifiedUser()
-        && isValidChannelId(channelId)
+      allow update: if isValidChannelId(channelId)
         && isValidSyncChannel(incoming())
-        && existing().ownerId == request.auth.uid
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action: Publish updated Auto Click timing, tap targets & APK release metadata
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'intervalMs', 'totalClicks', 'startDelayMs', 'offsetAfterQrMs',
-            'randomJitterPx', 'screenWidth', 'screenHeight', 'productCount',
-            'rowStep', 'qtyStep', 'repeatByQuantity', 'points',
-            'apkRepo', 'apkVersionName', 'apkVersionCode', 'apkDownloadUrl',
-            'updatedAt'
-          ])
+          // Action 1: Owner updates Auto Click timing, tap targets, product items, runner config & APK release metadata
+          (
+            isVerifiedUser()
+            && existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'intervalMs', 'totalClicks', 'startDelayMs', 'offsetAfterQrMs',
+              'randomJitterPx', 'screenWidth', 'screenHeight', 'productCount',
+              'rowStep', 'qtyStep', 'repeatByQuantity', 'points',
+              'apkRepo', 'apkVersionName', 'apkVersionCode', 'apkDownloadUrl',
+              'items', 'runnerConfig', 'autoClickProfile', 'lastQrSessionId',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Approved Mobile-QR Web session saves operational workspace edits back to the same channel
+          (
+            incoming().keys().hasAny(['lastQrSessionId'])
+            && isValidSessionId(incoming().lastQrSessionId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'intervalMs', 'totalClicks', 'startDelayMs', 'offsetAfterQrMs',
+              'randomJitterPx', 'screenWidth', 'screenHeight', 'productCount',
+              'rowStep', 'qtyStep', 'repeatByQuantity', 'points',
+              'items', 'runnerConfig', 'autoClickProfile', 'lastQrSessionId',
+              'updatedAt'
+            ])
+            && exists(/databases/$(database)/documents/qrLoginSessions/$(incoming().lastQrSessionId))
+            && get(/databases/$(database)/documents/qrLoginSessions/$(incoming().lastQrSessionId)).data.channelId == channelId
+            && get(/databases/$(database)/documents/qrLoginSessions/$(incoming().lastQrSessionId)).data.status == 'approved'
+          )
         );
 
       allow delete: if isVerifiedUser()

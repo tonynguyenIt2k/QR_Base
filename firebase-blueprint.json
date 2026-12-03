@@ -144,6 +144,25 @@
           "pattern": "^(|https://.*)$",
           "description": "Optional direct HTTPS download URL for the latest APK binary."
         },
+        "items": {
+          "type": "array",
+          "description": "Optional bounded mirror (max 500) of product SKU items ({id, code, quantity, name}) so Mobile-QR Web sessions display the exact same table."
+        },
+        "runnerConfig": {
+          "type": "object",
+          "description": "Optional mirror of QR batch runner configuration for Mobile-QR Web sessions."
+        },
+        "autoClickProfile": {
+          "type": "object",
+          "description": "Optional mirror of Auto Click profile for Mobile-QR Web sessions."
+        },
+        "lastQrSessionId": {
+          "type": "string",
+          "minLength": 24,
+          "maxLength": 64,
+          "pattern": "^qrs_[a-zA-Z0-9_\\-]+$",
+          "description": "Optional approved QR login session ID proving authorization when a Mobile-QR Web session saves operational updates."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

@@ -46,6 +46,9 @@ export interface SyncChannelInput {
   apkVersionName?: string;
   apkVersionCode?: number;
   apkDownloadUrl?: string;
+  items?: ProductItem[];
+  runnerConfig?: RunnerConfig;
+  autoClickProfile?: AutoClickProfile;
 }
 
 const CHANNEL_ALPHABET =
@@ -383,7 +386,7 @@ export async function publishSyncChannel(
   const path = `syncChannels/${channelId}`;
   const ref = doc(db, 'syncChannels', channelId);
 
-  const operationalBody = {
+  const operationalBody: Record<string, unknown> = {
     intervalMs: clampInt(input.intervalMs, 200, 60000, 1200),
     totalClicks: clampInt(input.totalClicks, 1, 100000, 1),
     startDelayMs: clampInt(input.startDelayMs, 0, 60000, 3000),
@@ -402,6 +405,18 @@ export async function publishSyncChannel(
     apkDownloadUrl: sanitizeHttpsUrl(input.apkDownloadUrl),
     updatedAt: serverTimestamp(),
   };
+
+  if (Array.isArray(input.items)) {
+    operationalBody.items = sanitizeProductItems(input.items);
+  }
+  if (input.runnerConfig) {
+    operationalBody.runnerConfig = sanitizeRunnerConfig(input.runnerConfig);
+  }
+  if (input.autoClickProfile) {
+    operationalBody.autoClickProfile = sanitizeAutoClickProfile(
+      input.autoClickProfile
+    );
+  }
 
   let docExists = knownChannelDocs.has(channelId);
   if (!docExists) {
@@ -446,6 +461,57 @@ export async function publishSyncChannel(
   }
 }
 
+export async function updateSyncChannelViaQrSession(
+  channelId: string,
+  sessionId: string,
+  input: SyncChannelInput
+): Promise<void> {
+  if (!isValidChannelIdFormat(channelId)) {
+    throw new Error('Mã kênh đồng bộ không hợp lệ.');
+  }
+  if (!/^qrs_[a-zA-Z0-9_-]{20,60}$/.test(sessionId.trim())) {
+    throw new Error('Phiên đăng nhập QR không hỗ trợ ghi ngược dữ liệu.');
+  }
+
+  const path = `syncChannels/${channelId}`;
+  const ref = doc(db, 'syncChannels', channelId);
+
+  const qrUpdateBody: Record<string, unknown> = {
+    intervalMs: clampInt(input.intervalMs, 200, 60000, 1200),
+    totalClicks: clampInt(input.totalClicks, 1, 100000, 1),
+    startDelayMs: clampInt(input.startDelayMs, 0, 60000, 3000),
+    offsetAfterQrMs: clampInt(input.offsetAfterQrMs, 0, 10000, 250),
+    randomJitterPx: clampInt(input.randomJitterPx, 0, 50, 3),
+    screenWidth: clampInt(input.screenWidth, 320, 4096, 1080),
+    screenHeight: clampInt(input.screenHeight, 480, 4096, 2400),
+    productCount: clampInt(input.productCount, 0, 5000, 0),
+    rowStep: clampInt(input.rowStep, 1, 100, 1),
+    qtyStep: clampInt(input.qtyStep, 1, 1000, 1),
+    repeatByQuantity: Boolean(input.repeatByQuantity),
+    points: sanitizeTapPoints(input.points),
+    lastQrSessionId: sessionId.trim(),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (Array.isArray(input.items)) {
+    qrUpdateBody.items = sanitizeProductItems(input.items);
+  }
+  if (input.runnerConfig) {
+    qrUpdateBody.runnerConfig = sanitizeRunnerConfig(input.runnerConfig);
+  }
+  if (input.autoClickProfile) {
+    qrUpdateBody.autoClickProfile = sanitizeAutoClickProfile(
+      input.autoClickProfile
+    );
+  }
+
+  try {
+    await updateDoc(ref, qrUpdateBody);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export interface SyncChannelSnapshot {
   intervalMs: number;
   totalClicks: number;
@@ -463,12 +529,18 @@ export interface SyncChannelSnapshot {
   apkVersionName?: string;
   apkVersionCode?: number;
   apkDownloadUrl?: string;
+  hasItems: boolean;
+  items: ProductItem[];
+  runnerConfig?: RunnerConfig;
+  autoClickProfile?: AutoClickProfile;
+  lastQrSessionId?: string;
   updatedAtMs: number | null;
 }
 
 function parseSyncChannelDoc(raw: Record<string, unknown>): SyncChannelSnapshot {
   const updatedAtTs =
     raw.updatedAt instanceof Timestamp ? raw.updatedAt : null;
+  const hasItems = Array.isArray(raw.items);
   return {
     intervalMs: clampInt(Number(raw.intervalMs), 200, 60000, 1200),
     totalClicks: clampInt(Number(raw.totalClicks), 1, 100000, 1),
@@ -498,6 +570,21 @@ function parseSyncChannelDoc(raw: Record<string, unknown>): SyncChannelSnapshot 
       typeof raw.apkDownloadUrl === 'string'
         ? sanitizeHttpsUrl(raw.apkDownloadUrl)
         : undefined,
+    hasItems,
+    items: hasItems ? sanitizeProductItems(raw.items as ProductItem[]) : [],
+    runnerConfig:
+      raw.runnerConfig && typeof raw.runnerConfig === 'object'
+        ? sanitizeRunnerConfig(raw.runnerConfig as RunnerConfig)
+        : undefined,
+    autoClickProfile:
+      raw.autoClickProfile && typeof raw.autoClickProfile === 'object'
+        ? sanitizeAutoClickProfile(raw.autoClickProfile as AutoClickProfile)
+        : undefined,
+    lastQrSessionId:
+      typeof raw.lastQrSessionId === 'string' &&
+      /^qrs_[a-zA-Z0-9_-]{20,60}$/.test(raw.lastQrSessionId)
+        ? raw.lastQrSessionId
+        : undefined,
     updatedAtMs: updatedAtTs ? updatedAtTs.toMillis() : Date.now(),
   };
 }
@@ -511,11 +598,26 @@ export async function fetchSyncChannelOnce(
   const path = `syncChannels/${channelId}`;
   const ref = doc(db, 'syncChannels', channelId);
   try {
-    const snap = await getDoc(ref);
+    const snap = await getDocFromServer(ref);
     if (!snap.exists()) return null;
     return parseSyncChannelDoc(snap.data() as Record<string, unknown>);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
+  } catch (serverErr) {
+    const msg =
+      serverErr instanceof Error ? serverErr.message.toLowerCase() : '';
+    if (
+      msg.includes('offline') ||
+      msg.includes('unavailable') ||
+      msg.includes('network')
+    ) {
+      try {
+        const snap = await getDoc(ref);
+        if (!snap.exists()) return null;
+        return parseSyncChannelDoc(snap.data() as Record<string, unknown>);
+      } catch (fallbackErr) {
+        handleFirestoreError(fallbackErr, OperationType.GET, path);
+      }
+    }
+    handleFirestoreError(serverErr, OperationType.GET, path);
   }
 }
 
