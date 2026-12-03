@@ -10,7 +10,7 @@ import {
   updateDoc,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import type {
   AutoClickProfile,
   ErrorCorrectionLevel,
@@ -209,9 +209,11 @@ export function sanitizeAutoClickProfile(
 }
 
 export const CHANNEL_OWNER_MISMATCH_CODE = 'CHANNEL_OWNER_MISMATCH';
+export const QR_SESSION_INVALID_CODE = 'QR_SESSION_INVALID';
 
 const knownWorkspaceDocs = new Set<string>();
 const knownChannelDocs = new Set<string>();
+const verifiedQrSessions = new Map<string, string>();
 
 function parseWorkspaceDoc(raw: Record<string, unknown>): WorkspaceSnapshot {
   const updatedAtTs =
@@ -328,6 +330,10 @@ export async function saveUserWorkspace(
     autoClickProfile: AutoClickProfile;
   }
 ): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.uid !== uid) {
+    return;
+  }
+
   const path = `workspaces/${uid}`;
   const ref = doc(db, 'workspaces', uid);
   const safeChannelId = isValidChannelIdFormat(data.syncChannelId)
@@ -352,6 +358,10 @@ export async function saveUserWorkspace(
     } catch (error) {
       handleFirestoreError(error, OperationType.GET, path);
     }
+  }
+
+  if (!auth.currentUser || auth.currentUser.uid !== uid) {
+    return;
   }
 
   if (docExists) {
@@ -381,6 +391,9 @@ export async function publishSyncChannel(
 ): Promise<void> {
   if (!isValidChannelIdFormat(channelId)) {
     throw new Error('Mã kênh đồng bộ không hợp lệ.');
+  }
+  if (!auth.currentUser || auth.currentUser.uid !== uid) {
+    return;
   }
 
   const path = `syncChannels/${channelId}`;
@@ -441,6 +454,10 @@ export async function publishSyncChannel(
     }
   }
 
+  if (!auth.currentUser || auth.currentUser.uid !== uid) {
+    return;
+  }
+
   if (docExists) {
     try {
       await updateDoc(ref, operationalBody);
@@ -469,8 +486,41 @@ export async function updateSyncChannelViaQrSession(
   if (!isValidChannelIdFormat(channelId)) {
     throw new Error('Mã kênh đồng bộ không hợp lệ.');
   }
-  if (!/^qrs_[a-zA-Z0-9_-]{20,60}$/.test(sessionId.trim())) {
-    throw new Error('Phiên đăng nhập QR không hỗ trợ ghi ngược dữ liệu.');
+  const cleanSessionId = sessionId.trim();
+  if (!/^qrs_[a-zA-Z0-9_-]{20,60}$/.test(cleanSessionId)) {
+    throw new Error(QR_SESSION_INVALID_CODE);
+  }
+
+  if (verifiedQrSessions.get(cleanSessionId) !== channelId) {
+    const sessionRef = doc(db, 'qrLoginSessions', cleanSessionId);
+    try {
+      const sessionSnap = await getDocFromServer(sessionRef);
+      const raw = sessionSnap.exists()
+        ? (sessionSnap.data() as Record<string, unknown>)
+        : null;
+      const approvedChannel =
+        raw && typeof raw.channelId === 'string' ? raw.channelId.trim() : '';
+      const approvedStatus =
+        raw && typeof raw.status === 'string' ? raw.status : '';
+      if (approvedStatus !== 'approved' || approvedChannel !== channelId) {
+        verifiedQrSessions.delete(cleanSessionId);
+        throw new Error(QR_SESSION_INVALID_CODE);
+      }
+      verifiedQrSessions.set(cleanSessionId, channelId);
+    } catch (err) {
+      if (err instanceof Error && err.message === QR_SESSION_INVALID_CODE) {
+        throw err;
+      }
+      const msg = err instanceof Error ? err.message.toLowerCase() : '';
+      if (
+        !msg.includes('offline') &&
+        !msg.includes('unavailable') &&
+        !msg.includes('network')
+      ) {
+        verifiedQrSessions.delete(cleanSessionId);
+        throw new Error(QR_SESSION_INVALID_CODE);
+      }
+    }
   }
 
   const path = `syncChannels/${channelId}`;
@@ -489,7 +539,7 @@ export async function updateSyncChannelViaQrSession(
     qtyStep: clampInt(input.qtyStep, 1, 1000, 1),
     repeatByQuantity: Boolean(input.repeatByQuantity),
     points: sanitizeTapPoints(input.points),
-    lastQrSessionId: sessionId.trim(),
+    lastQrSessionId: cleanSessionId,
     updatedAt: serverTimestamp(),
   };
 
@@ -508,6 +558,7 @@ export async function updateSyncChannelViaQrSession(
   try {
     await updateDoc(ref, qrUpdateBody);
   } catch (error) {
+    verifiedQrSessions.delete(cleanSessionId);
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }

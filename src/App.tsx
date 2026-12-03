@@ -30,6 +30,7 @@ import {
 } from './utils/excel';
 import {
   CHANNEL_OWNER_MISMATCH_CODE,
+  QR_SESSION_INVALID_CODE,
   deleteSyncChannel,
   fetchSyncChannelOnce,
   fetchUserWorkspaceAuthoritative,
@@ -368,6 +369,7 @@ export default function App() {
   const lastPublishedReleaseRef = useRef<string>('');
   const activeSyncUidRef = useRef<string | null>(null);
   const activeQrChannelRef = useRef<string | null>(null);
+  const inFlightWorkspacePushRef = useRef<Promise<void> | null>(null);
 
   // Derive valid non-empty products for QR runner, print grid, and Excel export
   const validItems = useMemo(() => gridRowsToProducts(gridRows), [gridRows]);
@@ -556,7 +558,13 @@ export default function App() {
         apkRepo?: string;
       }
     ): Promise<void> => {
-      if (activeSyncUidRef.current !== uid) return;
+      if (
+        activeSyncUidRef.current !== uid ||
+        !auth.currentUser ||
+        auth.currentUser.uid !== uid
+      ) {
+        return;
+      }
 
       const cur = latestStateRef.current;
       const itemsToSave = overrideData?.items ?? cur.validItems;
@@ -594,6 +602,13 @@ export default function App() {
       setCloudSyncError(null);
 
       const writePair = async (channelToWrite: string) => {
+        if (
+          activeSyncUidRef.current !== uid ||
+          !auth.currentUser ||
+          auth.currentUser.uid !== uid
+        ) {
+          return;
+        }
         await saveUserWorkspace(uid, {
           syncChannelId: channelToWrite,
           apkRepo: repoToSave,
@@ -601,6 +616,13 @@ export default function App() {
           runnerConfig: configToSave,
           autoClickProfile: profileToSave,
         });
+        if (
+          activeSyncUidRef.current !== uid ||
+          !auth.currentUser ||
+          auth.currentUser.uid !== uid
+        ) {
+          return;
+        }
         await publishSyncChannel(uid, channelToWrite, {
           intervalMs: effectiveIntervalMs,
           totalClicks: effectiveTotalClicks,
@@ -624,52 +646,75 @@ export default function App() {
         });
       };
 
-      try {
-        let finalChannel = targetChannelId;
+      const runPush = (async () => {
         try {
-          await writePair(finalChannel);
-        } catch (firstErr) {
-          if (
-            firstErr instanceof Error &&
-            firstErr.message === CHANNEL_OWNER_MISMATCH_CODE
-          ) {
-            // Allocate a clean channel owned by this account so sync never collides across accounts
-            finalChannel = generateSyncChannelId();
-            if (activeSyncUidRef.current === uid) {
-              setSyncChannelId(finalChannel);
-            }
+          let finalChannel = targetChannelId;
+          try {
             await writePair(finalChannel);
-          } else {
-            throw firstErr;
+          } catch (firstErr) {
+            if (
+              firstErr instanceof Error &&
+              firstErr.message === CHANNEL_OWNER_MISMATCH_CODE
+            ) {
+              // Allocate a clean channel owned by this account so sync never collides across accounts
+              finalChannel = generateSyncChannelId();
+              if (activeSyncUidRef.current === uid) {
+                setSyncChannelId(finalChannel);
+              }
+              await writePair(finalChannel);
+            } else {
+              throw firstErr;
+            }
           }
-        }
 
-        if (activeSyncUidRef.current !== uid) return;
-        const savedSig = buildWorkspaceSignature({
-          syncChannelId: finalChannel,
-          apkRepo: repoToSave,
-          items: itemsToSave,
-          runnerConfig: configToSave,
-          autoClickProfile: profileToSave,
-        });
-        lastSyncedSignatureRef.current = savedSig;
-        lastPublishedReleaseRef.current = `${releaseToSave?.versionName ?? ''}|${releaseToSave?.downloadUrl ?? ''}`;
-        writeScopedWorkspace(`${STORAGE_ACCOUNT_WORKSPACE_PREFIX}${uid}`, {
-          syncChannelId: finalChannel,
-          apkRepo: repoToSave,
-          items: itemsToSave,
-          runnerConfig: configToSave,
-          autoClickProfile: profileToSave,
-          updatedAtMs: Date.now(),
-        });
-        setLastSyncedAt(Date.now());
-        setCloudSyncStatus('synced');
-      } catch (err) {
-        if (activeSyncUidRef.current !== uid) return;
-        setCloudSyncStatus('error');
-        setCloudSyncError(
-          err instanceof Error ? err.message : 'Không thể đồng bộ lên Firebase.'
-        );
+          if (
+            activeSyncUidRef.current !== uid ||
+            !auth.currentUser ||
+            auth.currentUser.uid !== uid
+          ) {
+            return;
+          }
+          const savedSig = buildWorkspaceSignature({
+            syncChannelId: finalChannel,
+            apkRepo: repoToSave,
+            items: itemsToSave,
+            runnerConfig: configToSave,
+            autoClickProfile: profileToSave,
+          });
+          lastSyncedSignatureRef.current = savedSig;
+          lastPublishedReleaseRef.current = `${releaseToSave?.versionName ?? ''}|${releaseToSave?.downloadUrl ?? ''}`;
+          writeScopedWorkspace(`${STORAGE_ACCOUNT_WORKSPACE_PREFIX}${uid}`, {
+            syncChannelId: finalChannel,
+            apkRepo: repoToSave,
+            items: itemsToSave,
+            runnerConfig: configToSave,
+            autoClickProfile: profileToSave,
+            updatedAtMs: Date.now(),
+          });
+          setLastSyncedAt(Date.now());
+          setCloudSyncStatus('synced');
+        } catch (err) {
+          if (
+            activeSyncUidRef.current !== uid ||
+            !auth.currentUser ||
+            auth.currentUser.uid !== uid
+          ) {
+            return;
+          }
+          setCloudSyncStatus('error');
+          setCloudSyncError(
+            err instanceof Error ? err.message : 'Không thể đồng bộ lên Firebase.'
+          );
+        }
+      })();
+
+      inFlightWorkspacePushRef.current = runPush;
+      try {
+        await runPush;
+      } finally {
+        if (inFlightWorkspacePushRef.current === runPush) {
+          inFlightWorkspacePushRef.current = null;
+        }
       }
     },
     []
@@ -743,6 +788,19 @@ export default function App() {
         setCloudSyncStatus('synced');
       } catch (err) {
         if (activeQrChannelRef.current !== channelId) return;
+        if (err instanceof Error && err.message === QR_SESSION_INVALID_CODE) {
+          setQrSession((prev) =>
+            prev && prev.channelId === channelId
+              ? { ...prev, sessionId: undefined }
+              : prev
+          );
+          setCloudSyncStatus('synced');
+          setCloudSyncError(null);
+          setStatusNote(
+            'Phiên ghi ngược QR đã hết hiệu lực. Vẫn nhận dữ liệu trực tiếp — hãy đăng xuất QR và quét lại mã QR trên App Mobile nếu muốn lưu thay đổi từ trình duyệt này.'
+          );
+          return;
+        }
         setCloudSyncStatus('error');
         setCloudSyncError(
           err instanceof Error
@@ -1431,11 +1489,14 @@ export default function App() {
 
   const handleSignOutGoogle = useCallback(async () => {
     try {
-      // Flush any pending unsaved edits for the outgoing account BEFORE signing out
+      // Flush any pending or in-flight unsaved edits for the outgoing account BEFORE signing out
       if (authUser && hydratedUid === authUser.uid) {
         if (syncTimerRef.current !== null) {
           window.clearTimeout(syncTimerRef.current);
           syncTimerRef.current = null;
+        }
+        if (inFlightWorkspacePushRef.current) {
+          await inFlightWorkspacePushRef.current;
         }
         const cur = latestStateRef.current;
         if (cur.workspaceSignature !== lastSyncedSignatureRef.current) {

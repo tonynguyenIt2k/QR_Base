@@ -62,8 +62,8 @@ service cloud.firestore {
         && pt.label is string && pt.label.size() >= 1 && pt.label.size() <= 80
         && pt.xPercent is number && pt.xPercent >= 0 && pt.xPercent <= 100
         && pt.yPercent is number && pt.yPercent >= 0 && pt.yPercent <= 100
-        && pt.holdMs is int && pt.holdMs >= 25 && pt.holdMs <= 5000
-        && pt.afterDelayMs is int && pt.afterDelayMs >= 0 && pt.afterDelayMs <= 10000;
+        && pt.holdMs is number && pt.holdMs >= 25 && pt.holdMs <= 5000
+        && pt.afterDelayMs is number && pt.afterDelayMs >= 0 && pt.afterDelayMs <= 10000;
     }
 
     function isValidProductItem(item) {
@@ -72,7 +72,7 @@ service cloud.firestore {
         && item.keys().hasOnly(['id', 'code', 'quantity', 'name'])
         && item.id is string && item.id.size() >= 1 && item.id.size() <= 64
         && item.code is string && item.code.size() >= 1 && item.code.size() <= 200
-        && item.quantity is int && item.quantity >= 1 && item.quantity <= 100000
+        && item.quantity is number && item.quantity >= 1 && item.quantity <= 100000
         && (!item.keys().hasAny(['name']) || (item.name is string && item.name.size() <= 200));
     }
 
@@ -88,17 +88,17 @@ service cloud.firestore {
           'blankFlashMs', 'formatMode', 'delimiter', 'loop',
           'beepEnabled', 'qrSize', 'errorCorrection'
         ])
-        && cfg.intervalMs is int && cfg.intervalMs >= 200 && cfg.intervalMs <= 60000
-        && cfg.rowStep is int && cfg.rowStep >= 1 && cfg.rowStep <= 100
+        && cfg.intervalMs is number && cfg.intervalMs >= 200 && cfg.intervalMs <= 60000
+        && cfg.rowStep is number && cfg.rowStep >= 1 && cfg.rowStep <= 100
         && cfg.repeatByQuantity is bool
-        && cfg.qtyStep is int && cfg.qtyStep >= 1 && cfg.qtyStep <= 1000
-        && cfg.blankFlashMs is int && cfg.blankFlashMs >= 0 && cfg.blankFlashMs <= 5000
+        && cfg.qtyStep is number && cfg.qtyStep >= 1 && cfg.qtyStep <= 1000
+        && cfg.blankFlashMs is number && cfg.blankFlashMs >= 0 && cfg.blankFlashMs <= 5000
         && cfg.formatMode is string && cfg.formatMode.size() <= 20
         && cfg.formatMode in ['code_only', 'code_qty', 'code_seq']
         && cfg.delimiter is string && cfg.delimiter.size() <= 8
         && cfg.loop is bool
         && cfg.beepEnabled is bool
-        && cfg.qrSize is int && cfg.qrSize >= 120 && cfg.qrSize <= 600
+        && cfg.qrSize is number && cfg.qrSize >= 120 && cfg.qrSize <= 600
         && cfg.errorCorrection is string && cfg.errorCorrection.size() == 1
         && cfg.errorCorrection in ['L', 'M', 'Q', 'H'];
     }
@@ -115,14 +115,14 @@ service cloud.firestore {
           'customIntervalMs', 'customTotalClicks', 'startDelayMs',
           'offsetAfterQrMs', 'randomJitterPx', 'points'
         ])
-        && prof.screenWidth is int && prof.screenWidth >= 320 && prof.screenWidth <= 4096
-        && prof.screenHeight is int && prof.screenHeight >= 480 && prof.screenHeight <= 4096
+        && prof.screenWidth is number && prof.screenWidth >= 320 && prof.screenWidth <= 4096
+        && prof.screenHeight is number && prof.screenHeight >= 480 && prof.screenHeight <= 4096
         && prof.syncWithQr is bool
-        && prof.customIntervalMs is int && prof.customIntervalMs >= 200 && prof.customIntervalMs <= 60000
-        && prof.customTotalClicks is int && prof.customTotalClicks >= 1 && prof.customTotalClicks <= 100000
-        && prof.startDelayMs is int && prof.startDelayMs >= 0 && prof.startDelayMs <= 60000
-        && prof.offsetAfterQrMs is int && prof.offsetAfterQrMs >= 0 && prof.offsetAfterQrMs <= 10000
-        && prof.randomJitterPx is int && prof.randomJitterPx >= 0 && prof.randomJitterPx <= 50
+        && prof.customIntervalMs is number && prof.customIntervalMs >= 200 && prof.customIntervalMs <= 60000
+        && prof.customTotalClicks is number && prof.customTotalClicks >= 1 && prof.customTotalClicks <= 100000
+        && prof.startDelayMs is number && prof.startDelayMs >= 0 && prof.startDelayMs <= 60000
+        && prof.offsetAfterQrMs is number && prof.offsetAfterQrMs >= 0 && prof.offsetAfterQrMs <= 10000
+        && prof.randomJitterPx is number && prof.randomJitterPx >= 0 && prof.randomJitterPx <= 50
         && prof.points is list && prof.points.size() >= 1 && prof.points.size() <= 20
         && isValidTapPoint(prof.points[0]);
     }
@@ -164,22 +164,22 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
-        && data.intervalMs is int && data.intervalMs >= 200 && data.intervalMs <= 60000
-        && data.totalClicks is int && data.totalClicks >= 1 && data.totalClicks <= 100000
-        && data.startDelayMs is int && data.startDelayMs >= 0 && data.startDelayMs <= 60000
-        && data.offsetAfterQrMs is int && data.offsetAfterQrMs >= 0 && data.offsetAfterQrMs <= 10000
-        && data.randomJitterPx is int && data.randomJitterPx >= 0 && data.randomJitterPx <= 50
-        && data.screenWidth is int && data.screenWidth >= 320 && data.screenWidth <= 4096
-        && data.screenHeight is int && data.screenHeight >= 480 && data.screenHeight <= 4096
-        && data.productCount is int && data.productCount >= 0 && data.productCount <= 5000
-        && data.rowStep is int && data.rowStep >= 1 && data.rowStep <= 100
-        && data.qtyStep is int && data.qtyStep >= 1 && data.qtyStep <= 1000
+        && data.intervalMs is number && data.intervalMs >= 200 && data.intervalMs <= 60000
+        && data.totalClicks is number && data.totalClicks >= 1 && data.totalClicks <= 100000
+        && data.startDelayMs is number && data.startDelayMs >= 0 && data.startDelayMs <= 60000
+        && data.offsetAfterQrMs is number && data.offsetAfterQrMs >= 0 && data.offsetAfterQrMs <= 10000
+        && data.randomJitterPx is number && data.randomJitterPx >= 0 && data.randomJitterPx <= 50
+        && data.screenWidth is number && data.screenWidth >= 320 && data.screenWidth <= 4096
+        && data.screenHeight is number && data.screenHeight >= 480 && data.screenHeight <= 4096
+        && data.productCount is number && data.productCount >= 0 && data.productCount <= 5000
+        && data.rowStep is number && data.rowStep >= 1 && data.rowStep <= 100
+        && data.qtyStep is number && data.qtyStep >= 1 && data.qtyStep <= 1000
         && data.repeatByQuantity is bool
         && data.points is list && data.points.size() >= 1 && data.points.size() <= 20
         && isValidTapPoint(data.points[0])
         && (!data.keys().hasAny(['apkRepo']) || isValidApkRepo(data.apkRepo))
         && (!data.keys().hasAny(['apkVersionName']) || isValidVersionName(data.apkVersionName))
-        && (!data.keys().hasAny(['apkVersionCode']) || (data.apkVersionCode is int && data.apkVersionCode >= 0 && data.apkVersionCode <= 100000))
+        && (!data.keys().hasAny(['apkVersionCode']) || (data.apkVersionCode is number && data.apkVersionCode >= 0 && data.apkVersionCode <= 100000))
         && (!data.keys().hasAny(['apkDownloadUrl']) || isValidHttpsUrlOrEmpty(data.apkDownloadUrl))
         && (!data.keys().hasAny(['items']) || (data.items is list && data.items.size() <= 500 && (data.items.size() == 0 || isValidProductItem(data.items[0]))))
         && (!data.keys().hasAny(['runnerConfig']) || isValidRunnerConfig(data.runnerConfig))
@@ -187,6 +187,18 @@ service cloud.firestore {
         && (!data.keys().hasAny(['lastQrSessionId']) || isValidSessionId(data.lastQrSessionId))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isChannelOwner() {
+      return isVerifiedUser() && existing().ownerId == request.auth.uid;
+    }
+
+    function isApprovedQrSession(sid, channelId) {
+      let sessionPath = /databases/$(database)/documents/qrLoginSessions/$(sid);
+      return isValidSessionId(sid)
+        && exists(sessionPath)
+        && get(sessionPath).data.channelId == channelId
+        && get(sessionPath).data.status == 'approved';
     }
 
     function isValidQrLoginSession(data) {
@@ -261,8 +273,7 @@ service cloud.firestore {
         && (
           // Action 1: Owner updates Auto Click timing, tap targets, product items, runner config & APK release metadata
           (
-            isVerifiedUser()
-            && existing().ownerId == request.auth.uid
+            isChannelOwner()
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'intervalMs', 'totalClicks', 'startDelayMs', 'offsetAfterQrMs',
               'randomJitterPx', 'screenWidth', 'screenHeight', 'productCount',
@@ -276,7 +287,6 @@ service cloud.firestore {
           // Action 2: Approved Mobile-QR Web session saves operational workspace edits back to the same channel
           (
             incoming().keys().hasAny(['lastQrSessionId'])
-            && isValidSessionId(incoming().lastQrSessionId)
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'intervalMs', 'totalClicks', 'startDelayMs', 'offsetAfterQrMs',
               'randomJitterPx', 'screenWidth', 'screenHeight', 'productCount',
@@ -284,9 +294,7 @@ service cloud.firestore {
               'items', 'runnerConfig', 'autoClickProfile', 'lastQrSessionId',
               'updatedAt'
             ])
-            && exists(/databases/$(database)/documents/qrLoginSessions/$(incoming().lastQrSessionId))
-            && get(/databases/$(database)/documents/qrLoginSessions/$(incoming().lastQrSessionId)).data.channelId == channelId
-            && get(/databases/$(database)/documents/qrLoginSessions/$(incoming().lastQrSessionId)).data.status == 'approved'
+            && isApprovedQrSession(incoming().lastQrSessionId, channelId)
           )
         );
 
