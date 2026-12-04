@@ -1,5 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Download, Printer } from 'lucide-react';
+import {
+  Download,
+  Minus,
+  Plus,
+  Printer,
+  SlidersHorizontal,
+} from 'lucide-react';
 import type { ProductItem, RunnerConfig } from '../types';
 import { buildQrPayload, downloadQrPng } from '../utils/qr';
 import { QrCanvas } from './QrCanvas';
@@ -16,9 +22,24 @@ interface LabelEntry {
   unitLabel: string;
 }
 
+type PaperSize = 'A4' | 'A5';
+type ColumnCount = 3 | 4 | 5;
+
+const COLUMN_CLASSES: Record<ColumnCount, string> = {
+  3: 'grid-cols-2 sm:grid-cols-3 print:grid-cols-3',
+  4: 'grid-cols-2 sm:grid-cols-4 print:grid-cols-4',
+  5: 'grid-cols-2 sm:grid-cols-5 print:grid-cols-5',
+};
+
 export function PrintGridView({ items, config }: PrintGridViewProps) {
   const [expandByQuantity, setExpandByQuantity] = useState(false);
-  const [labelQrSize, setLabelQrSize] = useState(140);
+  const [paperSize, setPaperSize] = useState<PaperSize>('A4');
+  const [columns, setColumns] = useState<ColumnCount>(4);
+  const [labelQrSize, setLabelQrSize] = useState(128);
+  const [showSku, setShowSku] = useState(true);
+  const [showName, setShowName] = useState(true);
+  const [showQuantity, setShowQuantity] = useState(true);
+  const [zoomPercent, setZoomPercent] = useState(100);
 
   const entries = useMemo<LabelEntry[]>(() => {
     const result: LabelEntry[] = [];
@@ -39,7 +60,12 @@ export function PrintGridView({ items, config }: PrintGridViewProps) {
           result.push({
             key: `${item.id}-${u}`,
             item,
-            payload: buildQrPayload(item, config.formatMode, config.delimiter, u),
+            payload: buildQrPayload(
+              item,
+              config.formatMode,
+              config.delimiter,
+              u
+            ),
             unitLabel: `${u}/${qty}`,
           });
         }
@@ -56,119 +82,333 @@ export function PrintGridView({ items, config }: PrintGridViewProps) {
   );
 
   return (
-    <div className="space-y-6">
-      {/* Toolbar */}
-      <div className="no-print bg-white rounded-xl border border-slate-200 p-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-base font-semibold text-slate-900">
-            In lưới tem mã QR
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-            Đang hiển thị {entries.length} tem QR
-            {expandByQuantity && totalRawExpanded > 300
-              ? ` (giới hạn 300 tem đầu trên tổng ${totalRawExpanded})`
-              : ''}
-          </p>
+    <div className="flex flex-col lg:flex-row items-start gap-5">
+      {/* Left Configuration Sidebar (Stitch 300px Print Studio Panel) */}
+      <aside className="no-print w-full lg:w-[300px] shrink-0 bg-white rounded-xl border border-[#c3c6d7] shadow-[0_1px_2px_rgba(19,27,46,0.04)] lg:sticky lg:top-[76px] overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#c3c6d7] flex items-center gap-2">
+          <SlidersHorizontal className="w-4 h-4 text-[#004ac6] shrink-0" />
+          <div>
+            <h1 className="font-display text-[15px] font-bold text-[#131b2e]">
+              Cấu hình trang in
+            </h1>
+            <p className="text-[11px] text-[#434655] tabular-nums">
+              {entries.length} tem QR sẵn sàng
+              {expandByQuantity && totalRawExpanded > 300
+                ? ` (giới hạn 300/${totalRawExpanded})`
+                : ''}
+            </p>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-            <button
-              type="button"
-              onClick={() => setExpandByQuantity(false)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                !expandByQuantity
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              1 tem / sản phẩm
-            </button>
-            <button
-              type="button"
-              onClick={() => setExpandByQuantity(true)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                expandByQuantity
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Nhân bản theo SL
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-slate-600 whitespace-nowrap">Cỡ QR:</span>
-            <input
-              type="range"
-              min={100}
-              max={200}
-              step={10}
-              value={labelQrSize}
-              onChange={(e) => setLabelQrSize(Number(e.target.value))}
-              className="precision-slider w-24"
-            />
-            <span className="text-xs font-mono tabular-nums text-slate-500 w-10">
-              {labelQrSize}px
+        <div className="p-5 space-y-5">
+          {/* Generation Mode */}
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold text-[#131b2e]">
+              Chế độ xuất tem
             </span>
+            <div className="grid grid-cols-2 gap-1 p-1 bg-[#eaedff] rounded-lg">
+              <button
+                type="button"
+                onClick={() => setExpandByQuantity(false)}
+                className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  !expandByQuantity
+                    ? 'bg-white text-[#004ac6] font-semibold shadow-xs'
+                    : 'text-[#434655] hover:text-[#131b2e]'
+                }`}
+              >
+                1 tem / SP
+              </button>
+              <button
+                type="button"
+                onClick={() => setExpandByQuantity(true)}
+                className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  expandByQuantity
+                    ? 'bg-white text-[#004ac6] font-semibold shadow-xs'
+                    : 'text-[#434655] hover:text-[#131b2e]'
+                }`}
+              >
+                Nhân bản SL
+              </button>
+            </div>
           </div>
 
-          <button
-            type="button"
-            disabled={entries.length === 0}
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            <span>In trang tem</span>
-          </button>
-        </div>
-      </div>
+          {/* Paper Size */}
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold text-[#131b2e]">
+              Khổ giấy
+            </span>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  { id: 'A4', sub: '210 × 297 mm' },
+                  { id: 'A5', sub: '148 × 210 mm' },
+                ] as { id: PaperSize; sub: string }[]
+              ).map((paper) => {
+                const active = paperSize === paper.id;
+                return (
+                  <button
+                    key={paper.id}
+                    type="button"
+                    onClick={() => setPaperSize(paper.id)}
+                    className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#dbe1ff]/50 border-[#004ac6] text-[#003ea8]'
+                        : 'bg-white border-[#c3c6d7] text-[#131b2e] hover:bg-[#f2f3ff]'
+                    }`}
+                  >
+                    <div className="font-mono text-xs font-bold">
+                      {paper.id}
+                    </div>
+                    <div className="text-[11px] text-[#434655] font-mono tabular-nums mt-0.5">
+                      {paper.sub}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-      {/* Grid */}
-      {entries.length === 0 ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-sm text-slate-500">
-          Chưa có mã sản phẩm nào để tạo lưới in QR. Hãy quay lại tab Trình chạy QR để nhập file Excel.
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-          {entries.map((entry) => (
-            <div
-              key={entry.key}
-              className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col items-center text-center break-inside-avoid"
-            >
-              <QrCanvas
-                value={entry.payload}
-                size={labelQrSize}
-                errorCorrectionLevel={config.errorCorrection}
-                showFrameGuides={false}
-              />
-              <div className="mt-3 font-mono text-sm font-semibold text-slate-900 break-all">
-                {entry.item.code}
-              </div>
-              {entry.item.name && (
-                <div className="text-xs text-slate-500 mt-0.5 line-clamp-1">
-                  {entry.item.name}
-                </div>
-              )}
-              <div className="mt-1.5 flex items-center justify-center gap-2 text-xs text-slate-500 font-mono tabular-nums">
-                <span>{entry.unitLabel}</span>
+          {/* Columns Selector */}
+          <div className="space-y-2">
+            <span className="block text-xs font-semibold text-[#131b2e]">
+              Số cột mỗi hàng
+            </span>
+            <div className="grid grid-cols-3 gap-1 p-1 bg-[#eaedff] rounded-lg">
+              {([3, 4, 5] as ColumnCount[]).map((col) => (
                 <button
+                  key={col}
                   type="button"
-                  onClick={() =>
-                    downloadQrPng(entry.payload, entry.item.code, config.errorCorrection)
-                  }
-                  className="no-print text-slate-400 hover:text-blue-700 transition-colors"
-                  title="Tải ảnh PNG"
-                  aria-label={`Tải PNG ${entry.item.code}`}
+                  onClick={() => setColumns(col)}
+                  className={`py-1.5 text-xs font-mono rounded-md transition-colors cursor-pointer ${
+                    columns === col
+                      ? 'bg-white text-[#004ac6] font-bold shadow-xs'
+                      : 'text-[#434655] hover:text-[#131b2e]'
+                  }`}
                 >
-                  <Download className="w-3.5 h-3.5" />
+                  {col} cột
                 </button>
+              ))}
+            </div>
+          </div>
+
+          {/* QR Size Slider + Input */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="print-qr-size"
+                className="text-xs font-semibold text-[#131b2e]"
+              >
+                Kích thước mã QR
+              </label>
+              <div className="flex items-center gap-1">
+                <input
+                  id="print-qr-size"
+                  type="number"
+                  min={80}
+                  max={200}
+                  step={4}
+                  value={labelQrSize}
+                  onChange={(e) => {
+                    const v = Number.parseInt(e.target.value, 10);
+                    if (!Number.isNaN(v)) {
+                      setLabelQrSize(Math.min(200, Math.max(80, v)));
+                    }
+                  }}
+                  className="w-16 h-7 px-2 text-right font-mono text-xs font-semibold tabular-nums bg-[#f2f3ff] border border-[#c3c6d7] rounded-md text-[#131b2e] focus:bg-white focus:outline-none focus:border-[#004ac6]"
+                />
+                <span className="text-[11px] font-mono text-[#737686]">px</span>
               </div>
             </div>
-          ))}
+            <input
+              type="range"
+              min={80}
+              max={200}
+              step={4}
+              value={labelQrSize}
+              onChange={(e) => setLabelQrSize(Number(e.target.value))}
+              aria-label="Kích thước mã QR in lưới"
+              className="precision-slider w-full"
+            />
+          </div>
+
+          {/* Label Metadata Toggles */}
+          <div className="space-y-2.5 pt-3 border-t border-[#c3c6d7]/70">
+            <span className="block text-xs font-semibold text-[#131b2e]">
+              Hiển thị trên mỗi tem
+            </span>
+
+            {[
+              { label: 'Mã sản phẩm (SKU)', checked: showSku, toggle: () => setShowSku((v) => !v) },
+              { label: 'Tên sản phẩm', checked: showName, toggle: () => setShowName((v) => !v) },
+              { label: 'Số lượng / Thứ tự', checked: showQuantity, toggle: () => setShowQuantity((v) => !v) },
+            ].map((row) => (
+              <div
+                key={row.label}
+                className="flex items-center justify-between gap-3"
+              >
+                <span className="text-xs text-[#434655]">{row.label}</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={row.checked}
+                  onClick={row.toggle}
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                    row.checked ? 'bg-[#2563eb]' : 'bg-[#c3c6d7]'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform ${
+                      row.checked ? 'translate-x-4.5' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {/* Primary Print Action */}
+          <div className="pt-2 space-y-2">
+            <button
+              type="button"
+              disabled={entries.length === 0}
+              onClick={() => window.print()}
+              className="w-full h-10 inline-flex items-center justify-center gap-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] disabled:opacity-40 rounded-lg transition-colors shadow-xs cursor-pointer"
+            >
+              <Printer className="w-4 h-4" />
+              <span>In ngay ({entries.length} tem)</span>
+            </button>
+            <p className="text-[11px] text-[#737686] leading-relaxed">
+              Mẹo: Trong hộp thoại in của trình duyệt, chọn đúng khổ giấy{' '}
+              <strong className="font-mono text-[#131b2e]">{paperSize}</strong>{' '}
+              và tắt mục Đầu trang/Chân trang để tem căn đều mép.
+            </p>
+          </div>
         </div>
-      )}
+      </aside>
+
+      {/* Right Live Paper Sheet Preview */}
+      <div className="flex-1 min-w-0 w-full space-y-4">
+        {/* Preview Controls Bar */}
+        <div
+          id="zoom-controls"
+          className="no-print bg-white rounded-xl border border-[#c3c6d7] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-[0_1px_2px_rgba(19,27,46,0.04)]"
+        >
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[#434655] tabular-nums">
+            <span className="font-semibold text-[#131b2e]">
+              Xem trước bản in
+            </span>
+            <span aria-hidden="true" className="text-[#c3c6d7]">·</span>
+            <span className="font-mono">Khổ {paperSize}</span>
+            <span aria-hidden="true" className="text-[#c3c6d7]">·</span>
+            <span className="font-mono">{columns} cột</span>
+            <span aria-hidden="true" className="text-[#c3c6d7]">·</span>
+            <span className="font-mono">{entries.length} tem</span>
+          </div>
+
+          <div className="flex items-center gap-1 bg-[#f2f3ff] border border-[#c3c6d7] rounded-lg p-0.5">
+            <button
+              type="button"
+              onClick={() => setZoomPercent((z) => Math.max(70, z - 10))}
+              disabled={zoomPercent <= 70}
+              className="w-7 h-7 inline-flex items-center justify-center rounded-md text-[#434655] hover:bg-white hover:text-[#131b2e] disabled:opacity-40 transition-colors cursor-pointer"
+              aria-label="Thu nhỏ bản xem trước"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoomPercent(100)}
+              className="px-2 h-7 text-xs font-mono font-semibold tabular-nums text-[#131b2e] hover:bg-white rounded-md transition-colors cursor-pointer"
+              title="Đặt lại mức phóng 100%"
+            >
+              {zoomPercent}%
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoomPercent((z) => Math.min(120, z + 10))}
+              disabled={zoomPercent >= 120}
+              className="w-7 h-7 inline-flex items-center justify-center rounded-md text-[#434655] hover:bg-white hover:text-[#131b2e] disabled:opacity-40 transition-colors cursor-pointer"
+              aria-label="Phóng to bản xem trước"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Paper Sheet Backdrop */}
+        {entries.length === 0 ? (
+          <div className="bg-white rounded-xl border border-[#c3c6d7] p-14 text-center">
+            <p className="font-display text-base font-bold text-[#131b2e]">
+              Chưa có mã sản phẩm để in lưới
+            </p>
+            <p className="text-xs text-[#434655] mt-1.5">
+              Hãy quay lại tab Trình chạy QR để nhập file Excel hoặc dán danh sách mã sản phẩm.
+            </p>
+          </div>
+        ) : (
+          <div className="bg-[#eaedff]/55 border border-[#c3c6d7]/80 rounded-xl p-4 sm:p-8 overflow-x-auto flex justify-center print:bg-white print:border-0 print:p-0">
+            <div
+              id="paper-sheet"
+              style={{
+                transform: zoomPercent === 100 ? undefined : `scale(${zoomPercent / 100})`,
+              }}
+              className={`w-full bg-white border border-[#c3c6d7] shadow-[0_14px_34px_-10px_rgba(19,27,46,0.14)] rounded-sm p-5 sm:p-7 origin-top transition-transform ${
+                paperSize === 'A4' ? 'max-w-[820px]' : 'max-w-[580px]'
+              }`}
+            >
+              <div className={`grid gap-3.5 ${COLUMN_CLASSES[columns]}`}>
+                {entries.map((entry) => (
+                  <div
+                    key={entry.key}
+                    className="group relative bg-white rounded-lg border border-dashed border-[#c3c6d7] p-3 flex flex-col items-center text-center break-inside-avoid"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadQrPng(
+                          entry.payload,
+                          entry.item.code,
+                          config.errorCorrection
+                        )
+                      }
+                      className="no-print absolute top-2 right-2 p-1 rounded-md text-[#737686] opacity-0 group-hover:opacity-100 hover:text-[#004ac6] hover:bg-[#f2f3ff] transition-all cursor-pointer"
+                      title="Tải ảnh PNG"
+                      aria-label={`Tải PNG ${entry.item.code}`}
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                    </button>
+
+                    <QrCanvas
+                      value={entry.payload}
+                      size={labelQrSize}
+                      errorCorrectionLevel={config.errorCorrection}
+                      showFrameGuides={false}
+                    />
+
+                    {showSku && (
+                      <div className="mt-2.5 font-mono text-xs font-bold text-[#131b2e] break-all leading-tight">
+                        {entry.item.code}
+                      </div>
+                    )}
+
+                    {showName && entry.item.name && (
+                      <div className="text-[11px] text-[#434655] mt-0.5 line-clamp-1">
+                        {entry.item.name}
+                      </div>
+                    )}
+
+                    {showQuantity && (
+                      <div className="mt-1 text-[11px] font-mono tabular-nums text-[#737686]">
+                        {entry.unitLabel}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

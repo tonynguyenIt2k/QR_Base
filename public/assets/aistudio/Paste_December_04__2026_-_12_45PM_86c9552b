@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+
+<html lang="vi"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Auto Click APK — QRBatch</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "outline": "#737686",
+            "primary-fixed-dim": "#b4c5ff",
+            "tertiary-container": "#996100",
+            "on-tertiary-container": "#ffeedd",
+            "secondary-container": "#6cf8bb",
+            "on-secondary-container": "#00714d",
+            "on-background": "#131b2e",
+            "surface-container-highest": "#dae2fd",
+            "on-primary-fixed-variant": "#003ea8",
+            "primary-fixed": "#dbe1ff",
+            "error": "#ba1a1a",
+            "on-primary-container": "#eeefff",
+            "background": "#faf8ff",
+            "surface-container-low": "#f2f3ff",
+            "secondary-fixed": "#6ffbbe",
+            "on-primary-fixed": "#00174b",
+            "on-secondary": "#ffffff",
+            "surface-variant": "#dae2fd",
+            "on-surface": "#131b2e",
+            "on-secondary-fixed": "#002113",
+            "inverse-on-surface": "#eef0ff",
+            "error-container": "#ffdad6",
+            "primary-container": "#2563eb",
+            "surface-container": "#eaedff",
+            "surface-tint": "#0053db",
+            "inverse-surface": "#283044",
+            "on-tertiary-fixed": "#2a1700",
+            "surface-bright": "#faf8ff",
+            "on-tertiary-fixed-variant": "#653e00",
+            "primary": "#004ac6",
+            "on-surface-variant": "#434655",
+            "tertiary-fixed-dim": "#ffb95f",
+            "surface": "#faf8ff",
+            "on-primary": "#ffffff",
+            "surface-dim": "#d2d9f4",
+            "surface-container-high": "#e2e7ff",
+            "secondary": "#006c49",
+            "surface-container-lowest": "#ffffff",
+            "on-tertiary": "#ffffff",
+            "on-secondary-fixed-variant": "#005236",
+            "secondary-fixed-dim": "#4edea3",
+            "outline-variant": "#c3c6d7",
+            "tertiary": "#784b00",
+            "on-error": "#ffffff",
+            "on-error-container": "#93000a",
+            "inverse-primary": "#b4c5ff",
+            "tertiary-fixed": "#ffddb8"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-xl": "2rem",
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem",
+            "space-md": "1rem",
+            "gutter": "1rem",
+            "space-sm": "0.5rem",
+            "margin": "1.5rem"
+          },
+          "fontFamily": {
+            "body-md": ["Inter"],
+            "mono-sm": ["JetBrains Mono"],
+            "label-md": ["Inter"],
+            "label-sm": ["Inter"],
+            "headline-lg": ["Plus Jakarta Sans"],
+            "mono-md": ["JetBrains Mono"],
+            "title-md": ["Inter"],
+            "headline-md": ["Plus Jakarta Sans"],
+            "body-lg": ["Inter"],
+            "body-sm": ["Inter"],
+            "headline-sm": ["Plus Jakarta Sans"],
+            "title-sm": ["Inter"]
+          },
+          "fontSize": {
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "mono-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "label-sm": ["11px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600" }],
+            "headline-lg": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "mono-md": ["13px", { "lineHeight": "18px", "fontWeight": "500" }],
+            "title-md": ["16px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "headline-md": ["22px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "title-sm": ["14px", { "lineHeight": "20px", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .coord-grid {
+      background-image:
+        linear-gradient(to right, rgba(195, 198, 215, 0.35) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(195, 198, 215, 0.35) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .pin-draggable {
+      touch-action: none;
+      user-select: none;
+    }
+  </style>
+</head>
+<body class="bg-surface-container-low text-on-surface font-body-md text-body-md min-h-screen antialiased">
+<!-- TopNavBar -->
+<header class="sticky top-0 w-full h-14 z-50 bg-surface-container-lowest/90 dark:bg-inverse-surface/90 backdrop-blur-md border-b border-outline-variant dark:border-outline">
+<div class="flex justify-between items-center w-full max-w-[1440px] mx-auto px-6 h-full">
+<!-- Brand Logo -->
+<a class="flex items-center gap-2.5 shrink-0" href="#">
+<div class="w-7 h-7 rounded-xl bg-primary-container flex items-center justify-center text-on-primary">
+<span class="material-symbols-outlined text-[18px]">qr_code_scanner</span>
+</div>
+<span class="font-headline-sm text-headline-sm text-on-surface dark:text-inverse-on-surface tracking-tight">QRBatch</span>
+</a>
+<!-- 4 Centered Navigation Tabs -->
+<nav aria-label="Điều hướng chính" class="hidden md:flex items-center gap-6 h-full">
+<a class="h-full flex items-center px-1 text-on-surface-variant dark:text-surface-variant font-body-md text-body-md hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">Trình chạy QR</a>
+<a class="h-full flex items-center px-1 text-on-surface-variant dark:text-surface-variant font-body-md text-body-md hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">In lưới QR</a>
+<a aria-current="page" class="h-full flex items-center px-1 border-b-2 border-primary dark:border-inverse-primary text-primary dark:text-inverse-primary font-title-sm text-title-sm hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">Auto Click APK</a>
+<a class="h-full flex items-center px-1 text-on-surface-variant dark:text-surface-variant font-body-md text-body-md hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">Tài khoản &amp; Đồng bộ</a>
+</nav>
+<!-- Compact Account & Sync Status Button -->
+<button class="flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-surface-container-lowest border border-outline-variant hover:bg-surface-container-low transition-colors duration-150 active:scale-95 transition-transform" type="button">
+<span class="relative flex h-2 w-2">
+<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-secondary opacity-75"></span>
+<span class="relative inline-flex rounded-full h-2 w-2 bg-secondary"></span>
+</span>
+<span class="font-label-md text-label-md text-on-secondary-container">Đã đồng bộ</span>
+<span class="font-mono-sm text-mono-sm text-on-surface-variant tabular-nums">12ms</span>
+<span class="h-4 w-px bg-outline-variant"></span>
+<img alt="Ảnh đại diện người dùng QRBatch" class="w-6 h-6 rounded-full object-cover border border-outline-variant" data-alt="A clean, minimalist corporate headshot avatar of a Vietnamese warehouse operations manager in his early thirties, wearing a crisp dark navy polo shirt against a soft neutral light-gray studio background. High-key studio lighting, sharp focus, modern B2B SaaS profile aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuB2WD8eVbfEAkQTvOhnjGMEguGvTI1euJGKCUWVpnQvckKwIflD_lrbA0llJij4ATsmBUCFvBbYdaKGldajcvPrt-F2hxyHEoOD4JmUQX-oHO_5KzN-dBAzAxoZlAgYqTUQRQ3ob3e1dA6Ois6RacNtseo9Lcp1PAYPElGJ-it7Hm-ZrDhE3IQBnei_sqF5BDO7i6ZZETDx4_65X3OVj-IIL6U24bXEfTaQfPfdTFg"/>
+<span class="hidden lg:inline font-body-sm text-body-sm text-on-surface">ops@qrbatch.vn</span>
+</button>
+</div>
+</header>
+<!-- Main Workspace -->
+<main class="w-full max-w-[1440px] mx-auto px-6 py-6">
+<!-- Workspace Header -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+<div>
+<div class="flex items-center gap-2.5">
+<h1 class="font-headline-md text-headline-md text-on-surface">Auto Click APK</h1>
+<span class="px-2 py-0.5 rounded-lg bg-primary-fixed text-on-primary-fixed-variant font-label-sm text-label-sm">Tap Point Mapper</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">Thiết lập tọa độ chạm tự động trên thiết bị Android và đồng bộ chu kỳ quét mã QRBatch.</p>
+</div>
+<div class="flex items-center gap-2">
+<button class="h-9 px-3.5 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface font-title-sm text-title-sm hover:bg-surface-container-low transition-colors duration-150 flex items-center gap-1.5" id="reset-pins-btn" type="button">
+<span class="material-symbols-outlined text-[18px]">restart_alt</span>
+<span>Đặt lại tọa độ</span>
+</button>
+<button class="h-9 px-3.5 rounded-xl bg-primary-container text-on-primary font-title-sm text-title-sm hover:bg-primary transition-colors duration-150 flex items-center gap-1.5" id="save-config-btn" type="button">
+<span class="material-symbols-outlined text-[18px]">save</span>
+<span>Lưu cấu hình</span>
+</button>
+</div>
+</div>
+<!-- Two-Column Grid -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+<!-- Left Side: Interactive Android Phone Frame Preview (5 cols) -->
+<section class="lg:col-span-5 bg-surface-container-lowest border border-outline-variant rounded-xl p-6 flex flex-col items-center">
+<div class="w-full flex items-center justify-between mb-4">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-primary">smartphone</span>
+<h2 class="font-title-sm text-title-sm text-on-surface">Mô phỏng màn hình Android</h2>
+</div>
+<span class="font-mono-sm text-mono-sm text-on-surface-variant tabular-nums">1080 × 2400 px</span>
+</div>
+<!-- Phone Bezel -->
+<div class="relative w-[300px] sm:w-[320px] h-[600px] rounded-[36px] border-[8px] border-inverse-surface bg-surface-container-low shadow-sm overflow-hidden flex flex-col">
+<!-- Status Bar / Notch -->
+<div class="h-7 bg-surface-container-lowest border-b border-outline-variant px-5 flex items-center justify-between shrink-0 z-10">
+<span class="font-mono-sm text-mono-sm text-on-surface tabular-nums">09:41</span>
+<div class="w-16 h-3.5 bg-inverse-surface rounded-full"></div>
+<div class="flex items-center gap-1 text-on-surface">
+<span class="material-symbols-outlined text-[14px]">wifi</span>
+<span class="material-symbols-outlined text-[14px]">battery_full</span>
+</div>
+</div>
+<!-- Interactive Touch Coordinate Grid -->
+<div class="relative flex-1 coord-grid bg-surface-container-lowest overflow-hidden cursor-crosshair" id="phone-screen">
+<!-- Subtle App Mockup Background -->
+<div class="absolute inset-x-4 top-4 p-3 rounded-xl bg-surface-container-low border border-outline-variant/60 pointer-events-none">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant">PHIÊN QUÉT #QR-8842</span>
+<span class="px-1.5 py-0.5 rounded bg-secondary-container/40 text-on-secondary-container font-label-sm text-label-sm">Sẵn sàng</span>
+</div>
+<div class="mt-2 h-2 w-2/3 rounded bg-surface-container-highest"></div>
+</div>
+<div class="absolute inset-x-4 bottom-20 p-3 rounded-xl bg-surface-container-low border border-outline-variant/60 pointer-events-none flex items-center justify-between">
+<div class="space-y-1.5 w-1/2">
+<div class="h-2.5 w-full rounded bg-surface-container-highest"></div>
+<div class="h-2 w-3/4 rounded bg-surface-container-high"></div>
+</div>
+<div class="h-8 w-20 rounded-xl bg-primary-fixed border border-primary/20"></div>
+</div>
+<!-- Draggable Pins Container -->
+<div class="absolute inset-0" id="pins-layer"></div>
+</div>
+<!-- Android Navigation Bar -->
+<div class="h-10 bg-surface-container-lowest border-t border-outline-variant flex items-center justify-around px-8 shrink-0 text-on-surface-variant">
+<span class="material-symbols-outlined text-[18px]">arrow_back_ios</span>
+<span class="material-symbols-outlined text-[18px]">radio_button_unchecked</span>
+<span class="material-symbols-outlined text-[18px]">crop_square</span>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-4 text-center">
+          Kéo thả các điểm chạm (<span class="font-mono-sm text-mono-sm text-primary">1, 2, 3...</span>) trực tiếp trên màn hình để căn chỉnh tọa độ.
+        </p>
+</section>
+<!-- Right Side: Editors & Controls (7 cols) -->
+<div class="lg:col-span-7 flex flex-col gap-6">
+<!-- 1. Tap Points List Editor Card -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+<div class="px-5 py-4 border-b border-outline-variant flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-primary">touch_app</span>
+<h2 class="font-title-md text-title-md text-on-surface">Danh sách điểm chạm (Tap Points)</h2>
+</div>
+<button class="h-8 px-3 rounded-xl bg-primary-fixed text-on-primary-fixed-variant font-title-sm text-title-sm hover:bg-primary-fixed-dim/50 transition-colors duration-150 flex items-center gap-1" id="add-pin-btn" type="button">
+<span class="material-symbols-outlined text-[16px]">add</span>
+<span>Thêm điểm</span>
+</button>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="border-b border-outline-variant bg-surface-container-low/60 text-on-surface-variant font-label-md text-label-md">
+<th class="py-2.5 px-4 w-12 text-center">#</th>
+<th class="py-2.5 px-3">Nhãn thao tác</th>
+<th class="py-2.5 px-3 w-24">X (%)</th>
+<th class="py-2.5 px-3 w-24">Y (%)</th>
+<th class="py-2.5 px-3 w-28">Giữ (ms)</th>
+<th class="py-2.5 px-3 w-28">Trễ (ms)</th>
+<th class="py-2.5 px-4 w-14 text-right">Xóa</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant" id="tap-points-tbody">
+<!-- Rows rendered by JS -->
+</tbody>
+</table>
+</div>
+</section>
+<!-- 2. Timing Sync Card -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-5">
+<div class="flex items-center justify-between pb-4 border-b border-outline-variant">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-secondary">sync</span>
+<div>
+<h2 class="font-title-md text-title-md text-on-surface">Đồng bộ thời gian &amp; Chu kỳ QR</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Tự động kích hoạt chuỗi chạm ngay sau khi Trình chạy QR chuyển mã.</p>
+</div>
+</div>
+<!-- Toggle Switch -->
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" id="sync-qr-toggle" type="checkbox"/>
+<div class="w-10 h-5 bg-surface-container-highest peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-5 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-surface-container-lowest after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-container"></div>
+</label>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4">
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-1.5" for="start-delay">Độ trễ khởi động (ms)</label>
+<input class="w-full h-9 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant font-mono-md text-mono-md text-on-surface tabular-nums focus:outline-none focus:ring-2 focus:ring-primary-container focus:border-primary-container" id="start-delay" type="number" value="350"/>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-1.5" for="offset-after-qr">Bù trễ sau QR (ms)</label>
+<input class="w-full h-9 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant font-mono-md text-mono-md text-on-surface tabular-nums focus:outline-none focus:ring-2 focus:ring-primary-container focus:border-primary-container" id="offset-after-qr" type="number" value="180"/>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-1.5" for="random-jitter">Độ lệch ngẫu nhiên (px)</label>
+<input class="w-full h-9 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant font-mono-md text-mono-md text-on-surface tabular-nums focus:outline-none focus:ring-2 focus:ring-primary-container focus:border-primary-container" id="random-jitter" type="number" value="4"/>
+</div>
+</div>
+</section>
+<!-- 3. Compact "Cập nhật & Tải APK" Card -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-5">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+<div class="flex-1 space-y-3">
+<div class="flex items-center gap-2.5">
+<h2 class="font-title-md text-title-md text-on-surface">Cập nhật &amp; Tải APK</h2>
+<span class="px-2 py-0.5 rounded-lg bg-secondary-container/40 text-on-secondary-container font-mono-sm text-mono-sm font-medium">v1.8.1</span>
+<span class="px-2 py-0.5 rounded-lg bg-primary-fixed text-on-primary-fixed-variant font-label-sm text-label-sm">Bản mới nhất</span>
+</div>
+<div class="flex items-center gap-2">
+<div class="relative flex-1">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2">code</span>
+<input aria-label="GitHub Repository" class="w-full h-9 pl-9 pr-3 rounded-xl bg-surface-container-low border border-outline-variant font-mono-sm text-mono-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container" type="text" value="tonynguyenit2k/autoclick"/>
+</div>
+</div>
+</div>
+<div class="shrink-0 flex sm:flex-col items-end justify-end gap-2">
+<button class="h-10 px-5 rounded-xl bg-primary-container text-on-primary font-title-sm text-title-sm hover:bg-primary transition-colors duration-150 flex items-center gap-2 active:scale-95 transition-transform" id="download-apk-btn" type="button">
+<span class="material-symbols-outlined text-[20px]">download</span>
+<span>Tải APK</span>
+</button>
+<span class="font-mono-sm text-mono-sm text-on-surface-variant">Android 8.0+ • 14.2 MB</span>
+</div>
+</div>
+</section>
+</div>
+</div>
+</main>
+<script>
+    const initialPins = [
+      { id: 1, label: 'Chạm nút Xác nhận', x: 76.5, y: 82.0, hold: 60, delay: 250, color: 'cobalt' },
+      { id: 2, label: 'Chọn ô Nhập mã', x: 32.0, y: 24.5, hold: 45, delay: 400, color: 'emerald' },
+      { id: 3, label: 'Gửi đơn kho', x: 50.0, y: 64.0, hold: 80, delay: 300, color: 'cobalt' }
+    ];
+
+    let pins = JSON.parse(JSON.stringify(initialPins));
+    const phoneScreen = document.getElementById('phone-screen');
+    const pinsLayer = document.getElementById('pins-layer');
+    const tbody = document.getElementById('tap-points-tbody');
+
+    function renderAll() {
+      renderPins();
+      renderTable();
+    }
+
+    function renderPins() {
+      pinsLayer.innerHTML = '';
+      pins.forEach((pin, index) => {
+        const num = index + 1;
+        const isCobalt = pin.color === 'cobalt';
+        const bgClass = isCobalt ? 'bg-primary-container text-on-primary' : 'bg-secondary text-on-secondary';
+        const ringClass = isCobalt ? 'ring-primary-container/25' : 'ring-secondary/25';
+
+        const el = document.createElement('div');
+        el.className = 'pin-draggable absolute -translate-x-1/2 -translate-y-1/2 cursor-grab active:cursor-grabbing group z-20';
+        el.style.left = pin.x + '%';
+        el.style.top = pin.y + '%';
+        el.dataset.index = index;
+
+        el.innerHTML = `
+          <div class="flex flex-col items-center">
+            <div class="w-7 h-7 rounded-full ${bgClass} ring-4 ${ringClass} flex items-center justify-center font-mono-md text-mono-md shadow-sm">
+              ${num}
+            </div>
+            <div class="mt-1 px-1.5 py-0.5 rounded bg-inverse-surface/90 text-inverse-on-surface font-mono-sm text-mono-sm tabular-nums whitespace-nowrap pointer-events-none">
+              ${pin.x.toFixed(1)}% , ${pin.y.toFixed(1)}%
+            </div>
+          </div>
+        `;
+
+        el.addEventListener('pointerdown', startDrag);
+        pinsLayer.appendChild(el);
+      });
+    }
+
+    function renderTable() {
+      tbody.innerHTML = '';
+      pins.forEach((pin, index) => {
+        const num = index + 1;
+        const isCobalt = pin.color === 'cobalt';
+        const badgeClass = isCobalt
+          ? 'bg-primary-container text-on-primary'
+          : 'bg-secondary text-on-secondary';
+
+        const tr = document.createElement('tr');
+        tr.className = 'h-11 hover:bg-surface-container-low/50 transition-colors duration-150';
+        tr.innerHTML = `
+          <td class="py-2 px-4 text-center">
+            <span class="inline-flex items-center justify-center w-6 h-6 rounded-full ${badgeClass} font-mono-sm text-mono-sm">${num}</span>
+          </td>
+          <td class="py-2 px-3">
+            <input type="text" value="${pin.label}" data-field="label" data-index="${index}"
+              class="w-full h-8 px-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant font-body-sm text-body-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container">
+          </td>
+          <td class="py-2 px-3">
+            <input type="number" step="0.5" min="0" max="100" value="${pin.x.toFixed(1)}" data-field="x" data-index="${index}"
+              class="w-full h-8 px-2 rounded-lg bg-surface-container-lowest border border-outline-variant font-mono-sm text-mono-sm text-on-surface tabular-nums focus:outline-none focus:ring-2 focus:ring-primary-container">
+          </td>
+          <td class="py-2 px-3">
+            <input type="number" step="0.5" min="0" max="100" value="${pin.y.toFixed(1)}" data-field="y" data-index="${index}"
+              class="w-full h-8 px-2 rounded-lg bg-surface-container-lowest border border-outline-variant font-mono-sm text-mono-sm text-on-surface tabular-nums focus:outline-none focus:ring-2 focus:ring-primary-container">
+          </td>
+          <td class="py-2 px-3">
+            <input type="number" step="10" min="10" value="${pin.hold}" data-field="hold" data-index="${index}"
+              class="w-full h-8 px-2 rounded-lg bg-surface-container-lowest border border-outline-variant font-mono-sm text-mono-sm text-on-surface tabular-nums focus:outline-none focus:ring-2 focus:ring-primary-container">
+          </td>
+          <td class="py-2 px-3">
+            <input type="number" step="10" min="0" value="${pin.delay}" data-field="delay" data-index="${index}"
+              class="w-full h-8 px-2 rounded-lg bg-surface-container-lowest border border-outline-variant font-mono-sm text-mono-sm text-on-surface tabular-nums focus:outline-none focus:ring-2 focus:ring-primary-container">
+          </td>
+          <td class="py-2 px-4 text-right">
+            <button type="button" data-delete="${index}" class="p-1 rounded-lg text-on-surface-variant hover:text-error hover:bg-error-container/40 transition-colors duration-150" title="Xóa điểm chạm">
+              <span class="material-symbols-outlined text-[18px]">delete</span>
+            </button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      tbody.querySelectorAll('input').forEach(input => {
+        input.addEventListener('input', (e) => {
+          const idx = Number(e.target.dataset.index);
+          const field = e.target.dataset.field;
+          if (field === 'label') {
+            pins[idx].label = e.target.value;
+          } else {
+            let val = parseFloat(e.target.value) || 0;
+            if (field === 'x' || field === 'y') {
+              val = Math.max(0, Math.min(100, val));
+            }
+            pins[idx][field] = val;
+            renderPins();
+          }
+        });
+      });
+
+      tbody.querySelectorAll('[data-delete]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const idx = Number(e.currentTarget.dataset.delete);
+          pins.splice(idx, 1);
+          renderAll();
+        });
+      });
+    }
+
+    let draggingIndex = null;
+
+    function startDrag(e) {
+      e.preventDefault();
+      draggingIndex = Number(e.currentTarget.dataset.index);
+      window.addEventListener('pointermove', onDrag);
+      window.addEventListener('pointerup', stopDrag);
+    }
+
+    function onDrag(e) {
+      if (draggingIndex === null) return;
+      const rect = phoneScreen.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / rect.width) * 100;
+      const y = ((e.clientY - rect.top) / rect.height) * 100;
+      pins[draggingIndex].x = Math.max(4, Math.min(96, x));
+      pins[draggingIndex].y = Math.max(4, Math.min(96, y));
+      renderAll();
+    }
+
+    function stopDrag() {
+      draggingIndex = null;
+      window.removeEventListener('pointermove', onDrag);
+      window.removeEventListener('pointerup', stopDrag);
+    }
+
+    document.getElementById('add-pin-btn').addEventListener('click', () => {
+      const nextColor = pins.length % 2 === 0 ? 'cobalt' : 'emerald';
+      pins.push({
+        id: Date.now(),
+        label: `Điểm chạm ${pins.length + 1}`,
+        x: 50.0,
+        y: 50.0,
+        hold: 50,
+        delay: 200,
+        color: nextColor
+      });
+      renderAll();
+    });
+
+    document.getElementById('reset-pins-btn').addEventListener('click', () => {
+      pins = JSON.parse(JSON.stringify(initialPins));
+      renderAll();
+    });
+
+    renderAll();
+  </script>
+</body></html>

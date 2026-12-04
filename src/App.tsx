@@ -557,13 +557,13 @@ export default function App() {
         autoClickProfile?: AutoClickProfile;
         apkRepo?: string;
       }
-    ): Promise<void> => {
+    ): Promise<boolean> => {
       if (
         activeSyncUidRef.current !== uid ||
         !auth.currentUser ||
         auth.currentUser.uid !== uid
       ) {
-        return;
+        return false;
       }
 
       const cur = latestStateRef.current;
@@ -646,6 +646,7 @@ export default function App() {
         });
       };
 
+      let succeeded = false;
       const runPush = (async () => {
         try {
           let finalChannel = targetChannelId;
@@ -693,6 +694,7 @@ export default function App() {
           });
           setLastSyncedAt(Date.now());
           setCloudSyncStatus('synced');
+          succeeded = true;
         } catch (err) {
           if (
             activeSyncUidRef.current !== uid ||
@@ -716,6 +718,7 @@ export default function App() {
           inFlightWorkspacePushRef.current = null;
         }
       }
+      return succeeded;
     },
     []
   );
@@ -1609,13 +1612,15 @@ export default function App() {
     const nextChannel = generateSyncChannelId();
     setSyncChannelId(nextChannel);
     if (authUser && hydratedUid === authUser.uid) {
-      await pushWorkspaceToFirebase(authUser.uid, nextChannel);
-      try {
-        await deleteSyncChannel(oldChannel);
-      } catch {
-        // Ignore cleanup failure for non-existent old channel
+      const ok = await pushWorkspaceToFirebase(authUser.uid, nextChannel);
+      if (ok) {
+        try {
+          await deleteSyncChannel(oldChannel);
+        } catch {
+          // Ignore cleanup failure for non-existent old channel
+        }
+        setStatusNote('Đã tạo mã kênh đồng bộ Firebase mới.');
       }
-      setStatusNote('Đã tạo mã kênh đồng bộ Firebase mới.');
     }
   }, [syncChannelId, authUser, hydratedUid, pushWorkspaceToFirebase]);
 
@@ -2103,7 +2108,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+    <div className="min-h-screen flex flex-col bg-[#faf8ff] text-[#131b2e]">
       {/* Hidden Global Excel File Input */}
       <input
         ref={fileInputRef}
@@ -2113,28 +2118,35 @@ export default function App() {
         className="hidden"
       />
 
-      {/* Strict 3-Zone Top Bar Contract */}
-      <header className="no-print sticky top-0 z-30 bg-white border-b border-slate-200">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+      {/* Stitch 3-Zone Top Navigation Bar */}
+      <header className="no-print sticky top-0 z-40 h-14 bg-white/90 backdrop-blur-md border-b border-[#c3c6d7]">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-full flex items-center justify-between gap-4">
+          {/* Left: Brand Identity */}
           <button
             type="button"
             onClick={() => setActiveView('runner')}
-            className="text-lg font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-2.5 shrink-0 cursor-pointer group"
           >
-            QRBatch
+            <span className="w-7 h-7 rounded-lg bg-[#2563eb] group-hover:bg-[#004ac6] transition-colors flex items-center justify-center text-white shadow-xs">
+              <QrCode className="w-4 h-4" />
+            </span>
+            <span className="font-display text-[17px] font-bold tracking-tight text-[#131b2e] whitespace-nowrap">
+              QRBatch
+            </span>
           </button>
 
+          {/* Center: Navigation Tabs */}
           <nav
             aria-label="Điều hướng chính"
-            className="flex items-center gap-6 text-sm font-medium overflow-x-auto"
+            className="flex items-center gap-5 sm:gap-7 h-full overflow-x-auto no-scrollbar"
           >
             <button
               type="button"
               onClick={() => setActiveView('runner')}
-              className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`h-full flex items-center border-b-2 text-[13.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeView === 'runner'
-                  ? 'border-blue-700 text-slate-900'
-                  : 'border-transparent text-slate-500 hover:text-slate-900'
+                  ? 'border-[#004ac6] text-[#004ac6] font-semibold'
+                  : 'border-transparent text-[#434655] font-medium hover:text-[#131b2e]'
               }`}
             >
               Trình chạy QR
@@ -2145,10 +2157,10 @@ export default function App() {
                 setIsPlaying(false);
                 setActiveView('print');
               }}
-              className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`h-full flex items-center border-b-2 text-[13.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeView === 'print'
-                  ? 'border-blue-700 text-slate-900'
-                  : 'border-transparent text-slate-500 hover:text-slate-900'
+                  ? 'border-[#004ac6] text-[#004ac6] font-semibold'
+                  : 'border-transparent text-[#434655] font-medium hover:text-[#131b2e]'
               }`}
             >
               In lưới QR
@@ -2159,10 +2171,10 @@ export default function App() {
                 setIsPlaying(false);
                 setActiveView('autoclick');
               }}
-              className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`h-full flex items-center border-b-2 text-[13.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeView === 'autoclick'
-                  ? 'border-blue-700 text-slate-900'
-                  : 'border-transparent text-slate-500 hover:text-slate-900'
+                  ? 'border-[#004ac6] text-[#004ac6] font-semibold'
+                  : 'border-transparent text-[#434655] font-medium hover:text-[#131b2e]'
               }`}
             >
               Auto Click APK
@@ -2173,10 +2185,10 @@ export default function App() {
                 setIsPlaying(false);
                 setActiveView('account');
               }}
-              className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`h-full flex items-center border-b-2 text-[13.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeView === 'account'
-                  ? 'border-blue-700 text-slate-900'
-                  : 'border-transparent text-slate-500 hover:text-slate-900'
+                  ? 'border-[#004ac6] text-[#004ac6] font-semibold'
+                  : 'border-transparent text-[#434655] font-medium hover:text-[#131b2e]'
               }`}
             >
               Tài khoản & Đồng bộ
@@ -2187,17 +2199,18 @@ export default function App() {
                 setIsPlaying(false);
                 setActiveView('guide');
               }}
-              className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`h-full flex items-center border-b-2 text-[13.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeView === 'guide'
-                  ? 'border-blue-700 text-slate-900'
-                  : 'border-transparent text-slate-500 hover:text-slate-900'
+                  ? 'border-[#004ac6] text-[#004ac6] font-semibold'
+                  : 'border-transparent text-[#434655] font-medium hover:text-[#131b2e]'
               }`}
             >
               Hướng dẫn
             </button>
           </nav>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          {/* Right: Sync Status & Account Trigger */}
+          <div className="flex items-center gap-2 shrink-0">
             {authUser ? (
               <button
                 type="button"
@@ -2206,20 +2219,32 @@ export default function App() {
                   setActiveView('account');
                 }}
                 title={`Đang đồng bộ Firebase (${authUser.email ?? 'Tài khoản'}) — Mở trang Tài khoản & Đồng bộ`}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/80 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-2 px-2.5 py-1.5 text-xs font-medium text-[#131b2e] bg-[#f2f3ff] hover:bg-[#eaedff] border border-[#c3c6d7] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Cloud
-                  className={`w-3.5 h-3.5 ${
-                    cloudSyncStatus === 'error'
-                      ? 'text-red-600'
-                      : cloudSyncStatus === 'syncing'
-                        ? 'text-blue-700'
-                        : 'text-emerald-600'
-                  }`}
-                />
-                <span className="hidden sm:inline max-w-[130px] truncate">
+                {authUser.photoURL ? (
+                  <img
+                    src={authUser.photoURL}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="w-5 h-5 rounded-full object-cover border border-[#c3c6d7]"
+                  />
+                ) : (
+                  <span className="w-5 h-5 rounded-full bg-[#dbe1ff] text-[#003ea8] text-[10px] font-bold flex items-center justify-center uppercase">
+                    {(authUser.displayName || authUser.email || 'U').slice(0, 1)}
+                  </span>
+                )}
+                <span className="hidden md:inline max-w-[130px] truncate font-medium">
                   {authUser.displayName || authUser.email}
                 </span>
+                <Cloud
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    cloudSyncStatus === 'error'
+                      ? 'text-[#ba1a1a]'
+                      : cloudSyncStatus === 'syncing'
+                        ? 'text-[#004ac6]'
+                        : 'text-[#006c49]'
+                  }`}
+                />
               </button>
             ) : qrSession ? (
               <button
@@ -2229,10 +2254,10 @@ export default function App() {
                   setActiveView('account');
                 }}
                 title={`Đang đăng nhập qua QR (${qrSession.accountLabel}) — Mở trang Tài khoản & Đồng bộ`}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-2 px-2.5 py-1.5 text-xs font-medium text-[#005236] bg-[#6cf8bb]/25 hover:bg-[#6cf8bb]/40 border border-[#006c49]/30 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <QrCode className="w-3.5 h-3.5 text-emerald-600" />
-                <span className="hidden sm:inline max-w-[130px] truncate">
+                <QrCode className="w-3.5 h-3.5 text-[#006c49] shrink-0" />
+                <span className="hidden md:inline max-w-[130px] truncate font-medium">
                   {qrSession.accountLabel}
                 </span>
               </button>
@@ -2243,21 +2268,12 @@ export default function App() {
                   setIsPlaying(false);
                   setActiveView('account');
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#131b2e] bg-[#f2f3ff] hover:bg-[#eaedff] border border-[#c3c6d7] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <QrCode className="w-3.5 h-3.5 text-blue-700" />
+                <QrCode className="w-3.5 h-3.5 text-[#004ac6]" />
                 <span>Đăng nhập</span>
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={handleTriggerFilePicker}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              <span>Nhập file Excel</span>
-            </button>
           </div>
         </div>
       </header>
@@ -2267,16 +2283,16 @@ export default function App() {
         <div className="no-print max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-4">
           <div
             role="alert"
-            className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl"
+            className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-[#93000a] bg-[#ffdad6]/70 border border-[#ba1a1a]/30 rounded-xl"
           >
             <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+              <AlertCircle className="w-4 h-4 shrink-0 text-[#ba1a1a]" />
               <span>{errorMessage}</span>
             </div>
             <button
               type="button"
               onClick={() => setErrorMessage(null)}
-              className="p-1 text-red-500 hover:text-red-800 rounded"
+              className="p-1 text-[#93000a] hover:bg-[#ffdad6] rounded cursor-pointer"
               aria-label="Đóng thông báo lỗi"
             >
               <X className="w-4 h-4" />
@@ -2288,13 +2304,13 @@ export default function App() {
       {/* Main Content Viewport */}
       <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5">
         {activeView === 'runner' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-            {/* Left Side (or Full Width when Expanded): Built-in 2-Column Excel Spreadsheet */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Left Side (58% / 7 cols, or Full Width when Expanded): Built-in 2-Column Excel Spreadsheet */}
             <div
               className={
                 isTableExpanded
                   ? 'lg:col-span-12'
-                  : 'lg:col-span-5 xl:col-span-5'
+                  : 'lg:col-span-7 xl:col-span-7'
               }
             >
               <ProductTable
@@ -2327,12 +2343,13 @@ export default function App() {
                 onClearAll={handleClearAll}
                 onLoadSample={handleLoadSample}
                 onUploadFile={handleExcelFile}
+                onTriggerFilePicker={handleTriggerFilePicker}
               />
             </div>
 
-            {/* Right Side: QR Runner & Step/Jump Settings (hidden while spreadsheet is expanded) */}
+            {/* Right Side (42% / 5 cols): Sticky QR Runner & Step/Jump Settings */}
             {!isTableExpanded && (
-              <div className="lg:col-span-7 xl:col-span-7">
+              <div className="lg:col-span-5 xl:col-span-5">
                 <RunnerPanel
                   items={validItems}
                   activeItem={activeItem}

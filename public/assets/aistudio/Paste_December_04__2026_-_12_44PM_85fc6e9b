@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+
+<html lang="vi"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>QRBatch — Trình chạy QR</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "outline": "#737686",
+            "primary-fixed-dim": "#b4c5ff",
+            "tertiary-container": "#996100",
+            "on-tertiary-container": "#ffeedd",
+            "secondary-container": "#6cf8bb",
+            "on-secondary-container": "#00714d",
+            "on-background": "#131b2e",
+            "surface-container-highest": "#dae2fd",
+            "on-primary-fixed-variant": "#003ea8",
+            "primary-fixed": "#dbe1ff",
+            "error": "#ba1a1a",
+            "on-primary-container": "#eeefff",
+            "background": "#faf8ff",
+            "surface-container-low": "#f2f3ff",
+            "secondary-fixed": "#6ffbbe",
+            "on-primary-fixed": "#00174b",
+            "on-secondary": "#ffffff",
+            "surface-variant": "#dae2fd",
+            "on-surface": "#131b2e",
+            "on-secondary-fixed": "#002113",
+            "inverse-on-surface": "#eef0ff",
+            "error-container": "#ffdad6",
+            "primary-container": "#2563eb",
+            "surface-container": "#eaedff",
+            "surface-tint": "#0053db",
+            "inverse-surface": "#283044",
+            "on-tertiary-fixed": "#2a1700",
+            "surface-bright": "#faf8ff",
+            "on-tertiary-fixed-variant": "#653e00",
+            "primary": "#004ac6",
+            "on-surface-variant": "#434655",
+            "tertiary-fixed-dim": "#ffb95f",
+            "surface": "#faf8ff",
+            "on-primary": "#ffffff",
+            "surface-dim": "#d2d9f4",
+            "surface-container-high": "#e2e7ff",
+            "secondary": "#006c49",
+            "surface-container-lowest": "#ffffff",
+            "on-tertiary": "#ffffff",
+            "on-secondary-fixed-variant": "#005236",
+            "secondary-fixed-dim": "#4edea3",
+            "outline-variant": "#c3c6d7",
+            "tertiary": "#784b00",
+            "on-error": "#ffffff",
+            "on-error-container": "#93000a",
+            "inverse-primary": "#b4c5ff",
+            "tertiary-fixed": "#ffddb8"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-xl": "2rem",
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem",
+            "space-md": "1rem",
+            "gutter": "1rem",
+            "space-sm": "0.5rem",
+            "margin": "1.5rem"
+          },
+          "fontFamily": {
+            "body-md": ["Inter"],
+            "mono-sm": ["JetBrains Mono"],
+            "label-md": ["Inter"],
+            "label-sm": ["Inter"],
+            "headline-lg": ["Plus Jakarta Sans"],
+            "mono-md": ["JetBrains Mono"],
+            "title-md": ["Inter"],
+            "headline-md": ["Plus Jakarta Sans"],
+            "body-lg": ["Inter"],
+            "body-sm": ["Inter"],
+            "headline-sm": ["Plus Jakarta Sans"],
+            "title-sm": ["Inter"]
+          },
+          "fontSize": {
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "mono-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "label-sm": ["11px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600" }],
+            "headline-lg": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "mono-md": ["13px", { "lineHeight": "18px", "fontWeight": "500" }],
+            "title-md": ["16px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "headline-md": ["22px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "body-sm": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "title-sm": ["14px", { "lineHeight": "20px", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      user-select: none;
+    }
+    /* Custom subtle scrollbar for spreadsheet table */
+    .table-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .table-scroll::-webkit-scrollbar-track { background: transparent; }
+    .table-scroll::-webkit-scrollbar-thumb { background: #c3c6d7; border-radius: 3px; }
+    .table-scroll::-webkit-scrollbar-thumb:hover { background: #737686; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md text-body-md antialiased min-h-screen flex flex-col">
+<!-- TopNavBar -->
+<header class="sticky top-0 w-full h-14 z-50 bg-surface-container-lowest/90 dark:bg-inverse-surface/90 backdrop-blur-md border-b border-outline-variant dark:border-outline">
+<div class="flex justify-between items-center w-full max-w-[1440px] mx-auto px-6 h-full">
+<!-- Brand Logo -->
+<a class="flex items-center gap-2.5 shrink-0" href="#">
+<div class="w-7 h-7 rounded-xl bg-primary-container flex items-center justify-center text-on-primary">
+<span class="material-symbols-outlined text-[18px]">qr_code_2</span>
+</div>
+<span class="font-headline-sm text-headline-sm text-on-surface dark:text-inverse-on-surface tracking-tight font-bold">QRBatch</span>
+</a>
+<!-- Centered Navigation Tabs -->
+<nav class="hidden md:flex items-center gap-7 h-full">
+<a class="h-full flex items-center border-b-2 border-primary dark:border-inverse-primary text-primary dark:text-inverse-primary font-title-sm text-title-sm hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+          Trình chạy QR
+        </a>
+<a class="h-full flex items-center text-on-surface-variant dark:text-surface-variant font-body-md text-body-md hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+          In lưới QR
+        </a>
+<a class="h-full flex items-center text-on-surface-variant dark:text-surface-variant font-body-md text-body-md hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+          Auto Click APK
+        </a>
+<a class="h-full flex items-center text-on-surface-variant dark:text-surface-variant font-body-md text-body-md hover:text-on-surface dark:hover:text-inverse-on-surface transition-colors duration-150" href="#">
+          Tài khoản &amp; Đồng bộ
+        </a>
+</nav>
+<!-- Trailing Account & Sync Status -->
+<div class="flex items-center gap-3 shrink-0">
+<button class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low transition-colors duration-150 active:scale-95" type="button">
+<span class="relative flex h-2 w-2">
+<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-secondary opacity-75"></span>
+<span class="relative inline-flex rounded-full h-2 w-2 bg-secondary"></span>
+</span>
+<span class="font-label-md text-label-md text-on-surface">Đã đồng bộ</span>
+<span class="font-mono-sm text-mono-sm text-on-surface-variant tabular-nums">18ms</span>
+</button>
+<button class="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full border border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low transition-colors duration-150 active:scale-95" type="button">
+<img alt="Ảnh đại diện người dùng QRBatch" class="w-6 h-6 rounded-full object-cover border border-outline-variant" data-alt="A clean, minimalist corporate studio portrait of a Vietnamese warehouse operations manager in smart-casual attire against a soft cool-gray background, natural high-key lighting, crisp focus, modern B2B SaaS aesthetic matching a white and cobalt blue interface." src="https://lh3.googleusercontent.com/aida-public/AB6AXuByYR-jHgBeQMnXSETmVYAu4kXjM7ErzlQSLH4ukkX25VnoB1xSnvAbwfYR-ab7pcG76zV9agdRco5s4a86ecY8RHmQbtjoHXc3mUyjoznrUDKI4bqHLznwEqsruRjqJbv1yVnR6G380kDo7vcR6gO70cO4A1oX7nYnGgdyDEEVssaCBSLs2Gy_xWgQ6DU8jXwsz_jSfWWybFAd5MkAs1rX6TIZQkukg_aWUsAdXtA"/>
+<span class="hidden sm:inline font-label-md text-label-md text-on-surface">kho.hcm@qrbatch.vn</span>
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">expand_more</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Main Split-Pane Workspace -->
+<main class="flex-1 w-full max-w-[1440px] mx-auto px-6 py-6">
+<div class="flex flex-col lg:flex-row gap-6 items-start">
+<!-- Left Column (58% width): Bảng mã sản phẩm & số lượng -->
+<section class="w-full lg:w-[58%] bg-surface-container-lowest border border-outline-variant rounded-xl flex flex-col overflow-hidden">
+<!-- Card Header -->
+<div class="px-5 py-4 border-b border-outline-variant flex flex-wrap items-center justify-between gap-3">
+<div class="flex items-center gap-3 flex-wrap">
+<h1 class="font-title-md text-title-md text-on-surface">Bảng mã sản phẩm &amp; số lượng</h1>
+<span class="inline-flex items-center px-2 py-0.5 rounded-lg bg-secondary-container/40 text-on-secondary-container font-label-md text-label-md tabular-nums" id="summary-badge">
+              9 mã hợp lệ · Tổng 26 SL
+            </span>
+</div>
+<div class="flex items-center gap-2 flex-wrap">
+<button class="h-8 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface font-label-md text-label-md hover:bg-surface-container-low transition-colors inline-flex items-center gap-1.5 active:scale-95" type="button">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">upload_file</span>
+<span>Nhập Excel</span>
+</button>
+<button class="h-8 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface font-label-md text-label-md hover:bg-surface-container-low transition-colors inline-flex items-center gap-1.5 active:scale-95" type="button">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">description</span>
+<span>File mẫu</span>
+</button>
+<button class="h-8 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface font-label-md text-label-md hover:bg-surface-container-low transition-colors inline-flex items-center gap-1.5 active:scale-95" type="button">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">download</span>
+<span>Xuất Excel</span>
+</button>
+<button class="h-8 w-8 rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low transition-colors inline-flex items-center justify-center active:scale-95" title="Mở rộng bảng" type="button">
+<span class="material-symbols-outlined text-[18px]">open_in_full</span>
+</button>
+</div>
+</div>
+<!-- Toolbar Row -->
+<div class="px-5 py-3 bg-surface-container-low/50 border-b border-outline-variant flex flex-wrap items-center justify-between gap-3">
+<div class="relative flex-1 min-w-[200px] max-w-xs">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
+<input class="w-full h-9 pl-9 pr-3 rounded-xl border border-outline-variant bg-surface-container-lowest font-body-sm text-body-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-2 focus:ring-primary-container focus:border-primary-container transition-shadow" id="sku-search" placeholder="Lọc mã sản phẩm..." type="text"/>
+</div>
+<div class="flex items-center gap-2">
+<button class="h-9 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface font-label-md text-label-md hover:bg-surface-container-low transition-colors inline-flex items-center gap-1 active:scale-95" id="btn-add-rows" type="button">
+<span class="material-symbols-outlined text-[16px] text-primary">add</span>
+<span>+10 dòng</span>
+</button>
+<button class="h-9 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface font-label-md text-label-md hover:bg-surface-container-low transition-colors inline-flex items-center gap-1.5 active:scale-95" id="btn-load-sample" type="button">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">playlist_add_check</span>
+<span>Nạp mẫu</span>
+</button>
+<button class="h-9 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-error font-label-md text-label-md hover:bg-error-container/30 transition-colors inline-flex items-center gap-1.5 active:scale-95" id="btn-clear-all" type="button">
+<span class="material-symbols-outlined text-[16px]">delete_sweep</span>
+<span>Làm trống</span>
+</button>
+</div>
+</div>
+<!-- Spreadsheet-Style Editable Data Grid -->
+<div class="table-scroll overflow-x-auto max-h-[560px] overflow-y-auto">
+<table class="w-full border-collapse text-left">
+<thead class="sticky top-0 z-10 bg-surface-container-low border-b border-outline-variant">
+<tr>
+<th class="w-12 py-2.5 px-4 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider text-center">#</th>
+<th class="py-2.5 px-4 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Mã sản phẩm</th>
+<th class="w-28 py-2.5 px-4 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider text-right">Số lượng</th>
+<th class="w-28 py-2.5 px-4 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider text-center">Tiến độ</th>
+<th class="w-12 py-2.5 px-3 font-label-sm text-label-sm text-on-surface-variant text-center"></th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/60" id="sku-table-body">
+<!-- Rows injected by JS for interactivity, with initial SSR-like structure -->
+</tbody>
+</table>
+</div>
+</section>
+<!-- Right Column (42% width): Sticky Trình phát mã QR -->
+<aside class="w-full lg:w-[42%] lg:sticky lg:top-[76px] flex flex-col gap-4">
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl p-5 flex flex-col gap-5">
+<!-- Panel Header -->
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[20px] text-primary">qr_code_scanner</span>
+<h2 class="font-title-md text-title-md text-on-surface">Trình phát mã QR</h2>
+</div>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-surface-container text-on-surface-variant font-label-md text-label-md" id="player-status-pill">
+<span class="w-1.5 h-1.5 rounded-full bg-outline"></span>
+<span>Sẵn sàng</span>
+</span>
+</div>
+<!-- Hero QR Display Card -->
+<div class="bg-surface-container-low/60 border border-outline-variant rounded-xl p-6 flex flex-col items-center justify-center gap-4">
+<!-- Pure White Quiet-Zone Frame -->
+<div class="bg-surface-container-lowest p-4 rounded-xl border border-outline-variant shadow-sm transition-opacity duration-75" id="qr-frame">
+<div aria-label="Mã QR hiện tại" class="w-44 h-44 grid grid-cols-11 grid-rows-11 gap-0.5 bg-surface-container-lowest" id="qr-matrix">
+<!-- Crisp deterministic QR pattern rendered via JS -->
+</div>
+</div>
+<!-- Current SKU Code -->
+<div class="text-center">
+<div class="font-mono-md text-[22px] leading-7 font-bold text-on-surface tracking-tight" id="current-sku-code">SKU-8842-VN</div>
+<div class="mt-1 font-mono-sm text-mono-sm text-on-surface-variant tabular-nums" id="current-step-counter">Dòng 1/9 · Lần 1/3</div>
+</div>
+<!-- Step Progress Bar -->
+<div class="w-full max-w-xs">
+<div class="w-full h-1.5 bg-surface-container-highest rounded-full overflow-hidden">
+<div class="h-full bg-primary-container rounded-full transition-all duration-200" id="qr-progress-bar" style="width: 11%;"></div>
+</div>
+</div>
+</div>
+<!-- Media-Style Transport Controls -->
+<div class="flex items-center justify-between gap-2">
+<button class="h-9 w-9 rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container-low transition-colors inline-flex items-center justify-center active:scale-95" id="btn-prev" title="Mã trước" type="button">
+<span class="material-symbols-outlined text-[20px]">skip_previous</span>
+</button>
+<button class="flex-1 h-9 px-4 rounded-xl bg-primary-container text-on-primary font-title-sm text-title-sm hover:bg-primary transition-colors inline-flex items-center justify-center gap-2 active:scale-95" id="btn-play-pause" type="button">
+<span class="material-symbols-outlined text-[20px]" id="play-icon" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+<span id="play-label">Bắt đầu chạy</span>
+</button>
+<button class="h-9 w-9 rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container-low transition-colors inline-flex items-center justify-center active:scale-95" id="btn-next" title="Mã tiếp theo" type="button">
+<span class="material-symbols-outlined text-[20px]">skip_next</span>
+</button>
+<button class="h-9 w-9 rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low transition-colors inline-flex items-center justify-center active:scale-95" id="btn-reset" title="Đặt lại từ đầu" type="button">
+<span class="material-symbols-outlined text-[18px]">restart_alt</span>
+</button>
+<button class="h-9 w-9 rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low transition-colors inline-flex items-center justify-center active:scale-95" id="btn-fullscreen" title="Chế độ toàn màn hình" type="button">
+<span class="material-symbols-outlined text-[18px]">fullscreen</span>
+</button>
+</div>
+<!-- Compact Structured Settings Section -->
+<div class="pt-4 border-t border-outline-variant flex flex-col gap-3">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Cấu hình phát</span>
+<span class="font-mono-sm text-mono-sm text-on-surface-variant">Tự động lưu</span>
+</div>
+<div class="grid grid-cols-2 gap-3">
+<!-- Interval (ms) -->
+<label class="flex flex-col gap-1">
+<span class="font-label-md text-label-md text-on-surface-variant">Chu kỳ (ms)</span>
+<input class="h-9 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest font-mono-sm text-mono-sm text-on-surface tabular-nums focus:outline-none focus:ring-2 focus:ring-primary-container" id="setting-interval" min="200" step="100" type="number" value="1200"/>
+</label>
+<!-- Blank flash (ms) -->
+<label class="flex flex-col gap-1">
+<span class="font-label-md text-label-md text-on-surface-variant">Nháy trắng (ms)</span>
+<input class="h-9 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest font-mono-sm text-mono-sm text-on-surface tabular-nums focus:outline-none focus:ring-2 focus:ring-primary-container" id="setting-flash" min="0" step="20" type="number" value="120"/>
+</label>
+<!-- Row step -->
+<label class="flex flex-col gap-1">
+<span class="font-label-md text-label-md text-on-surface-variant">Bước dòng</span>
+<input class="h-9 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest font-mono-sm text-mono-sm text-on-surface tabular-nums focus:outline-none focus:ring-2 focus:ring-primary-container" min="1" type="number" value="1"/>
+</label>
+<!-- Quantity step -->
+<label class="flex flex-col gap-1">
+<span class="font-label-md text-label-md text-on-surface-variant">Bước số lượng</span>
+<input class="h-9 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest font-mono-sm text-mono-sm text-on-surface tabular-nums focus:outline-none focus:ring-2 focus:ring-primary-container" min="1" type="number" value="1"/>
+</label>
+</div>
+<!-- QR Format Selector -->
+<label class="flex flex-col gap-1">
+<span class="font-label-md text-label-md text-on-surface-variant">Định dạng mã</span>
+<select class="h-9 px-3 rounded-xl border border-outline-variant bg-surface-container-lowest font-body-sm text-body-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container">
+<option value="qr">QR Code (ISO/IEC 18004)</option>
+<option value="datamatrix">DataMatrix (Kho vận)</option>
+<option value="code128">Code 128 (Barcode)</option>
+</select>
+</label>
+<!-- Toggles -->
+<div class="flex items-center justify-between pt-1">
+<span class="font-body-sm text-body-sm text-on-surface">Lặp theo số lượng</span>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-9 h-5 bg-outline-variant rounded-full peer peer-checked:bg-primary-container transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-surface-container-lowest after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+</label>
+</div>
+<div class="flex items-center justify-between">
+<span class="font-body-sm text-body-sm text-on-surface">Âm báo (Beep)</span>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-9 h-5 bg-outline-variant rounded-full peer peer-checked:bg-primary-container transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-surface-container-lowest after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+</label>
+</div>
+</div>
+</div>
+</aside>
+</div>
+</main>
+<script>
+    const initialSkus = [
+      { code: "SKU-8842-VN", qty: 3, done: 1 },
+      { code: "SKU-9014-HCM", qty: 5, done: 0 },
+      { code: "WH-2041-A1", qty: 2, done: 2 },
+      { code: "WH-2042-B4", qty: 4, done: 0 },
+      { code: "PK-7730-STD", qty: 3, done: 0 },
+      { code: "PK-7735-PRO", qty: 2, done: 0 },
+      { code: "ELX-4410-X", qty: 4, done: 0 },
+      { code: "ELX-4412-Y", qty: 1, done: 1 },
+      { code: "LOG-1190-VN", qty: 2, done: 0 }
+    ];
+
+    let skus = JSON.parse(JSON.stringify(initialSkus));
+    let activeRowIndex = 0;
+    let currentRepeat = 1;
+    let isPlaying = false;
+    let timerId = null;
+
+    const tbody = document.getElementById("sku-table-body");
+    const searchInput = document.getElementById("sku-search");
+    const summaryBadge = document.getElementById("summary-badge");
+    const currentSkuEl = document.getElementById("current-sku-code");
+    const stepCounterEl = document.getElementById("current-step-counter");
+    const progressBarEl = document.getElementById("qr-progress-bar");
+    const qrMatrixEl = document.getElementById("qr-matrix");
+    const playPauseBtn = document.getElementById("btn-play-pause");
+    const playIcon = document.getElementById("play-icon");
+    const playLabel = document.getElementById("play-label");
+    const statusPill = document.getElementById("player-status-pill");
+
+    function renderQrPattern(seedStr) {
+      qrMatrixEl.innerHTML = "";
+      let hash = 0;
+      for (let i = 0; i < seedStr.length; i++) {
+        hash = ((hash << 5) - hash) + seedStr.charCodeAt(i);
+        hash |= 0;
+      }
+      const size = 11;
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          const isFinderTopLeft = r < 3 && c < 3;
+          const isFinderTopRight = r < 3 && c >= size - 3;
+          const isFinderBottomLeft = r >= size - 3 && c < 3;
+          let filled = false;
+          if (isFinderTopLeft || isFinderTopRight || isFinderBottomLeft) {
+            filled = true;
+          } else {
+            const bit = Math.abs((hash * (r + 1) * (c + 3)) >> ((r + c) % 5)) % 2 === 0;
+            filled = bit;
+          }
+          const cell = document.createElement("div");
+          cell.className = filled ? "bg-on-surface rounded-[1px]" : "bg-surface-container-lowest";
+          qrMatrixEl.appendChild(cell);
+        }
+      }
+    }
+
+    function updateSummary() {
+      const validCount = skus.filter(s => s.code.trim() !== "").length;
+      const totalQty = skus.reduce((acc, s) => acc + (parseInt(s.qty, 10) || 0), 0);
+      summaryBadge.textContent = `${validCount} mã hợp lệ · Tổng ${totalQty} SL`;
+    }
+
+    function updatePlayerUI() {
+      if (skus.length === 0) {
+        currentSkuEl.textContent = "CHƯA CÓ MÃ";
+        stepCounterEl.textContent = "Dòng 0/0 · Lần 0/0";
+        progressBarEl.style.width = "0%";
+        return;
+      }
+      const item = skus[activeRowIndex] || skus[0];
+      currentSkuEl.textContent = item.code || "—";
+      stepCounterEl.textContent = `Dòng ${activeRowIndex + 1}/${skus.length} · Lần ${currentRepeat}/${item.qty}`;
+      const pct = Math.round(((activeRowIndex + 1) / skus.length) * 100);
+      progressBarEl.style.width = `${pct}%`;
+      renderQrPattern(item.code + "_" + currentRepeat);
+    }
+
+    function renderTable() {
+      const query = searchInput.value.trim().toLowerCase();
+      tbody.innerHTML = "";
+      skus.forEach((item, idx) => {
+        if (query && !item.code.toLowerCase().includes(query)) return;
+        const isActive = idx === activeRowIndex;
+        const isDone = item.done >= item.qty;
+
+        const tr = document.createElement("tr");
+        tr.className = `h-11 transition-colors cursor-pointer ${
+          isActive ? "bg-primary-fixed/30" : "hover:bg-surface-container-low"
+        }`;
+        tr.onclick = () => {
+          activeRowIndex = idx;
+          currentRepeat = 1;
+          renderTable();
+          updatePlayerUI();
+        };
+
+        tr.innerHTML = `
+          <td class="py-2 px-4 text-center font-mono-sm text-mono-sm text-on-surface-variant tabular-nums">${idx + 1}</td>
+          <td class="py-1.5 px-4">
+            <input
+              type="text"
+              value="${item.code}"
+              class="w-full h-8 px-2.5 rounded-lg bg-transparent font-mono-md text-mono-md text-on-surface border ${
+                isActive ? "border-primary-container ring-2 ring-primary-container/20 bg-surface-container-lowest" : "border-transparent hover:border-outline-variant focus:border-primary-container focus:bg-surface-container-lowest"
+              } focus:outline-none"
+            >
+          </td>
+          <td class="py-1.5 px-4 text-right">
+            <input
+              type="number"
+              min="1"
+              value="${item.qty}"
+              class="w-20 h-8 px-2 text-right rounded-lg bg-transparent font-mono-md text-mono-md text-on-surface tabular-nums border border-transparent hover:border-outline-variant focus:border-primary-container focus:bg-surface-container-lowest focus:outline-none"
+            >
+          </td>
+          <td class="py-2 px-4 text-center">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-lg font-mono-sm text-mono-sm tabular-nums ${
+              isDone ? "bg-secondary-container/40 text-on-secondary-container font-semibold" : "bg-surface-container text-on-surface-variant"
+            }">
+              ${item.done}/${item.qty}
+            </span>
+          </td>
+          <td class="py-2 px-3 text-center">
+            <button type="button" title="Xóa dòng" class="p-1 rounded-lg text-on-surface-variant hover:text-error hover:bg-error-container/30 transition-colors">
+              <span class="material-symbols-outlined text-[18px]">delete</span>
+            </button>
+          </td>
+        `;
+
+        const codeInput = tr.querySelector('input[type="text"]');
+        codeInput.addEventListener("input", (e) => {
+          skus[idx].code = e.target.value;
+          updateSummary();
+          if (idx === activeRowIndex) updatePlayerUI();
+        });
+
+        const qtyInput = tr.querySelector('input[type="number"]');
+        qtyInput.addEventListener("input", (e) => {
+          skus[idx].qty = Math.max(1, parseInt(e.target.value, 10) || 1);
+          updateSummary();
+          if (idx === activeRowIndex) updatePlayerUI();
+        });
+
+        const delBtn = tr.querySelector("button");
+        delBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          skus.splice(idx, 1);
+          if (activeRowIndex >= skus.length) activeRowIndex = Math.max(0, skus.length - 1);
+          renderTable();
+          updateSummary();
+          updatePlayerUI();
+        });
+
+        tbody.appendChild(tr);
+      });
+    }
+
+    function stepNext() {
+      if (skus.length === 0) return;
+      const current = skus[activeRowIndex];
+      if (currentRepeat < current.qty) {
+        currentRepeat++;
+      } else {
+        current.done = current.qty;
+        activeRowIndex = (activeRowIndex + 1) % skus.length;
+        currentRepeat = 1;
+      }
+      renderTable();
+      updatePlayerUI();
+    }
+
+    function togglePlay() {
+      isPlaying = !isPlaying;
+      if (isPlaying) {
+        playIcon.textContent = "pause";
+        playLabel.textContent = "Tạm dừng";
+        statusPill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-secondary animate-pulse"></span><span class="text-on-secondary-container">Đang phát</span>`;
+        statusPill.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-secondary-container/40 font-label-md text-label-md";
+        const interval = parseInt(document.getElementById("setting-interval").value, 10) || 1200;
+        timerId = setInterval(stepNext, interval);
+      } else {
+        playIcon.textContent = "play_arrow";
+        playLabel.textContent = "Bắt đầu chạy";
+        statusPill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-outline"></span><span>Tạm dừng</span>`;
+        statusPill.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-surface-container text-on-surface-variant font-label-md text-label-md";
+        clearInterval(timerId);
+      }
+    }
+
+    playPauseBtn.addEventListener("click", togglePlay);
+    document.getElementById("btn-next").addEventListener("click", stepNext);
+    document.getElementById("btn-prev").addEventListener("click", () => {
+      if (skus.length === 0) return;
+      activeRowIndex = (activeRowIndex - 1 + skus.length) % skus.length;
+      currentRepeat = 1;
+      renderTable();
+      updatePlayerUI();
+    });
+    document.getElementById("btn-reset").addEventListener("click", () => {
+      if (isPlaying) togglePlay();
+      activeRowIndex = 0;
+      currentRepeat = 1;
+      skus.forEach(s => s.done = 0);
+      renderTable();
+      updatePlayerUI();
+    });
+    document.getElementById("btn-add-rows").addEventListener("click", () => {
+      for (let i = 0; i < 10; i++) {
+        skus.push({ code: `SKU-${Math.floor(1000 + Math.random() * 9000)}-VN`, qty: 1, done: 0 });
+      }
+      renderTable();
+      updateSummary();
+    });
+    document.getElementById("btn-load-sample").addEventListener("click", () => {
+      skus = JSON.parse(JSON.stringify(initialSkus));
+      activeRowIndex = 0;
+      currentRepeat = 1;
+      renderTable();
+      updateSummary();
+      updatePlayerUI();
+    });
+    document.getElementById("btn-clear-all").addEventListener("click", () => {
+      if (isPlaying) togglePlay();
+      skus = [];
+      activeRowIndex = 0;
+      renderTable();
+      updateSummary();
+      updatePlayerUI();
+    });
+    searchInput.addEventListener("input", renderTable);
+
+    // Initial render
+    renderTable();
+    updateSummary();
+    updatePlayerUI();
+  </script>
+</body></html>

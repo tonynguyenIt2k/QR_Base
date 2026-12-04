@@ -48,6 +48,7 @@ interface ProductTableProps {
   onClearAll: () => void;
   onLoadSample: () => void;
   onUploadFile: (file: File) => void;
+  onTriggerFilePicker?: () => void;
 }
 
 export function ProductTable({
@@ -72,6 +73,7 @@ export function ProductTable({
   onClearAll,
   onLoadSample,
   onUploadFile,
+  onTriggerFilePicker,
 }: ProductTableProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [isDragging, setIsDragging] = useState(false);
@@ -174,7 +176,6 @@ export function ProductTable({
 
     const matrix = parseClipboardMatrix(text);
     if (!matrix) {
-      // Single cell scalar paste — let browser handle normally
       return;
     }
 
@@ -206,108 +207,120 @@ export function ProductTable({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`relative bg-white rounded-xl border transition-colors flex flex-col min-h-[560px] lg:h-[calc(100vh-116px)] ${
-        isDragging ? 'border-blue-600 bg-blue-50/30' : 'border-slate-200'
+      className={`relative bg-white rounded-xl border transition-colors flex flex-col min-h-[580px] lg:h-[calc(100vh-100px)] shadow-[0_1px_2px_rgba(19,27,46,0.04)] overflow-hidden ${
+        isDragging ? 'border-[#004ac6] bg-[#dbe1ff]/20' : 'border-[#c3c6d7]'
       }`}
     >
       {/* Drag-and-drop Excel overlay */}
       {isDragging && (
-        <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center bg-blue-50/92 rounded-xl border-2 border-dashed border-blue-600">
-          <Upload className="w-8 h-8 text-blue-700 mb-2" />
-          <p className="text-sm font-semibold text-blue-900">
+        <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#f2f3ff]/95 rounded-xl border-2 border-dashed border-[#004ac6]">
+          <Upload className="w-8 h-8 text-[#004ac6] mb-2" />
+          <p className="text-sm font-semibold text-[#00174b]">
             Thả file Excel (.xlsx, .xls, .csv) vào bảng để nạp dữ liệu
           </p>
         </div>
       )}
 
-      {/* Header & Toolbar */}
-      <div className="px-4 sm:px-5 pt-4 pb-3.5 border-b border-slate-200 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h1 className="text-base font-bold tracking-tight text-slate-900">
-              Bảng mã sản phẩm & số lượng
-            </h1>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-0.5 tabular-nums">
-              <span>
-                <strong className="font-mono text-slate-800">{validItems.length}</strong> mã hợp lệ
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                Tổng <strong className="font-mono text-slate-800">{totalQuantity}</strong> SL
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{gridRows.length} dòng sẵn</span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={downloadSampleExcel}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap shrink-0"
-              title="Tải file Excel mẫu (.xlsx)"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5" />
-              <span>File mẫu</span>
-            </button>
-
-            {validItems.length > 0 && (
-              <button
-                type="button"
-                onClick={() => exportProductsToExcel(validItems)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap shrink-0"
-                title="Xuất bảng hiện tại ra file Excel (.xlsx)"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Xuất Excel</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={onToggleExpand}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
-                isExpanded
-                  ? 'bg-blue-700 border-blue-700 text-white hover:bg-blue-800'
-                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-              }`}
-              title={
-                isExpanded
-                  ? 'Thu gọn bảng để xem khung chạy QR'
-                  : 'Mở rộng bảng toàn chiều rộng để nhập liệu'
-              }
-            >
-              {isExpanded ? (
-                <>
-                  <Minimize2 className="w-3.5 h-3.5" />
-                  <span>Thu gọn về QR</span>
-                </>
-              ) : (
-                <>
-                  <Maximize2 className="w-3.5 h-3.5" />
-                  <span>Mở rộng</span>
-                </>
-              )}
-            </button>
+      {/* Card Header */}
+      <div className="px-5 py-4 border-b border-[#c3c6d7] flex flex-wrap items-center justify-between gap-3 bg-white">
+        <div>
+          <h1 className="font-display text-[17px] font-bold tracking-tight text-[#131b2e]">
+            Bảng mã sản phẩm & số lượng
+          </h1>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[#434655] mt-0.5 tabular-nums">
+            <span>
+              <strong className="font-mono text-[#131b2e]">{validItems.length}</strong> mã hợp lệ
+            </span>
+            <span aria-hidden="true" className="text-[#c3c6d7]">·</span>
+            <span>
+              Tổng <strong className="font-mono text-[#131b2e]">{totalQuantity}</strong> SL
+            </span>
+            <span aria-hidden="true" className="text-[#c3c6d7]">·</span>
+            <span>{gridRows.length} dòng sẵn</span>
           </div>
         </div>
 
-        {/* Search & Spreadsheet Quick Controls */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {onTriggerFilePicker && (
+            <button
+              type="button"
+              onClick={onTriggerFilePicker}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+              title="Nhập dữ liệu từ file Excel (.xlsx, .xls, .csv)"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Nhập Excel</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={downloadSampleExcel}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#434655] hover:text-[#131b2e] hover:bg-[#f2f3ff] border border-transparent hover:border-[#c3c6d7] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            title="Tải file Excel mẫu (.xlsx)"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span>File mẫu</span>
+          </button>
+
+          {validItems.length > 0 && (
+            <button
+              type="button"
+              onClick={() => exportProductsToExcel(validItems)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#434655] hover:text-[#131b2e] hover:bg-[#f2f3ff] border border-transparent hover:border-[#c3c6d7] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title="Xuất bảng hiện tại ra file Excel (.xlsx)"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Xuất Excel</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onToggleExpand}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              isExpanded
+                ? 'bg-[#004ac6] border-[#004ac6] text-white hover:bg-[#003ea8]'
+                : 'bg-white border-[#c3c6d7] text-[#131b2e] hover:bg-[#f2f3ff]'
+            }`}
+            title={
+              isExpanded
+                ? 'Thu gọn bảng để xem khung chạy QR'
+                : 'Mở rộng bảng toàn chiều rộng để nhập liệu'
+            }
+          >
+            {isExpanded ? (
+              <>
+                <Minimize2 className="w-3.5 h-3.5" />
+                <span>Thu gọn về QR</span>
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>Mở rộng</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Search & Quick Table Actions Bar */}
+      <div className="px-5 py-2.5 bg-[#f2f3ff]/70 border-b border-[#c3c6d7]/80 space-y-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[160px]">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="relative flex-1 min-w-[170px]">
+            <Search className="w-3.5 h-3.5 text-[#737686] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Lọc mã sản phẩm..."
-              className="w-full h-8.5 pl-8.5 pr-7 text-xs bg-slate-50 border border-slate-200 rounded-lg placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors"
+              placeholder="Tìm mã sản phẩm..."
+              className="w-full h-8.5 pl-8.5 pr-7 text-xs bg-white border border-[#c3c6d7] rounded-lg text-[#131b2e] placeholder:text-[#737686] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/20 focus:border-[#004ac6] transition-colors"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#737686] hover:text-[#131b2e] cursor-pointer"
                 aria-label="Xóa lọc"
               >
                 <X className="w-3.5 h-3.5" />
@@ -318,27 +331,27 @@ export function ProductTable({
           <button
             type="button"
             onClick={() => onAddBlankRows(10)}
-            className="inline-flex items-center gap-1 h-8.5 px-2.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 h-8.5 px-2.5 text-xs font-medium text-[#131b2e] bg-white border border-[#c3c6d7] rounded-lg hover:bg-[#eaedff] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             title="Thêm 10 dòng trống vào cuối bảng"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5 text-[#004ac6]" />
             <span>+10 dòng</span>
           </button>
 
           <button
             type="button"
             onClick={onLoadSample}
-            className="inline-flex items-center gap-1 h-8.5 px-2.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 h-8.5 px-2.5 text-xs font-medium text-[#131b2e] bg-white border border-[#c3c6d7] rounded-lg hover:bg-[#eaedff] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             title="Nạp nhanh 5 mã sản phẩm mẫu"
           >
-            <Table2 className="w-3.5 h-3.5 text-slate-500" />
+            <Table2 className="w-3.5 h-3.5 text-[#434655]" />
             <span>Nạp mẫu</span>
           </button>
 
           <button
             type="button"
             onClick={onClearAll}
-            className="inline-flex items-center gap-1 h-8.5 px-2.5 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:text-red-600 hover:border-red-200 hover:bg-red-50/40 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 h-8.5 px-2.5 text-xs font-medium text-[#434655] bg-white border border-[#c3c6d7] rounded-lg hover:text-[#ba1a1a] hover:border-[#ba1a1a]/40 hover:bg-[#ffdad6]/30 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             title="Xóa hết dữ liệu và mở sẵn 15 dòng trống"
           >
             <Eraser className="w-3.5 h-3.5" />
@@ -348,14 +361,14 @@ export function ProductTable({
 
         {/* Inline Paste / Undo Status Bar */}
         {statusNote && (
-          <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-blue-50/80 border border-blue-200/80 rounded-lg text-xs text-blue-900">
+          <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-[#dbe1ff]/65 border border-[#004ac6]/25 rounded-lg text-xs text-[#00174b]">
             <span>{statusNote}</span>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2.5 shrink-0">
               {canUndo && (
                 <button
                   type="button"
                   onClick={onUndo}
-                  className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:text-blue-900 underline underline-offset-2"
+                  className="inline-flex items-center gap-1 font-semibold text-[#004ac6] hover:text-[#00174b] underline underline-offset-2 cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />
                   <span>Hoàn tác</span>
@@ -364,7 +377,7 @@ export function ProductTable({
               <button
                 type="button"
                 onClick={onDismissStatus}
-                className="text-blue-500 hover:text-blue-800"
+                className="text-[#003ea8] hover:text-[#00174b] cursor-pointer"
                 aria-label="Đóng thông báo"
               >
                 <X className="w-3.5 h-3.5" />
@@ -375,29 +388,29 @@ export function ProductTable({
       </div>
 
       {/* Built-in Excel-like 2-Column Spreadsheet Grid */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto table-scroll">
         <table className="w-full text-left border-collapse table-fixed">
-          <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 select-none">
+          <thead className="sticky top-0 z-10 bg-[#f2f3ff] border-b border-[#c3c6d7] text-[11px] font-semibold uppercase tracking-wider text-[#434655] select-none">
             <tr>
-              <th className="w-11 py-2 text-center border-r border-slate-200 font-mono text-[11px] text-slate-400">
+              <th className="w-11 py-2.5 text-center border-r border-[#c3c6d7]/70 font-mono text-[#737686]">
                 #
               </th>
-              <th className="py-2 px-3 border-r border-slate-200">
-                <span className="font-mono text-[11px] text-slate-400 mr-1.5">A</span>
+              <th className="py-2.5 px-3 border-r border-[#c3c6d7]/70">
+                <span className="font-mono text-[#737686] mr-1.5">A</span>
                 <span>Mã sản phẩm</span>
               </th>
-              <th className="w-28 sm:w-32 py-2 px-3 text-right border-r border-slate-200">
-                <span className="font-mono text-[11px] text-slate-400 mr-1.5">B</span>
+              <th className="w-28 sm:w-32 py-2.5 px-3 text-right border-r border-[#c3c6d7]/70">
+                <span className="font-mono text-[#737686] mr-1.5">B</span>
                 <span>Số lượng</span>
               </th>
-              <th className="w-20 py-2 px-2 text-right border-r border-slate-200">
+              <th className="w-24 py-2.5 px-3 text-right border-r border-[#c3c6d7]/70">
                 Tiến độ
               </th>
-              <th className="w-9 py-2" aria-label="Xóa dòng" />
+              <th className="w-10 py-2.5" aria-label="Xóa dòng" />
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-slate-200/80 text-sm">
+          <tbody className="divide-y divide-[#c3c6d7]/55 text-sm">
             {filteredRows.map(({ row, rowIndex }) => {
               const validIdx = rowIdToValidIndex.get(row.id);
               const hasCode = validIdx !== undefined;
@@ -427,25 +440,23 @@ export function ProductTable({
                   ref={isActive ? activeRowRef : null}
                   className={`group transition-colors ${
                     isActive
-                      ? 'bg-blue-50/75'
-                      : hasCode
-                        ? 'bg-white hover:bg-slate-50/70'
-                        : 'bg-white hover:bg-slate-50/50'
+                      ? 'bg-[#dbe1ff]/45'
+                      : 'bg-white hover:bg-[#f2f3ff]/60'
                   }`}
                 >
-                  {/* Row Number (clickable to jump QR when row has code) */}
+                  {/* Row Number */}
                   <td
                     onClick={() => {
                       if (hasCode) onSelectValidIndex(validIdx);
                     }}
-                    className={`py-0 text-center border-r border-slate-200/80 font-mono text-xs tabular-nums select-none ${
+                    className={`py-0 text-center border-r border-[#c3c6d7]/60 font-mono text-xs tabular-nums select-none ${
                       hasCode ? 'cursor-pointer' : ''
                     } ${
                       isActive
-                        ? 'bg-blue-100/70 text-blue-800 font-semibold'
+                        ? 'bg-[#dbe1ff] text-[#003ea8] font-bold shadow-[inset_3px_0_0_#004ac6]'
                         : isDone
-                          ? 'bg-slate-50/70 text-emerald-700'
-                          : 'bg-slate-50/60 text-slate-400'
+                          ? 'bg-[#f2f3ff]/50 text-[#006c49] font-medium'
+                          : 'bg-[#faf8ff] text-[#737686]'
                     }`}
                     title={hasCode ? 'Nhấp để nhảy tới mã QR này' : undefined}
                   >
@@ -453,7 +464,7 @@ export function ProductTable({
                   </td>
 
                   {/* Column A: Product Code */}
-                  <td className="p-0 border-r border-slate-200/80">
+                  <td className="p-0 border-r border-[#c3c6d7]/60">
                     <input
                       ref={(el) => registerCellRef(rowIndex, 'code', el)}
                       type="text"
@@ -466,18 +477,22 @@ export function ProductTable({
                       }
                       onKeyDown={(e) => handleCellKeyDown(e, rowIndex, 'code')}
                       onPaste={(e) => handleCellPaste(e, rowIndex, 'code')}
-                      placeholder={rowIndex === 0 && validItems.length === 0 ? 'Gõ hoặc Ctrl+V từ Excel...' : ''}
+                      placeholder={
+                        rowIndex === 0 && validItems.length === 0
+                          ? 'Gõ hoặc Ctrl+V từ Excel...'
+                          : ''
+                      }
                       aria-label={`Mã sản phẩm dòng ${rowIndex + 1}`}
-                      className={`w-full h-9.5 px-3 bg-transparent font-mono text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-600 placeholder:font-sans placeholder:text-xs placeholder:text-slate-300 ${
+                      className={`w-full h-10 px-3 bg-transparent font-mono text-[13px] focus:bg-white focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[#2563eb] placeholder:font-sans placeholder:text-xs placeholder:text-[#737686]/60 ${
                         isActive
-                          ? 'text-blue-900 font-semibold'
-                          : 'text-slate-900 font-medium'
+                          ? 'text-[#003ea8] font-semibold'
+                          : 'text-[#131b2e] font-medium'
                       }`}
                     />
                   </td>
 
                   {/* Column B: Quantity */}
-                  <td className="p-0 border-r border-slate-200/80">
+                  <td className="p-0 border-r border-[#c3c6d7]/60">
                     <input
                       ref={(el) => registerCellRef(rowIndex, 'quantity', el)}
                       type="text"
@@ -496,10 +511,10 @@ export function ProductTable({
                       onPaste={(e) => handleCellPaste(e, rowIndex, 'quantity')}
                       placeholder={hasCode ? '1' : ''}
                       aria-label={`Số lượng dòng ${rowIndex + 1}`}
-                      className={`w-full h-9.5 px-3 text-right bg-transparent font-mono text-sm tabular-nums focus:bg-white focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-600 placeholder:text-slate-300 ${
+                      className={`w-full h-10 px-3 text-right bg-transparent font-mono text-[13px] tabular-nums focus:bg-white focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[#2563eb] placeholder:text-[#737686]/50 ${
                         isActive
-                          ? 'text-blue-900 font-semibold'
-                          : 'text-slate-800'
+                          ? 'text-[#003ea8] font-semibold'
+                          : 'text-[#131b2e]'
                       }`}
                     />
                   </td>
@@ -509,14 +524,14 @@ export function ProductTable({
                     onClick={() => {
                       if (hasCode) onSelectValidIndex(validIdx);
                     }}
-                    className={`py-0 px-2 text-right border-r border-slate-200/80 font-mono text-xs tabular-nums whitespace-nowrap select-none ${
+                    className={`py-0 px-3 text-right border-r border-[#c3c6d7]/60 font-mono text-xs tabular-nums whitespace-nowrap select-none ${
                       hasCode ? 'cursor-pointer' : ''
                     } ${
                       isActive
-                        ? 'text-blue-700 font-semibold'
+                        ? 'text-[#004ac6] font-bold'
                         : isDone
-                          ? 'text-emerald-700'
-                          : 'text-slate-300'
+                          ? 'text-[#006c49] font-medium'
+                          : 'text-[#737686]/60'
                     }`}
                   >
                     {progressText}
@@ -527,10 +542,10 @@ export function ProductTable({
                     <button
                       type="button"
                       onClick={() => onDeleteRow(rowIndex)}
-                      className={`w-full h-9.5 inline-flex items-center justify-center transition-colors ${
+                      className={`w-full h-10 inline-flex items-center justify-center transition-colors cursor-pointer ${
                         hasCode || row.quantity !== ''
-                          ? 'text-slate-300 hover:text-red-600 hover:bg-red-50'
-                          : 'text-transparent group-hover:text-slate-300 hover:text-red-500'
+                          ? 'text-[#737686]/60 hover:text-[#ba1a1a] hover:bg-[#ffdad6]/40'
+                          : 'text-transparent group-hover:text-[#737686]/50 hover:text-[#ba1a1a]'
                       }`}
                       title={`Xóa dòng ${rowIndex + 1}`}
                       aria-label={`Xóa dòng ${rowIndex + 1}`}
@@ -546,7 +561,7 @@ export function ProductTable({
               <tr>
                 <td
                   colSpan={5}
-                  className="py-10 text-center text-xs text-slate-500"
+                  className="py-12 text-center text-xs text-[#434655]"
                 >
                   Không tìm thấy mã sản phẩm khớp với "{searchQuery}".
                 </td>
@@ -557,15 +572,15 @@ export function ProductTable({
       </div>
 
       {/* Bottom Helper Bar */}
-      <div className="px-4 sm:px-5 py-2.5 border-t border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 rounded-b-xl">
+      <div className="px-5 py-2.5 border-t border-[#c3c6d7] bg-[#f2f3ff]/60 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#434655]">
         <span>
-          Gõ trực tiếp hoặc nhấn <strong className="font-mono text-slate-700">Ctrl+V</strong> dán nhiều dòng từ Excel vào bất kỳ ô nào · Enter xuống dòng
+          Gõ trực tiếp hoặc nhấn <strong className="font-mono text-[#131b2e]">Ctrl+V</strong> dán nhiều dòng từ Excel vào bất kỳ ô nào · Enter xuống dòng
         </span>
         {canUndo && !statusNote && (
           <button
             type="button"
             onClick={onUndo}
-            className="inline-flex items-center gap-1 text-slate-600 hover:text-blue-700 font-medium whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 text-[#004ac6] hover:text-[#00174b] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
           >
             <RotateCcw className="w-3 h-3" />
             <span>Hoàn tác</span>

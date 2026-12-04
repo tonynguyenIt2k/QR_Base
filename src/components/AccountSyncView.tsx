@@ -66,7 +66,7 @@ interface AccountSyncViewProps {
   onShowWelcome: () => void;
 }
 
-type AuthTab = 'password' | 'google' | 'qr';
+type AuthTab = 'qr' | 'password';
 
 const QR_LOGIN_TTL_SEC = 180;
 
@@ -377,214 +377,222 @@ export function AccountSyncView({
       ? 'Quét QR từ App Mobile'
       : 'Chưa đăng nhập';
 
+  const syncStatusLabel =
+    cloudSyncStatus === 'error'
+      ? 'Lỗi đồng bộ'
+      : cloudSyncStatus === 'syncing'
+        ? 'Đang đồng bộ...'
+        : lastSyncedAt
+          ? 'Đã đồng bộ'
+          : 'Chưa đồng bộ';
+
   return (
-    <div className="space-y-5">
-      {/* Page Title Bar */}
-      <div className="flex flex-wrap items-end justify-between gap-4 pb-1">
+    <div className="max-w-5xl mx-auto space-y-6">
+      {/* Stitch Centered Page Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">
-            Tài khoản & Đồng bộ Web
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[#131b2e]">
+            Tài khoản & Đồng bộ
           </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Quản lý phiên đăng nhập trên Web (Mật khẩu, Google, Mã QR App) và
-            đồng bộ dữ liệu trực tiếp với ứng dụng Android v{APK_TEMPLATE_VERSION_NAME}.
+          <p className="text-xs text-[#434655] mt-1">
+            Đăng nhập bằng Google, Email/Mật khẩu hoặc quét mã QR từ ứng dụng Android v{APK_TEMPLATE_VERSION_NAME} để đồng bộ dữ liệu hai chiều qua Firebase.
           </p>
         </div>
 
-        <div className="flex items-center gap-4 text-xs text-slate-500">
+        <div className="flex items-center gap-4 text-xs">
           <button
             type="button"
             onClick={onShowWelcome}
-            className="font-medium text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="font-medium text-[#434655] hover:text-[#131b2e] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Xem lại giới thiệu
           </button>
-          <span aria-hidden="true" className="text-slate-300">
-            ·
-          </span>
+          <span aria-hidden="true" className="text-[#c3c6d7]">·</span>
           <button
             type="button"
             onClick={onGoToAutoClick}
-            className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:text-blue-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1 font-semibold text-[#004ac6] hover:text-[#00174b] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <span>Đi tới Auto Click APK</span>
+            <span>Auto Click APK</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Main 2-Column Single-Elevation Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left Column: Account & Sign-In */}
-        <section className="lg:col-span-5 bg-white rounded-xl border border-slate-200 divide-y divide-slate-200">
-          <div className="px-6 py-4">
-            <h2 className="text-sm font-bold text-slate-900">
+      {/* Stitch Balanced 2-Column Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left Column (6 cols): Authentication / Active Session Card */}
+        <section className="lg:col-span-6 bg-white rounded-xl border border-[#c3c6d7] shadow-[0_1px_2px_rgba(19,27,46,0.04)] overflow-hidden">
+          <div className="px-6 py-4 border-b border-[#c3c6d7]">
+            <h2 className="font-display text-[15px] font-bold text-[#131b2e]">
               {authUser
-                ? 'Thông tin tài khoản'
+                ? 'Phiên tài khoản Firebase'
                 : qrSession
-                  ? 'Phiên đăng nhập qua App Mobile'
-                  : 'Đăng nhập Web QRBatch'}
+                  ? 'Phiên đăng nhập qua QR Mobile'
+                  : 'Đăng nhập QRBatch'}
             </h2>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-1">
-              <span>Phương thức: {authProviderLabel}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums">
-                {cloudSyncStatus === 'syncing'
-                  ? 'Đang đồng bộ...'
-                  : cloudSyncStatus === 'error'
-                    ? 'Lỗi đồng bộ'
-                    : lastSyncedAt
-                      ? `Cập nhật ${formatSyncTime(lastSyncedAt)}`
-                      : 'Chưa đồng bộ'}
-              </span>
-            </div>
+            <p className="text-xs text-[#434655] mt-0.5">
+              Phương thức hiện tại:{' '}
+              <strong className="text-[#131b2e]">{authProviderLabel}</strong>
+            </p>
           </div>
 
           {authUser ? (
-            <>
-              <div className="p-6 space-y-5">
-                <div className="space-y-1">
-                  <p className="text-base font-bold text-slate-900 truncate">
+            <div className="p-6 space-y-5">
+              {/* Real Profile Identity */}
+              <div className="flex items-center gap-3.5">
+                {authUser.photoURL ? (
+                  <img
+                    src={authUser.photoURL}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="w-12 h-12 rounded-full object-cover border border-[#c3c6d7] shrink-0"
+                  />
+                ) : (
+                  <span className="w-12 h-12 rounded-full bg-[#dbe1ff] text-[#003ea8] font-display text-lg font-bold flex items-center justify-center uppercase shrink-0">
+                    {(authUser.displayName || authUser.email || 'U').slice(0, 1)}
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <p className="font-display text-base font-bold text-[#131b2e] truncate">
                     {authUser.displayName || authUser.email || 'Tài khoản QRBatch'}
                   </p>
                   {authUser.email && (
-                    <p className="text-xs font-mono text-slate-500 truncate">
+                    <p className="text-xs font-mono text-[#434655] truncate">
                       {authUser.email}
                     </p>
                   )}
                 </div>
+              </div>
 
-                {/* Hairline 3-column workspace summary strip */}
-                <div className="grid grid-cols-3 divide-x divide-slate-200 border-y border-slate-200 py-3">
-                  <div className="pr-3">
-                    <div className="text-[11px] text-slate-500">Sản phẩm</div>
-                    <div className="text-sm font-bold font-mono tabular-nums text-slate-900 mt-0.5">
-                      {productCount} mã
-                    </div>
-                  </div>
-                  <div className="px-3">
-                    <div className="text-[11px] text-slate-500">Tổng chạm</div>
-                    <div className="text-sm font-bold font-mono tabular-nums text-blue-700 mt-0.5">
-                      {effectiveTotalClicks} lượt
-                    </div>
-                  </div>
-                  <div className="pl-3">
-                    <div className="text-[11px] text-slate-500">Chu kỳ QR</div>
-                    <div className="text-sm font-bold font-mono tabular-nums text-slate-900 mt-0.5">
-                      {(effectiveIntervalMs / 1000).toFixed(1)}s
-                    </div>
+              {/* 3-Column Workspace Data Summary */}
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="p-3 bg-[#f2f3ff] border border-[#c3c6d7]/80 rounded-xl">
+                  <div className="text-[11px] text-[#434655]">Sản phẩm</div>
+                  <div className="text-sm font-bold font-mono tabular-nums text-[#131b2e] mt-0.5">
+                    {productCount} mã
                   </div>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    disabled={cloudSyncStatus === 'syncing'}
-                    onClick={onSyncNow}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 ${
-                        cloudSyncStatus === 'syncing' ? 'animate-spin' : ''
-                      }`}
-                    />
-                    <span>Đồng bộ lên Firebase</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => void onSignOutGoogle()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-red-700 bg-white border border-red-200 hover:bg-red-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>Đăng xuất</span>
-                  </button>
+                <div className="p-3 bg-[#f2f3ff] border border-[#c3c6d7]/80 rounded-xl">
+                  <div className="text-[11px] text-[#434655]">Tổng chạm</div>
+                  <div className="text-sm font-bold font-mono tabular-nums text-[#004ac6] mt-0.5">
+                    {effectiveTotalClicks} lượt
+                  </div>
+                </div>
+                <div className="p-3 bg-[#f2f3ff] border border-[#c3c6d7]/80 rounded-xl">
+                  <div className="text-[11px] text-[#434655]">Chu kỳ QR</div>
+                  <div className="text-sm font-bold font-mono tabular-nums text-[#131b2e] mt-0.5">
+                    {(effectiveIntervalMs / 1000).toFixed(1)}s
+                  </div>
                 </div>
               </div>
 
-              <div className="px-6 py-4 text-xs text-slate-600 leading-relaxed">
+              <div className="p-4 bg-[#faf8ff] border border-[#c3c6d7]/80 rounded-xl text-xs text-[#434655] leading-relaxed">
                 Trên điện thoại Android, mở ứng dụng{' '}
-                <strong className="text-slate-900">QRBatch Auto Click</strong>{' '}
-                và đăng nhập bằng <strong>Email/Mật khẩu hoặc Google</strong>{' '}
-                cùng tài khoản này. Sau khi vào app, mở tab{' '}
-                <strong className="text-slate-900">Tài khoản & Đồng bộ</strong>{' '}
-                để đồng bộ tức thì hoặc quét mã QR đăng nhập cho trình duyệt khác.
+                <strong className="text-[#131b2e]">QRBatch Auto Click</strong>{' '}
+                và đăng nhập cùng tài khoản này để tự động đồng bộ danh sách sản phẩm và tọa độ điểm chạm.
               </div>
-            </>
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={onGoToRunner}
+                  className="inline-flex items-center gap-1.5 h-9 px-4 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+                >
+                  <span>Mở Trình chạy QR</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void onSignOutGoogle()}
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-[#ba1a1a] bg-white border border-[#ba1a1a]/30 hover:bg-[#ffdad6]/40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Đăng xuất</span>
+                </button>
+              </div>
+            </div>
           ) : qrSession ? (
-            <>
-              <div className="p-6 space-y-5">
-                <div className="space-y-1">
-                  <p className="text-base font-bold text-slate-900 truncate">
+            <div className="p-6 space-y-5">
+              <div className="p-4 bg-[#6cf8bb]/20 border border-[#006c49]/30 rounded-xl flex items-center gap-3">
+                <span className="w-10 h-10 rounded-full bg-[#006c49] text-white flex items-center justify-center shrink-0">
+                  <QrCode className="w-5 h-5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="font-display text-sm font-bold text-[#002113] truncate">
                     {qrSession.accountLabel}
                   </p>
-                  <p className="text-xs font-mono text-emerald-700 truncate">
-                    Kênh liên kết: {qrSession.channelId}
+                  <p className="text-xs font-mono text-[#005236] truncate mt-0.5">
+                    Kênh: {qrSession.channelId}
                   </p>
                 </div>
-
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Phiên Web này đã được xác nhận bằng camera vuông trên ứng dụng
-                  Android và đang nhận dữ liệu cấu hình trực tiếp từ Firebase.
-                </p>
-
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={onGoToRunner}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <span>Mở Trình chạy QR</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSignOutQrSession();
-                      handleRefreshLoginQr();
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-red-700 bg-white border border-red-200 hover:bg-red-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>Ngắt kết nối QR</span>
-                  </button>
-                </div>
               </div>
-            </>
+
+              <p className="text-xs text-[#434655] leading-relaxed">
+                Phiên làm việc Web đã được xác nhận bằng ứng dụng Android và đang đồng bộ dữ liệu hai chiều thời gian thực qua Firebase.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={onGoToRunner}
+                  className="inline-flex items-center gap-1.5 h-9 px-4 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+                >
+                  <span>Mở Trình chạy QR</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSignOutQrSession();
+                    handleRefreshLoginQr();
+                  }}
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-[#ba1a1a] bg-white border border-[#ba1a1a]/30 hover:bg-[#ffdad6]/40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Ngắt kết nối QR</span>
+                </button>
+              </div>
+            </div>
           ) : (
             <div className="p-6 space-y-5">
-              {/* Interactive 3-Method Segmented Tabs */}
-              <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab('password');
-                    setErrorMsg(null);
-                  }}
-                  className={`inline-flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                    activeTab === 'password'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <KeyRound className="w-3.5 h-3.5 text-blue-700 shrink-0" />
-                  <span>Mật khẩu</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab('google');
-                    setErrorMsg(null);
-                  }}
-                  className={`inline-flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                    activeTab === 'google'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <Cloud className="w-3.5 h-3.5 text-blue-700 shrink-0" />
-                  <span>Google</span>
-                </button>
+              {/* Primary Google OAuth Button (Stitch Style) */}
+              <button
+                type="button"
+                onClick={() => void onSignInGoogle()}
+                className="w-full h-10 inline-flex items-center justify-center gap-2.5 px-4 text-sm font-semibold text-[#131b2e] bg-white hover:bg-[#f2f3ff] border border-[#c3c6d7] rounded-lg transition-colors shadow-xs cursor-pointer"
+              >
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 000 10.76l3.98-3.09z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                  />
+                </svg>
+                <span>Tiếp tục với Google</span>
+              </button>
+
+              <div className="relative flex items-center">
+                <div className="flex-1 border-t border-[#c3c6d7]" />
+                <span className="px-3 text-[11px] font-medium text-[#737686] uppercase tracking-wider">
+                  Hoặc chọn phương thức khác
+                </span>
+                <div className="flex-1 border-t border-[#c3c6d7]" />
+              </div>
+
+              {/* Clean 2-Tab Switcher: Mobile QR vs Email/Password */}
+              <div className="grid grid-cols-2 gap-1 p-1 bg-[#eaedff] rounded-lg">
                 <button
                   type="button"
                   onClick={() => {
@@ -593,25 +601,158 @@ export function AccountSyncView({
                   }}
                   className={`inline-flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                     activeTab === 'qr'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white text-[#004ac6] shadow-xs'
+                      : 'text-[#434655] hover:text-[#131b2e]'
                   }`}
                 >
-                  <QrCode className="w-3.5 h-3.5 text-blue-700 shrink-0" />
-                  <span>Mã QR App</span>
+                  <QrCode className="w-3.5 h-3.5 shrink-0" />
+                  <span>Quét QR App Mobile</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('password');
+                    setErrorMsg(null);
+                  }}
+                  className={`inline-flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                    activeTab === 'password'
+                      ? 'bg-white text-[#004ac6] shadow-xs'
+                      : 'text-[#434655] hover:text-[#131b2e]'
+                  }`}
+                >
+                  <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                  <span>Email & Mật khẩu</span>
                 </button>
               </div>
 
-              {/* TAB 1: EMAIL & PASSWORD */}
+              {/* TAB 1: MOBILE APP QR */}
+              {activeTab === 'qr' && (
+                <div className="space-y-4">
+                  <div className="p-4 bg-[#f2f3ff]/70 border border-[#c3c6d7] rounded-xl flex flex-col items-center text-center gap-3.5">
+                    <div className="relative p-3 bg-white border border-[#c3c6d7] rounded-xl shadow-xs">
+                      <div
+                        className={
+                          secondsLeft === 0 ? 'opacity-20 blur-[2px]' : ''
+                        }
+                      >
+                        <QrCanvas
+                          value={webLoginQrUri}
+                          size={188}
+                          errorCorrectionLevel="M"
+                        />
+                      </div>
+
+                      {secondsLeft === 0 && (
+                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-3">
+                          <span className="text-xs font-bold text-[#131b2e] bg-white/95 px-2.5 py-1 rounded border border-[#c3c6d7]">
+                            Mã QR đã hết hạn
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleRefreshLoginQr}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] rounded-lg cursor-pointer"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            <span>Tạo mã mới</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-center gap-3 text-xs text-[#434655]">
+                      <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#131b2e] font-semibold">
+                        <Clock className="w-3.5 h-3.5 text-[#004ac6]" />
+                        {secondsLeft > 0
+                          ? `Hiệu lực ${formatCountdown(secondsLeft)}`
+                          : 'Đã hết hạn'}
+                      </span>
+                      <span aria-hidden="true" className="text-[#c3c6d7]">·</span>
+                      <button
+                        type="button"
+                        onClick={handleRefreshLoginQr}
+                        className="inline-flex items-center gap-1 text-[#004ac6] hover:text-[#00174b] font-semibold cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Làm mới</span>
+                      </button>
+                    </div>
+
+                    <ol className="w-full text-left space-y-1.5 text-xs text-[#434655] bg-white border border-[#c3c6d7]/80 rounded-lg p-3">
+                      <li className="flex items-baseline gap-2">
+                        <span className="font-mono font-bold text-[#004ac6] shrink-0">
+                          1.
+                        </span>
+                        <span>
+                          Mở app <strong className="text-[#131b2e]">QRBatch Auto Click</strong> đã đăng nhập → mục <strong className="text-[#131b2e]">Tài khoản & Đồng bộ</strong>.
+                        </span>
+                      </li>
+                      <li className="flex items-baseline gap-2">
+                        <span className="font-mono font-bold text-[#004ac6] shrink-0">
+                          2.
+                        </span>
+                        <span>
+                          Chọn <strong className="text-[#131b2e]">Quét QR đăng nhập cho Web</strong> và quét mã trên.
+                        </span>
+                      </li>
+                      <li className="flex items-baseline gap-2">
+                        <span className="font-mono font-bold text-[#004ac6] shrink-0">
+                          3.
+                        </span>
+                        <span>
+                          Bấm <strong className="text-[#131b2e]">Xác nhận</strong> — Web tự đăng nhập và đồng bộ tức thì.
+                        </span>
+                      </li>
+                    </ol>
+                  </div>
+
+                  {/* Manual Channel ID Fallback */}
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowManualFallback((v) => !v)}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[#434655] hover:text-[#131b2e] cursor-pointer"
+                    >
+                      {showManualFallback ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                      <span>Hoặc nhập mã kênh đồng bộ thủ công (qrb_...)</span>
+                    </button>
+
+                    {showManualFallback && (
+                      <div className="flex gap-2 mt-2">
+                        <input
+                          type="text"
+                          value={manualInput}
+                          onChange={(e) => setManualInput(e.target.value)}
+                          placeholder="qrb_..."
+                          className="flex-1 h-9 px-3 text-xs font-mono bg-[#f2f3ff] border border-[#c3c6d7] rounded-lg text-[#131b2e] focus:bg-white focus:outline-none focus:border-[#004ac6]"
+                        />
+                        <button
+                          type="button"
+                          disabled={verifying || !manualInput.trim()}
+                          onClick={() => void verifyManualChannel(manualInput)}
+                          className="px-3.5 h-9 text-xs font-semibold text-white bg-[#131b2e] hover:bg-[#283044] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          {verifying ? 'Đang kiểm tra...' : 'Kết nối'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 2: EMAIL & PASSWORD */}
               {activeTab === 'password' && (
                 <form
                   onSubmit={(e) => void handlePasswordSubmit(e)}
                   className="space-y-3.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-bold text-slate-900">
+                    <h3 className="text-sm font-bold text-[#131b2e]">
                       {passwordMode === 'login'
-                        ? 'Đăng nhập bằng Email & Mật khẩu'
+                        ? 'Đăng nhập bằng Email'
                         : 'Tạo tài khoản mới'}
                     </h3>
                     <button
@@ -622,23 +763,23 @@ export function AccountSyncView({
                         );
                         setErrorMsg(null);
                       }}
-                      className="text-xs font-semibold text-blue-700 hover:text-blue-800 whitespace-nowrap cursor-pointer"
+                      className="text-xs font-semibold text-[#004ac6] hover:text-[#00174b] whitespace-nowrap cursor-pointer"
                     >
                       {passwordMode === 'login'
-                        ? 'Đăng ký mới'
-                        : 'Đã có tài khoản?'}
+                        ? 'Chưa có tài khoản? Đăng ký'
+                        : 'Đã có tài khoản? Đăng nhập'}
                     </button>
                   </div>
 
                   <div className="space-y-1">
                     <label
                       htmlFor="page-auth-email"
-                      className="block text-xs font-medium text-slate-700"
+                      className="block text-xs font-medium text-[#434655]"
                     >
                       Email
                     </label>
                     <div className="relative">
-                      <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Mail className="w-4 h-4 text-[#737686] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         id="page-auth-email"
                         type="email"
@@ -647,7 +788,7 @@ export function AccountSyncView({
                         value={emailInput}
                         onChange={(e) => setEmailInput(e.target.value)}
                         placeholder="ten@example.com"
-                        className="w-full h-10 pl-9 pr-3 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:outline-none focus:border-blue-600"
+                        className="w-full h-10 pl-9 pr-3 text-sm bg-[#f2f3ff] border border-[#c3c6d7] rounded-lg text-[#131b2e] focus:bg-white focus:outline-none focus:border-[#004ac6]"
                       />
                     </div>
                   </div>
@@ -655,7 +796,7 @@ export function AccountSyncView({
                   <div className="space-y-1">
                     <label
                       htmlFor="page-auth-password"
-                      className="block text-xs font-medium text-slate-700"
+                      className="block text-xs font-medium text-[#434655]"
                     >
                       Mật khẩu
                     </label>
@@ -672,7 +813,7 @@ export function AccountSyncView({
                       value={passwordInput}
                       onChange={(e) => setPasswordInput(e.target.value)}
                       placeholder="Ít nhất 6 ký tự"
-                      className="w-full h-10 px-3 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:outline-none focus:border-blue-600"
+                      className="w-full h-10 px-3 text-sm bg-[#f2f3ff] border border-[#c3c6d7] rounded-lg text-[#131b2e] focus:bg-white focus:outline-none focus:border-[#004ac6]"
                     />
                   </div>
 
@@ -680,7 +821,7 @@ export function AccountSyncView({
                     <div className="space-y-1">
                       <label
                         htmlFor="page-auth-password-confirm"
-                        className="block text-xs font-medium text-slate-700"
+                        className="block text-xs font-medium text-[#434655]"
                       >
                         Nhập lại mật khẩu
                       </label>
@@ -693,7 +834,7 @@ export function AccountSyncView({
                         value={confirmPasswordInput}
                         onChange={(e) => setConfirmPasswordInput(e.target.value)}
                         placeholder="Nhập lại mật khẩu"
-                        className="w-full h-10 px-3 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:outline-none focus:border-blue-600"
+                        className="w-full h-10 px-3 text-sm bg-[#f2f3ff] border border-[#c3c6d7] rounded-lg text-[#131b2e] focus:bg-white focus:outline-none focus:border-[#004ac6]"
                       />
                     </div>
                   )}
@@ -701,7 +842,7 @@ export function AccountSyncView({
                   <button
                     type="submit"
                     disabled={submittingPassword}
-                    className="w-full h-10 inline-flex items-center justify-center gap-2 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
+                    className="w-full h-10 inline-flex items-center justify-center gap-2 text-sm font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] disabled:opacity-50 rounded-lg transition-colors cursor-pointer shadow-xs"
                   >
                     {submittingPassword ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -719,172 +860,13 @@ export function AccountSyncView({
                 </form>
               )}
 
-              {/* TAB 2: GOOGLE */}
-              {activeTab === 'google' && (
-                <div className="space-y-4 py-2">
-                  <div className="space-y-1">
-                    <h3 className="text-sm font-bold text-slate-900">
-                      Đăng nhập nhanh bằng tài khoản Google
-                    </h3>
-                    <p className="text-xs text-slate-600 leading-relaxed">
-                      Dùng cùng tài khoản Google trên Web và ứng dụng Android để
-                      tự động đồng bộ danh sách sản phẩm và cấu hình Auto Click.
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => void onSignInGoogle()}
-                    className="w-full h-10 inline-flex items-center justify-center gap-2 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors cursor-pointer"
-                  >
-                    <LogIn className="w-4 h-4" />
-                    <span>Tiếp tục với Google</span>
-                  </button>
-                </div>
-              )}
-
-              {/* TAB 3: MOBILE APP QR */}
-              {activeTab === 'qr' && (
-                <div className="space-y-4">
-                  <div className="flex flex-col items-center text-center gap-3.5 py-1">
-                    <div className="relative p-3 bg-white border border-slate-200 rounded-xl">
-                      <div
-                        className={
-                          secondsLeft === 0 ? 'opacity-20 blur-[2px]' : ''
-                        }
-                      >
-                        <QrCanvas
-                          value={webLoginQrUri}
-                          size={196}
-                          errorCorrectionLevel="M"
-                        />
-                      </div>
-
-                      {secondsLeft === 0 && (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-3">
-                          <span className="text-xs font-bold text-slate-900 bg-white/95 px-2.5 py-1 rounded border border-slate-200">
-                            Mã QR đã hết hạn
-                          </span>
-                          <button
-                            type="button"
-                            onClick={handleRefreshLoginQr}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg cursor-pointer"
-                          >
-                            <RefreshCw className="w-3.5 h-3.5" />
-                            <span>Tạo mã QR mới</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex items-center justify-center gap-3 text-xs text-slate-600">
-                      <span className="inline-flex items-center gap-1 font-mono tabular-nums text-slate-700 font-semibold">
-                        <Clock className="w-3.5 h-3.5 text-blue-700" />
-                        {secondsLeft > 0
-                          ? `Hiệu lực ${formatCountdown(secondsLeft)}`
-                          : 'Đã hết hạn'}
-                      </span>
-                      <span aria-hidden="true" className="text-slate-300">
-                        ·
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleRefreshLoginQr}
-                        className="inline-flex items-center gap-1 text-blue-700 hover:text-blue-800 font-semibold cursor-pointer"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5" />
-                        <span>Làm mới mã</span>
-                      </button>
-                    </div>
-
-                    <ol className="w-full text-left space-y-1.5 text-xs text-slate-600 pt-2 border-t border-slate-100">
-                      <li className="flex items-baseline gap-2">
-                        <span className="font-mono font-bold text-blue-700 shrink-0">
-                          1.
-                        </span>
-                        <span>
-                          Mở app{' '}
-                          <strong className="text-slate-900">
-                            QRBatch Auto Click
-                          </strong>{' '}
-                          đã đăng nhập trên điện thoại → chọn trang{' '}
-                          <strong className="text-slate-900">
-                            Tài khoản & Đồng bộ
-                          </strong>
-                          .
-                        </span>
-                      </li>
-                      <li className="flex items-baseline gap-2">
-                        <span className="font-mono font-bold text-blue-700 shrink-0">
-                          2.
-                        </span>
-                        <span>
-                          Bấm{' '}
-                          <strong className="text-slate-900">
-                            Quét QR đăng nhập cho Web
-                          </strong>{' '}
-                          và đưa khung hình vuông vào mã QR ở trên.
-                        </span>
-                      </li>
-                      <li className="flex items-baseline gap-2">
-                        <span className="font-mono font-bold text-blue-700 shrink-0">
-                          3.
-                        </span>
-                        <span>
-                          Bấm{' '}
-                          <strong className="text-slate-900">
-                            Xác nhận đăng nhập
-                          </strong>{' '}
-                          — Web tự đăng nhập ngay lập tức.
-                        </span>
-                      </li>
-                    </ol>
-                  </div>
-
-                  <div className="border-t border-slate-100 pt-3">
-                    <button
-                      type="button"
-                      onClick={() => setShowManualFallback((v) => !v)}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
-                    >
-                      {showManualFallback ? (
-                        <ChevronUp className="w-3.5 h-3.5" />
-                      ) : (
-                        <ChevronDown className="w-3.5 h-3.5" />
-                      )}
-                      <span>Nhập mã kênh đồng bộ thủ công</span>
-                    </button>
-
-                    {showManualFallback && (
-                      <div className="flex gap-2 mt-2.5">
-                        <input
-                          type="text"
-                          value={manualInput}
-                          onChange={(e) => setManualInput(e.target.value)}
-                          placeholder="qrb_..."
-                          className="flex-1 h-9 px-3 text-xs font-mono bg-slate-50 border border-slate-300 rounded-lg focus:bg-white focus:outline-none focus:border-blue-600"
-                        />
-                        <button
-                          type="button"
-                          disabled={verifying || !manualInput.trim()}
-                          onClick={() => void verifyManualChannel(manualInput)}
-                          className="px-3.5 h-9 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                        >
-                          {verifying ? 'Đang kiểm tra...' : 'Kết nối'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
               {errorMsg && (
-                <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2.5 leading-relaxed">
+                <p className="text-xs text-[#93000a] bg-[#ffdad6]/70 border border-[#ba1a1a]/30 rounded-lg px-3 py-2.5 leading-relaxed">
                   {errorMsg}
                 </p>
               )}
               {statusMsg && !errorMsg && (
-                <p className="text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2.5">
+                <p className="text-xs text-[#003ea8] bg-[#dbe1ff]/65 border border-[#004ac6]/25 rounded-lg px-3 py-2.5">
                   {statusMsg}
                 </p>
               )}
@@ -892,103 +874,138 @@ export function AccountSyncView({
           )}
         </section>
 
-        {/* Right Column: Live Firebase Sync & Offline JSON Sync */}
-        <section className="lg:col-span-7 bg-white rounded-xl border border-slate-200 divide-y divide-slate-200">
-          {/* 1. Real-time Firebase Sync Channel */}
-          <div className="p-6 space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                  <Cloud className="w-4 h-4 text-blue-700 shrink-0" />
-                  <span>Đồng bộ Firebase thời gian thực với App Android</span>
-                </h2>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                  Mọi thay đổi bảng sản phẩm, tốc độ chạy QR và vị trí điểm chạm
-                  trên Web được đồng bộ tự động qua Firebase. Ứng dụng Android tự
-                  cập nhật mỗi 4 giây hoặc khi bấm làm mới trên thanh nổi.
-                </p>
+        {/* Right Column (6 cols): Sync Status, Channel ID & Offline Fallback */}
+        <section className="lg:col-span-6 bg-white rounded-xl border border-[#c3c6d7] shadow-[0_1px_2px_rgba(19,27,46,0.04)] divide-y divide-[#c3c6d7]/80 overflow-hidden">
+          {/* 1. Sync Status & Channel Box */}
+          <div className="p-6 space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-lg bg-[#dbe1ff] text-[#003ea8] flex items-center justify-center shrink-0">
+                  <Cloud className="w-4 h-4" />
+                </span>
+                <div>
+                  <h2 className="font-display text-[15px] font-bold text-[#131b2e]">
+                    Trạng thái đồng bộ Firebase
+                  </h2>
+                  <p className="text-xs text-[#434655]">
+                    Tự động đồng bộ bảng sản phẩm & điểm chạm với App Android
+                  </p>
+                </div>
               </div>
+
+              <span
+                className={`text-xs font-semibold px-2.5 py-1 rounded-md whitespace-nowrap shrink-0 ${
+                  cloudSyncStatus === 'error'
+                    ? 'bg-[#ffdad6] text-[#93000a]'
+                    : cloudSyncStatus === 'syncing'
+                      ? 'bg-[#dbe1ff] text-[#003ea8]'
+                      : lastSyncedAt
+                        ? 'bg-[#6cf8bb]/35 text-[#005236]'
+                        : 'bg-[#f2f3ff] text-[#434655]'
+                }`}
+              >
+                {syncStatusLabel}
+              </span>
             </div>
 
             {cloudSyncError && (
-              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+              <p className="text-xs text-[#93000a] bg-[#ffdad6]/70 border border-[#ba1a1a]/30 rounded-lg px-3 py-2">
                 {cloudSyncError}
               </p>
             )}
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs text-slate-500">
-                <span>Mã kênh đồng bộ Firebase</span>
-                <span className="font-mono tabular-nums">
-                  {cloudSyncStatus === 'syncing'
-                    ? 'Đang đồng bộ...'
-                    : lastSyncedAt
-                      ? `Đồng bộ gần nhất: ${formatSyncTime(lastSyncedAt)}`
-                      : 'Chưa đồng bộ lên mây'}
+            {/* Sync Channel ID Panel */}
+            <div className="p-4 bg-[#f2f3ff] border border-[#c3c6d7] rounded-xl space-y-2.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-[#131b2e]">
+                  Mã kênh đồng bộ (Sync Channel ID)
+                </span>
+                <span className="text-[11px] font-mono text-[#737686]">
+                  Firestore Realtime
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex-1 min-w-[200px] px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg">
-                  <code className="font-mono text-xs font-semibold text-slate-900 break-all">
-                    {syncChannelId}
-                  </code>
-                </div>
-
+              <div className="flex items-center gap-2">
+                <code className="flex-1 min-w-0 px-3 py-2 bg-white border border-[#c3c6d7] rounded-lg font-mono text-xs font-semibold text-[#131b2e] truncate">
+                  {syncChannelId}
+                </code>
                 <button
                   type="button"
                   onClick={() => void handleCopyChannel()}
-                  className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-[#131b2e] bg-white border border-[#c3c6d7] rounded-lg hover:bg-[#eaedff] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  title="Sao chép mã kênh"
                 >
                   {copiedChannel ? (
                     <>
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      <Check className="w-3.5 h-3.5 text-[#006c49]" />
                       <span>Đã chép</span>
                     </>
                   ) : (
                     <>
                       <Copy className="w-3.5 h-3.5" />
-                      <span>Sao chép</span>
+                      <span>Chép</span>
                     </>
                   )}
                 </button>
-
                 {authUser && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={cloudSyncStatus === 'syncing'}
-                      onClick={onSyncNow}
-                      className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <RefreshCw
-                        className={`w-3.5 h-3.5 ${
-                          cloudSyncStatus === 'syncing' ? 'animate-spin' : ''
-                        }`}
-                      />
-                      <span>Đồng bộ ngay</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => void onRotateSyncChannel()}
-                      className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:text-slate-900 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      title="Tạo mã kênh mới để ngắt liên kết các thiết bị cũ"
-                    >
-                      <span>Đổi mã kênh</span>
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    onClick={() => void onRotateSyncChannel()}
+                    className="h-9 w-9 inline-flex items-center justify-center text-[#434655] bg-white border border-[#c3c6d7] rounded-lg hover:text-[#131b2e] hover:bg-[#eaedff] transition-colors shrink-0 cursor-pointer"
+                    title="Tạo mã kênh mới để ngắt các thiết bị cũ"
+                    aria-label="Đổi mã kênh đồng bộ"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  </button>
                 )}
               </div>
             </div>
+
+            {/* 2-Column Real Metadata Tiles */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="p-3.5 bg-[#faf8ff] border border-[#c3c6d7]/80 rounded-xl">
+                <div className="text-[11px] text-[#434655]">
+                  Lần đồng bộ gần nhất
+                </div>
+                <div className="font-mono text-sm font-bold text-[#131b2e] tabular-nums mt-1">
+                  {formatSyncTime(lastSyncedAt)}
+                </div>
+              </div>
+              <div className="p-3.5 bg-[#faf8ff] border border-[#c3c6d7]/80 rounded-xl">
+                <div className="text-[11px] text-[#434655]">
+                  Dữ liệu đang đồng bộ
+                </div>
+                <div className="font-mono text-sm font-bold text-[#004ac6] tabular-nums mt-1">
+                  {productCount} mã · {effectiveTotalClicks} lượt
+                </div>
+              </div>
+            </div>
+
+            {authUser && (
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  disabled={cloudSyncStatus === 'syncing'}
+                  onClick={onSyncNow}
+                  className="flex-1 h-9 inline-flex items-center justify-center gap-2 px-4 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer shadow-xs"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${
+                      cloudSyncStatus === 'syncing' ? 'animate-spin' : ''
+                    }`}
+                  />
+                  <span>Đồng bộ ngay lên Firebase</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* 2. Offline Fallback JSON Sync */}
-          <div className="p-6 flex flex-col sm:flex-row items-start sm:items-center gap-5">
-            <div className="shrink-0 p-2 bg-white border border-slate-200 rounded-lg">
+          <div className="p-6 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+            <div className="shrink-0 p-2 bg-white border border-[#c3c6d7] rounded-xl">
               <QrCanvas
                 value={syncJsonString}
-                size={104}
+                size={96}
                 errorCorrectionLevel="M"
                 showFrameGuides={false}
               />
@@ -996,31 +1013,24 @@ export function AccountSyncView({
 
             <div className="min-w-0 flex-1 space-y-2.5">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  Đồng bộ dự phòng bằng JSON (khi không có mạng)
+                <h3 className="font-display text-sm font-bold text-[#131b2e]">
+                  Đồng bộ dự phòng (JSON ngoại tuyến)
                 </h3>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                  Sao chép chuỗi JSON cấu hình hiện tại rồi mở trang{' '}
-                  <strong className="text-slate-900">
-                    Tài khoản & Đồng bộ
-                  </strong>{' '}
-                  trên App Android để dán trực tiếp.
+                <p className="text-xs text-[#434655] mt-0.5 leading-relaxed">
+                  Sao chép hoặc tải file JSON cấu hình khi cần dán thủ công vào ứng dụng Android.
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <code className="flex-1 min-w-[180px] px-2.5 py-2 text-[11px] font-mono text-slate-700 bg-slate-50 border border-slate-200 rounded-lg truncate">
-                  {syncJsonString}
-                </code>
                 <button
                   type="button"
                   onClick={() => void handleCopyJson()}
-                  className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 h-8.5 px-3 text-xs font-medium text-[#131b2e] bg-white border border-[#c3c6d7] rounded-lg hover:bg-[#f2f3ff] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {copiedJson ? (
                     <>
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Đã chép</span>
+                      <Check className="w-3.5 h-3.5 text-[#006c49]" />
+                      <span>Đã chép JSON</span>
                     </>
                   ) : (
                     <>
@@ -1038,22 +1048,22 @@ export function AccountSyncView({
                       effectiveTotalClicks
                     )
                   }
-                  className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 h-8.5 px-3 text-xs font-medium text-[#131b2e] bg-white border border-[#c3c6d7] rounded-lg hover:bg-[#f2f3ff] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <FileJson className="w-3.5 h-3.5" />
+                  <FileJson className="w-3.5 h-3.5 text-[#434655]" />
                   <span>Tải JSON</span>
                 </button>
               </div>
             </div>
           </div>
 
-          {/* 3. Mobile APK Connection Info */}
-          <div className="px-6 py-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-xs text-slate-600 min-w-0">
-              <Smartphone className="w-4 h-4 text-slate-400 shrink-0" />
+          {/* 3. APK Release Channel Link */}
+          <div className="px-6 py-3.5 bg-[#f2f3ff]/55 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-[#434655] min-w-0">
+              <Smartphone className="w-4 h-4 text-[#004ac6] shrink-0" />
               <span className="truncate">
-                Kho phát hành APK:{' '}
-                <code className="font-mono font-semibold text-slate-900">
+                Kho APK:{' '}
+                <code className="font-mono font-semibold text-[#131b2e]">
                   github.com/{apkRepo || 'chưa gắn repo'}
                 </code>
               </span>
@@ -1062,7 +1072,7 @@ export function AccountSyncView({
             <button
               type="button"
               onClick={onGoToAutoClick}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#003ea8] bg-[#dbe1ff]/65 hover:bg-[#dbe1ff] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>Tải APK v{APK_TEMPLATE_VERSION_NAME}</span>
               <ArrowRight className="w-3.5 h-3.5" />
