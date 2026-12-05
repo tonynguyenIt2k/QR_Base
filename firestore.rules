@@ -257,6 +257,28 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidLiveRunSignal(data) {
+      let k = data.keys();
+      return k.hasAll([
+          'runId', 'action', 'stepIndex', 'intervalMs',
+          'startDelayMs', 'offsetAfterQrMs', 'totalCycles', 'updatedAt'
+        ])
+        && k.hasOnly([
+          'runId', 'action', 'stepIndex', 'intervalMs',
+          'startDelayMs', 'offsetAfterQrMs', 'totalCycles', 'source', 'updatedAt'
+        ])
+        && data.runId is string && data.runId.size() >= 6 && data.runId.size() <= 48
+        && data.runId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.action in ['start', 'step', 'stop']
+        && data.stepIndex is number && data.stepIndex >= 0 && data.stepIndex <= 100000
+        && data.intervalMs is number && data.intervalMs >= 200 && data.intervalMs <= 60000
+        && data.startDelayMs is number && data.startDelayMs >= 0 && data.startDelayMs <= 60000
+        && data.offsetAfterQrMs is number && data.offsetAfterQrMs >= 0 && data.offsetAfterQrMs <= 10000
+        && data.totalCycles is number && data.totalCycles >= 1 && data.totalCycles <= 100000
+        && (!('source' in data) || data.source in ['android', 'web'])
+        && data.updatedAt is timestamp;
+    }
+
     // Private per-user QRBatch workspace
     match /workspaces/{userId} {
       allow list: if false;
@@ -309,6 +331,25 @@ service cloud.firestore {
       allow delete: if isVerifiedUser()
         && isValidChannelId(channelId)
         && existing().ownerId == request.auth.uid;
+
+      // Real-time lockstep playback signal (docId == 'run') for Android HUD <-> Web QR Runner sync
+      match /live/{docId} {
+        allow list: if false;
+
+        allow get: if isValidChannelId(channelId)
+          && docId == 'run';
+
+        allow create, update: if isValidChannelId(channelId)
+          && docId == 'run'
+          && exists(/databases/$(database)/documents/syncChannels/$(channelId))
+          && incoming().updatedAt == request.time
+          && isValidLiveRunSignal(incoming());
+
+        allow delete: if isVerifiedUser()
+          && isValidChannelId(channelId)
+          && docId == 'run'
+          && get(/databases/$(database)/documents/syncChannels/$(channelId)).data.ownerId == request.auth.uid;
+      }
     }
 
     // One-time immutable QR login handshake created by logged-in Mobile App after scanning Web QR

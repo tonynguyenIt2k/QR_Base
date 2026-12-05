@@ -34,6 +34,7 @@ import {
   parseQrPairPayload,
   type QrLinkedSession,
 } from '../utils/qrAuth';
+import { copyTextToClipboard } from '../utils/compat';
 import { APK_TEMPLATE_VERSION_NAME } from '../utils/githubRelease';
 import type { CloudSyncStatus } from './AutoClickView';
 import { QrCanvas } from './QrCanvas';
@@ -349,22 +350,18 @@ export function AccountSyncView({
   );
 
   const handleCopyChannel = async () => {
-    try {
-      await navigator.clipboard.writeText(syncChannelId);
+    const ok = await copyTextToClipboard(syncChannelId);
+    if (ok) {
       setCopiedChannel(true);
       window.setTimeout(() => setCopiedChannel(false), 1800);
-    } catch {
-      // Ignore clipboard failure
     }
   };
 
   const handleCopyJson = async () => {
-    try {
-      await navigator.clipboard.writeText(syncJsonString);
+    const ok = await copyTextToClipboard(syncJsonString);
+    if (ok) {
       setCopiedJson(true);
       window.setTimeout(() => setCopiedJson(false), 1800);
-    } catch {
-      // Ignore clipboard failure
     }
   };
 

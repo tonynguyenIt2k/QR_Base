@@ -36,11 +36,14 @@ import {
   fetchUserWorkspaceAuthoritative,
   generateSyncChannelId,
   isValidChannelIdFormat,
+  publishLiveRunSignal,
   publishSyncChannel,
   saveUserWorkspace,
+  subscribeLiveRunSignal,
   subscribeSyncChannel,
   subscribeUserWorkspace,
   updateSyncChannelViaQrSession,
+  type LiveRunSignal,
   type SyncChannelSnapshot,
   type WorkspaceSnapshot,
 } from './utils/firebaseSync';
@@ -352,6 +355,16 @@ export default function App() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [tickIndex, setTickIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [remoteRunLock, setRemoteRunLock] = useState<{
+    runId: string;
+    stepDrivenByApp: boolean;
+    stepIndex: number;
+    totalCycles: number;
+    waitingCountdown: boolean;
+  } | null>(null);
+  const lastHandledLiveRunKeyRef = useRef<string>('');
+  const remoteRunWatchdogRef = useRef<number | null>(null);
+  const remoteFastStartTimerRef = useRef<number | null>(null);
   const [isBlankFlash, setIsBlankFlash] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -1757,8 +1770,233 @@ export default function App() {
     setIsBlankFlash(false);
   }, []);
 
+  const jumpToGlobalStep = useCallback(
+    (targetStep: number, playAudioFeedback = true) => {
+      const itemsNow = latestStateRef.current.validItems;
+      const cfgNow = latestStateRef.current.config;
+      if (itemsNow.length === 0) return false;
+
+      const rowStep = Math.max(1, cfgNow.rowStep);
+      const sequence: Array<{ itemIdx: number; tickIdx: number; code: string }> =
+        [];
+      for (let idx = 0; idx < itemsNow.length; idx += rowStep) {
+        const item = itemsNow[idx];
+        const ticks = getTotalTicksForItem(
+          item.quantity,
+          cfgNow.repeatByQuantity,
+          cfgNow.qtyStep
+        );
+        for (let t = 0; t < ticks; t += 1) {
+          sequence.push({ itemIdx: idx, tickIdx: t, code: item.code });
+        }
+      }
+      if (sequence.length === 0) return false;
+
+      let resolvedStep = targetStep;
+      if (resolvedStep >= sequence.length) {
+        if (!cfgNow.loop) {
+          return false;
+        }
+        resolvedStep = resolvedStep % sequence.length;
+      }
+
+      const prevEntry = sequence[Math.max(0, resolvedStep - 1)];
+      const nextEntry = sequence[resolvedStep];
+      setActiveIndex(nextEntry.itemIdx);
+      setTickIndex(nextEntry.tickIdx);
+
+      if (resolvedStep > 0 && prevEntry && prevEntry.code === nextEntry.code) {
+        triggerBlankFlash();
+        if (playAudioFeedback && cfgNow.beepEnabled) playStepBeep(false);
+      } else if (playAudioFeedback && cfgNow.beepEnabled) {
+        playStepBeep(true);
+      }
+      return true;
+    },
+    [triggerBlankFlash]
+  );
+
+  // Real-time lockstep playback listener: when Android taps Start/Step/Stop on HUD, Web QR runs in exact sync
+  const activeLiveChannelId = authUser
+    ? syncChannelId
+    : qrSession?.channelId || '';
+
+  useEffect(() => {
+    if (!authReady || !activeLiveChannelId) return;
+
+    const subscribedAtMs = Date.now();
+    let isFirstSnapshot = true;
+
+    const clearRemoteTimers = () => {
+      if (remoteRunWatchdogRef.current !== null) {
+        window.clearTimeout(remoteRunWatchdogRef.current);
+        remoteRunWatchdogRef.current = null;
+      }
+      if (remoteFastStartTimerRef.current !== null) {
+        window.clearTimeout(remoteFastStartTimerRef.current);
+        remoteFastStartTimerRef.current = null;
+      }
+    };
+
+    const unsub = subscribeLiveRunSignal(
+      activeLiveChannelId,
+      (signal: LiveRunSignal) => {
+        const signalKey = `${signal.runId}:${signal.action}:${signal.stepIndex}`;
+        const ageMs = Date.now() - signal.updatedAtMs;
+
+        if (isFirstSnapshot) {
+          isFirstSnapshot = false;
+          // Ignore historical/stale signals already sitting in Firestore when opening the page
+          if (
+            signal.action === 'stop' ||
+            ageMs > 15000 ||
+            signal.updatedAtMs < subscribedAtMs - 15000
+          ) {
+            lastHandledLiveRunKeyRef.current = signalKey;
+            return;
+          }
+        }
+
+        if (signal.source !== 'android') return;
+        if (signalKey === lastHandledLiveRunKeyRef.current) return;
+        lastHandledLiveRunKeyRef.current = signalKey;
+
+        if (signal.action === 'start') {
+          clearRemoteTimers();
+          if (latestStateRef.current.validItems.length === 0) return;
+
+          setActiveView('runner');
+          jumpToGlobalStep(signal.stepIndex, true);
+
+          const stepDrivenByApp = signal.intervalMs >= 450;
+          setRemoteRunLock({
+            runId: signal.runId,
+            stepDrivenByApp,
+            stepIndex: signal.stepIndex,
+            totalCycles: signal.totalCycles,
+            waitingCountdown: signal.startDelayMs > 0,
+          });
+
+          if (stepDrivenByApp) {
+            setIsPlaying(true);
+            setStatusNote(
+              signal.startDelayMs > 0
+                ? `App Android đã bấm Bắt đầu — đang đếm ngược ${(signal.startDelayMs / 1000).toFixed(1)}s để click khớp từng mã QR (${signal.stepIndex + 1}/${signal.totalCycles}).`
+                : `Đang chạy đồng bộ trực tiếp với App Android (${signal.stepIndex + 1}/${signal.totalCycles}).`
+            );
+          } else {
+            // Ultra-fast mode (<450ms): hold QR #1 during Android's countdown, then tick in lockstep
+            setIsPlaying(false);
+            const waitMs = Math.max(0, signal.startDelayMs);
+            setStatusNote(
+              `App Android đã bấm Bắt đầu tốc độ cao (${signal.intervalMs}ms) — tự chạy cùng sau ${(waitMs / 1000).toFixed(1)}s.`
+            );
+            remoteFastStartTimerRef.current = window.setTimeout(() => {
+              remoteFastStartTimerRef.current = null;
+              setRemoteRunLock((prev) =>
+                prev && prev.runId === signal.runId
+                  ? { ...prev, waitingCountdown: false }
+                  : prev
+              );
+              setIsPlaying(true);
+            }, waitMs);
+          }
+
+          const watchdogMs = Math.max(
+            12000,
+            signal.startDelayMs + signal.intervalMs * 4
+          );
+          remoteRunWatchdogRef.current = window.setTimeout(() => {
+            remoteRunWatchdogRef.current = null;
+            setRemoteRunLock((prev) =>
+              prev && prev.runId === signal.runId ? null : prev
+            );
+            setIsPlaying(false);
+          }, watchdogMs);
+          return;
+        }
+
+        if (signal.action === 'step') {
+          if (remoteRunWatchdogRef.current !== null) {
+            window.clearTimeout(remoteRunWatchdogRef.current);
+          }
+          const moved = jumpToGlobalStep(signal.stepIndex, true);
+          if (!moved) {
+            setRemoteRunLock(null);
+            setIsPlaying(false);
+            setStatusNote('Đã hoàn tất toàn bộ danh sách mã QR đồng bộ với App Android.');
+            return;
+          }
+          const stepDrivenByApp = signal.intervalMs >= 450;
+          setRemoteRunLock({
+            runId: signal.runId,
+            stepDrivenByApp,
+            stepIndex: signal.stepIndex,
+            totalCycles: signal.totalCycles,
+            waitingCountdown: false,
+          });
+          setIsPlaying(true);
+          setStatusNote(
+            `Đang chạy đồng bộ với App Android · Mã QR ${signal.stepIndex + 1}/${signal.totalCycles}`
+          );
+
+          const watchdogMs = Math.max(8000, signal.intervalMs * 4);
+          remoteRunWatchdogRef.current = window.setTimeout(() => {
+            remoteRunWatchdogRef.current = null;
+            setRemoteRunLock((prev) =>
+              prev && prev.runId === signal.runId ? null : prev
+            );
+            setIsPlaying(false);
+          }, watchdogMs);
+          return;
+        }
+
+        if (signal.action === 'stop') {
+          clearRemoteTimers();
+          setRemoteRunLock(null);
+          setIsPlaying(false);
+          setStatusNote(
+            `App Android đã dừng chạy đồng bộ (đã thực hiện ${signal.stepIndex}/${signal.totalCycles} lượt).`
+          );
+        }
+      }
+    );
+
+    return () => {
+      clearRemoteTimers();
+      unsub();
+    };
+  }, [authReady, activeLiveChannelId, jumpToGlobalStep]);
+
   const handleTogglePlay = useCallback(() => {
     if (validItems.length === 0) return;
+    if (remoteRunLock) {
+      // User manually clicked Pause/Stop on Web during Android-locked run
+      if (remoteRunWatchdogRef.current !== null) {
+        window.clearTimeout(remoteRunWatchdogRef.current);
+        remoteRunWatchdogRef.current = null;
+      }
+      if (remoteFastStartTimerRef.current !== null) {
+        window.clearTimeout(remoteFastStartTimerRef.current);
+        remoteFastStartTimerRef.current = null;
+      }
+      const prevRunId = remoteRunLock.runId;
+      setRemoteRunLock(null);
+      setIsPlaying(false);
+      if (activeLiveChannelId) {
+        void publishLiveRunSignal(activeLiveChannelId, {
+          runId: prevRunId,
+          action: 'stop',
+          stepIndex: remoteRunLock.stepIndex,
+          intervalMs: config.intervalMs,
+          startDelayMs: autoClickProfile.startDelayMs,
+          offsetAfterQrMs: autoClickProfile.offsetAfterQrMs,
+          totalCycles: Math.max(1, overallStepTotal),
+          source: 'web',
+        });
+      }
+      return;
+    }
     setIsPlaying((prev) => {
       if (!prev) {
         const atLastProduct =
@@ -1774,6 +2012,12 @@ export default function App() {
     });
   }, [
     validItems.length,
+    remoteRunLock,
+    activeLiveChannelId,
+    config.intervalMs,
+    autoClickProfile.startDelayMs,
+    autoClickProfile.offsetAfterQrMs,
+    overallStepTotal,
     safeIndex,
     safeTickIndex,
     activeItemTotalTicks,
@@ -1782,16 +2026,23 @@ export default function App() {
     config.beepEnabled,
   ]);
 
-  // Auto-runner interval timer
+  // Auto-runner interval timer (paused while Android drives exact step-by-step lockstep)
+  const isAndroidStepLocked = Boolean(remoteRunLock?.stepDrivenByApp);
   useEffect(() => {
-    if (!isPlaying || validItems.length === 0) return;
+    if (!isPlaying || validItems.length === 0 || isAndroidStepLocked) return;
 
     const timer = window.setTimeout(() => {
       stepNext(true);
     }, config.intervalMs);
 
     return () => window.clearTimeout(timer);
-  }, [isPlaying, validItems.length, config.intervalMs, stepNext]);
+  }, [
+    isPlaying,
+    validItems.length,
+    isAndroidStepLocked,
+    config.intervalMs,
+    stepNext,
+  ]);
 
   // Keyboard shortcuts (Space, ArrowLeft, ArrowRight, R, F, Escape)
   useEffect(() => {

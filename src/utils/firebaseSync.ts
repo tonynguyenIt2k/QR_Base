@@ -773,3 +773,103 @@ export function subscribeQrLoginSession(
   );
 }
 
+export type LiveRunAction = 'start' | 'step' | 'stop';
+
+export interface LiveRunSignal {
+  runId: string;
+  action: LiveRunAction;
+  stepIndex: number;
+  intervalMs: number;
+  startDelayMs: number;
+  offsetAfterQrMs: number;
+  totalCycles: number;
+  source: 'android' | 'web';
+  updatedAtMs: number;
+  fromServer: boolean;
+}
+
+export function subscribeLiveRunSignal(
+  channelId: string,
+  onSignal: (signal: LiveRunSignal) => void,
+  onFailure?: (err: Error) => void
+): Unsubscribe {
+  if (!isValidChannelIdFormat(channelId)) {
+    return () => {};
+  }
+  const path = `syncChannels/${channelId}/live/run`;
+  const ref = doc(db, 'syncChannels', channelId, 'live', 'run');
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) return;
+      const raw = snap.data() as Record<string, unknown>;
+      const runId = typeof raw.runId === 'string' ? raw.runId.trim() : '';
+      const action = raw.action;
+      if (
+        !runId ||
+        (action !== 'start' && action !== 'step' && action !== 'stop')
+      ) {
+        return;
+      }
+      const ts = raw.updatedAt instanceof Timestamp ? raw.updatedAt : null;
+      const source = raw.source === 'web' ? 'web' : 'android';
+      onSignal({
+        runId,
+        action,
+        stepIndex: clampInt(Number(raw.stepIndex), 0, 100000, 0),
+        intervalMs: clampInt(Number(raw.intervalMs), 200, 60000, 1200),
+        startDelayMs: clampInt(Number(raw.startDelayMs), 0, 60000, 0),
+        offsetAfterQrMs: clampInt(Number(raw.offsetAfterQrMs), 0, 10000, 250),
+        totalCycles: clampInt(Number(raw.totalCycles), 1, 100000, 1),
+        source,
+        updatedAtMs: ts ? ts.toMillis() : Date.now(),
+        fromServer: !snap.metadata.hasPendingWrites,
+      });
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, path);
+      } catch (wrapped) {
+        if (onFailure && wrapped instanceof Error) {
+          onFailure(wrapped);
+        }
+      }
+    }
+  );
+}
+
+export async function publishLiveRunSignal(
+  channelId: string,
+  input: {
+    runId: string;
+    action: LiveRunAction;
+    stepIndex: number;
+    intervalMs: number;
+    startDelayMs: number;
+    offsetAfterQrMs: number;
+    totalCycles: number;
+    source?: 'android' | 'web';
+  }
+): Promise<void> {
+  if (!isValidChannelIdFormat(channelId)) return;
+  const ref = doc(db, 'syncChannels', channelId, 'live', 'run');
+  const cleanRunId =
+    input.runId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) ||
+    `run_${Date.now()}`;
+  try {
+    await setDoc(ref, {
+      runId: cleanRunId,
+      action: input.action,
+      stepIndex: clampInt(input.stepIndex, 0, 100000, 0),
+      intervalMs: clampInt(input.intervalMs, 200, 60000, 1200),
+      startDelayMs: clampInt(input.startDelayMs, 0, 60000, 0),
+      offsetAfterQrMs: clampInt(input.offsetAfterQrMs, 0, 10000, 250),
+      totalCycles: clampInt(input.totalCycles, 1, 100000, 1),
+      source: input.source ?? 'web',
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-blocking operational signal
+  }
+}
+

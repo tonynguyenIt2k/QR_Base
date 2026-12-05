@@ -2,6 +2,7 @@
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>QRBatch — Tạo & Chạy Mã QR Từ Excel</title>
     <meta
@@ -15,6 +16,11 @@
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      if (typeof globalThis === 'undefined') {
+        window.globalThis = window;
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -23,6 +29,11 @@
     />
   </head>
   <body class="bg-[#faf8ff] text-[#131b2e] antialiased selection:bg-[#dbe1ff] selection:text-[#00174b]">
+    <noscript>
+      <div style="padding:24px;font-family:sans-serif;text-align:center;color:#131b2e;">
+        Vui lòng bật JavaScript trên trình duyệt để sử dụng QRBatch.
+      </div>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

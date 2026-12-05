@@ -9,6 +9,7 @@ import {
   LogOut,
   Smartphone,
 } from 'lucide-react';
+import { copyTextToClipboard } from '../utils/compat';
 import type { CloudSyncStatus } from './AutoClickView';
 
 interface MobileGoogleAuthScreenProps {
@@ -120,12 +121,10 @@ export function MobileGoogleAuthScreen({
   };
 
   const handleCopyChannel = async () => {
-    try {
-      await navigator.clipboard.writeText(syncChannelId);
+    const ok = await copyTextToClipboard(syncChannelId);
+    if (ok) {
       setCopiedChannel(true);
       window.setTimeout(() => setCopiedChannel(false), 1800);
-    } catch {
-      // Ignore clipboard failures
     }
   };
 

@@ -236,6 +236,65 @@
         "status",
         "createdAt"
       ]
+    },
+    "LiveRunSignal": {
+      "title": "LiveRunSignal",
+      "description": "Lightweight real-time lockstep playback signal (start, step, stop) exchanged between the QRBatch Auto Click Android HUD and Web QRBatch Runner so clicks and QR transitions stay 100% synchronized without drift.",
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 48,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique identifier for one synchronized run session."
+        },
+        "action": {
+          "type": "string",
+          "enum": ["start", "step", "stop"],
+          "description": "Synchronized playback command."
+        },
+        "stepIndex": {
+          "type": "integer",
+          "description": "Zero-based global QR step index (0..100000) to lock both devices onto the exact same QR."
+        },
+        "intervalMs": {
+          "type": "integer",
+          "description": "Active cycle interval in milliseconds (200..60000)."
+        },
+        "startDelayMs": {
+          "type": "integer",
+          "description": "Initial countdown delay before first click in milliseconds (0..60000)."
+        },
+        "offsetAfterQrMs": {
+          "type": "integer",
+          "description": "Offset delay after QR change before clicking in milliseconds (0..10000)."
+        },
+        "totalCycles": {
+          "type": "integer",
+          "description": "Total click cycles in this run (1..100000)."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["android", "web"],
+          "description": "Originating device of the signal."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the signal was committed."
+        }
+      },
+      "required": [
+        "runId",
+        "action",
+        "stepIndex",
+        "intervalMs",
+        "startDelayMs",
+        "offsetAfterQrMs",
+        "totalCycles",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -246,6 +305,10 @@
     "/syncChannels/{channelId}": {
       "schema": { "$ref": "#/entities/SyncChannel" },
       "description": "Non-PII operational sync document keyed by high-entropy channel ID for Android Auto Click APK fetching and update notifications."
+    },
+    "/syncChannels/{channelId}/live/{docId}": {
+      "schema": { "$ref": "#/entities/LiveRunSignal" },
+      "description": "Real-time lockstep playback signal document (docId = 'run') synchronizing Android Auto Click Start/Step/Stop with Web QR Runner."
     },
     "/qrLoginSessions/{sessionId}": {
       "schema": { "$ref": "#/entities/QrLoginSession" },

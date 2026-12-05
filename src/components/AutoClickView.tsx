@@ -23,6 +23,7 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import type { AutoClickProfile, RunnerConfig, TapPoint } from '../types';
+import { copyTextToClipboard } from '../utils/compat';
 import {
   downloadAndroidProjectZip,
   downloadAutoClickConfigJson,
@@ -299,24 +300,20 @@ export function AutoClickView({
 
   const handleCopyWorkflowYaml = async () => {
     if (!workflowFileContent) return;
-    try {
-      await navigator.clipboard.writeText(workflowFileContent);
+    const ok = await copyTextToClipboard(workflowFileContent);
+    if (ok) {
       setCopiedWorkflow(true);
       window.setTimeout(() => setCopiedWorkflow(false), 2000);
-    } catch {
-      // Ignore clipboard failure
     }
   };
 
   const handleCopyCallbackUrl = async () => {
     const url =
       ghStatus?.callbackUrl || `${window.location.origin}/api/github/callback`;
-    try {
-      await navigator.clipboard.writeText(url);
+    const ok = await copyTextToClipboard(url);
+    if (ok) {
       setCopiedCallbackUrl(true);
       window.setTimeout(() => setCopiedCallbackUrl(false), 2000);
-    } catch {
-      // Ignore clipboard failure
     }
   };
 
@@ -604,12 +601,10 @@ export function AutoClickView({
 
   const handleCopyCode = async () => {
     if (!currentCodeFile) return;
-    try {
-      await navigator.clipboard.writeText(currentCodeFile.content);
+    const ok = await copyTextToClipboard(currentCodeFile.content);
+    if (ok) {
       setCopiedCode(true);
       window.setTimeout(() => setCopiedCode(false), 1800);
-    } catch {
-      // Ignore clipboard errors
     }
   };
 

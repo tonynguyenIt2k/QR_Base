@@ -27,6 +27,7 @@ import {
   parseQrPairPayload,
   type QrLinkedSession,
 } from '../utils/qrAuth';
+import { copyTextToClipboard } from '../utils/compat';
 import { QrCanvas } from './QrCanvas';
 
 interface AuthModalProps {
@@ -291,12 +292,10 @@ export function AuthModal({
   const webLoginQrUri = buildWebLoginQrUri(loginSessionId);
 
   const handleCopyChannel = async () => {
-    try {
-      await navigator.clipboard.writeText(syncChannelId);
+    const ok = await copyTextToClipboard(syncChannelId);
+    if (ok) {
       setCopiedChannel(true);
       window.setTimeout(() => setCopiedChannel(false), 1800);
-    } catch {
-      // Ignore clipboard failure
     }
   };
 

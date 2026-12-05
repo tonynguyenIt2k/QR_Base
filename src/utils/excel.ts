@@ -6,6 +6,7 @@ import type {
   ParsedWorkbook,
   ProductItem,
 } from '../types';
+import { readFileAsArrayBuffer } from './compat';
 
 export const MIN_SPREADSHEET_ROWS = 15;
 export const TRAILING_BLANK_ROWS = 5;
@@ -147,7 +148,7 @@ export function parseClipboardMatrix(text: string): string[][] | null {
 }
 
 export async function parseExcelFile(file: File): Promise<ParsedWorkbook> {
-  const buffer = await file.arrayBuffer();
+  const buffer = await readFileAsArrayBuffer(file);
   const workbook = XLSX.read(buffer, { type: 'array' });
 
   const sheets: ParsedSheetData[] = workbook.SheetNames.map((sheetName) => {
