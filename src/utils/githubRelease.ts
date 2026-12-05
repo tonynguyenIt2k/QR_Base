@@ -1,6 +1,6 @@
 export const DEFAULT_APK_GITHUB_REPO = 'tonynguyenit2k/autoclick';
-export const APK_TEMPLATE_VERSION_NAME = '1.8.1';
-export const APK_TEMPLATE_VERSION_CODE = 10;
+export const APK_TEMPLATE_VERSION_NAME = '1.9.1';
+export const APK_TEMPLATE_VERSION_CODE = 12;
 export const DEFAULT_WEB_APP_URL =
   'https://ais-pre-fcsmxjaum4qqcebmo3hzva-816846408329.asia-southeast1.run.app';
 

@@ -58,7 +58,7 @@ interface AccountSyncViewProps {
     session: QrLinkedSession,
     snapshot: SyncChannelSnapshot
   ) => void;
-  onSignOutQrSession: () => void;
+  onSignOutQrSession: () => void | Promise<void>;
   onSyncNow: () => void;
   onRotateSyncChannel: () => Promise<void>;
   onGoToAutoClick: () => void;
@@ -514,25 +514,53 @@ export function AccountSyncView({
             </div>
           ) : qrSession ? (
             <div className="p-6 space-y-5">
-              <div className="p-4 bg-[#6cf8bb]/20 border border-[#006c49]/30 rounded-xl flex items-center gap-3">
-                <span className="w-10 h-10 rounded-full bg-[#006c49] text-white flex items-center justify-center shrink-0">
-                  <QrCode className="w-5 h-5" />
+              <div className="flex items-center gap-3.5">
+                <span className="w-12 h-12 rounded-full bg-[#dbe1ff] text-[#003ea8] font-display text-lg font-bold flex items-center justify-center uppercase shrink-0">
+                  {(qrSession.accountLabel || 'Q').slice(0, 1)}
                 </span>
                 <div className="min-w-0">
-                  <p className="font-display text-sm font-bold text-[#002113] truncate">
-                    {qrSession.accountLabel}
-                  </p>
-                  <p className="text-xs font-mono text-[#005236] truncate mt-0.5">
+                  <div className="flex items-center gap-2">
+                    <p className="font-display text-base font-bold text-[#131b2e] truncate">
+                      {qrSession.accountLabel}
+                    </p>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold bg-[#6cf8bb]/35 text-[#005236] rounded-full shrink-0">
+                      <QrCode className="w-3 h-3" />
+                      QR
+                    </span>
+                  </div>
+                  <p className="text-xs font-mono text-[#434655] truncate mt-0.5">
                     Kênh: {qrSession.channelId}
                   </p>
                 </div>
               </div>
 
-              <p className="text-xs text-[#434655] leading-relaxed">
-                Phiên làm việc Web đã được xác nhận bằng ứng dụng Android và đang đồng bộ dữ liệu hai chiều thời gian thực qua Firebase.
-              </p>
+              {/* 3-Column Workspace Data Summary (identical to Email/Google login) */}
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="p-3 bg-[#f2f3ff] border border-[#c3c6d7]/80 rounded-xl">
+                  <div className="text-[11px] text-[#434655]">Sản phẩm</div>
+                  <div className="text-sm font-bold font-mono tabular-nums text-[#131b2e] mt-0.5">
+                    {productCount} mã
+                  </div>
+                </div>
+                <div className="p-3 bg-[#f2f3ff] border border-[#c3c6d7]/80 rounded-xl">
+                  <div className="text-[11px] text-[#434655]">Tổng chạm</div>
+                  <div className="text-sm font-bold font-mono tabular-nums text-[#004ac6] mt-0.5">
+                    {effectiveTotalClicks} lượt
+                  </div>
+                </div>
+                <div className="p-3 bg-[#f2f3ff] border border-[#c3c6d7]/80 rounded-xl">
+                  <div className="text-[11px] text-[#434655]">Chu kỳ QR</div>
+                  <div className="text-sm font-bold font-mono tabular-nums text-[#131b2e] mt-0.5">
+                    {(effectiveIntervalMs / 1000).toFixed(1)}s
+                  </div>
+                </div>
+              </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="p-4 bg-[#faf8ff] border border-[#c3c6d7]/80 rounded-xl text-xs text-[#434655] leading-relaxed">
+                Phiên đăng nhập QR tương đương đầy đủ với đăng nhập tài khoản &amp; mật khẩu: mọi thay đổi danh sách sản phẩm, nhịp chạy QR, điểm chạm và cấu hình APK đều được đồng bộ hai chiều thời gian thực qua Firebase.
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={onGoToRunner}
@@ -544,13 +572,15 @@ export function AccountSyncView({
                 <button
                   type="button"
                   onClick={() => {
-                    onSignOutQrSession();
-                    handleRefreshLoginQr();
+                    void (async () => {
+                      await onSignOutQrSession();
+                      handleRefreshLoginQr();
+                    })();
                   }}
                   className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-[#ba1a1a] bg-white border border-[#ba1a1a]/30 hover:bg-[#ffdad6]/40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
-                  <span>Ngắt kết nối QR</span>
+                  <span>Đăng xuất</span>
                 </button>
               </div>
             </div>
@@ -981,7 +1011,7 @@ export function AccountSyncView({
               </div>
             </div>
 
-            {authUser && (
+            {(authUser || Boolean(qrSession?.sessionId)) && (
               <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"

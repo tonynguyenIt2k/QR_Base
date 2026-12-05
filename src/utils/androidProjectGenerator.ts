@@ -451,13 +451,14 @@ class QrScanActivity : CaptureActivity() {
 
   const themesXml = `<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.QRBatchAutoClick" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+    <style name="Theme.QRBatchAutoClick" parent="Theme.MaterialComponents.Light.NoActionBar">
         <item name="colorPrimary">#2563EB</item>
-        <item name="colorPrimaryVariant">#1D4ED8</item>
+        <item name="colorPrimaryVariant">#004AC6</item>
         <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="android:statusBarColor">#0F172A</item>
-        <item name="android:navigationBarColor">#0F172A</item>
-        <item name="android:windowBackground">#0F172A</item>
+        <item name="android:statusBarColor">#FFFFFF</item>
+        <item name="android:navigationBarColor">#FAF8FF</item>
+        <item name="android:windowBackground">#FAF8FF</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>
 `;
@@ -469,7 +470,7 @@ class QrScanActivity : CaptureActivity() {
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="#1D4ED8"
+        android:fillColor="#2563EB"
         android:pathData="M0,0h108v108h-108z" />
 </vector>
 `;
@@ -498,6 +499,184 @@ class QrScanActivity : CaptureActivity() {
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
 </adaptive-icon>
 `;
+
+  const icQrLogoXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M3,11h8V3H3V11zM5,5h4v4H5V5zM3,21h8v-8H3V21zM5,15h4v4H5V15zM13,3v8h8V3H13zM19,9h-4V5h4V9zM19,19h2v2h-2V19zM13,13h2v2h-2V13zM15,15h2v2h-2V15zM13,17h2v2h-2V17zM15,19h2v2h-2V19zM17,17h2v2h-2V17zM17,13h2v2h-2V13zM19,15h2v2h-2V15z" />
+</vector>
+`;
+
+  const icBoltXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M11,21h-1l1,-7H7.5c-0.88,0 -0.33,-0.75 -0.31,-0.78C8.48,10.94 10.42,7.54 13.01,3h1l-1,7h3.51c0.4,0 0.62,0.19 0.4,0.66C12.97,17.55 11,21 11,21z" />
+</vector>
+`;
+
+  const icDashboardXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M4,13h6c0.55,0 1,-0.45 1,-1V4c0,-0.55 -0.45,-1 -1,-1H4C3.45,3 3,3.45 3,4v8C3,12.55 3.45,13 4,13zM4,21h6c0.55,0 1,-0.45 1,-1v-4c0,-0.55 -0.45,-1 -1,-1H4c-0.55,0 -1,0.45 -1,1v4C3,20.55 3.45,21 4,21zM14,21h6c0.55,0 1,-0.45 1,-1v-8c0,-0.55 -0.45,-1 -1,-1h-6c-0.55,0 -1,0.45 -1,1v8C13,20.55 13.45,21 14,21zM13,4v4c0,0.55 0.45,1 1,1h6c0.55,0 1,-0.45 1,-1V4c0,-0.55 -0.45,-1 -1,-1h-6C13.45,3 13,3.45 13,4z" />
+</vector>
+`;
+
+  const icQrScannerXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M4,7V5c0,-0.55 0.45,-1 1,-1h2V2H5C3.34,2 2,3.34 2,5v2H4zM20,7V5c0,-1.66 -1.34,-3 -3,-3h-2v2h2c0.55,0 1,0.45 1,1v2H20zM4,17v2c0,0.55 0.45,1 1,1h2v2H5c-1.66,0 -3,-1.34 -3,-3v-2H4zM20,17v2c0,1.66 -1.34,3 -3,3h-2v-2h2c0.55,0 1,-0.45 1,-1v-2H20zM7,7h4v4H7V7zM13,7h4v4h-4V7zM7,13h4v4H7V13zM13,13h2v2h-2V13zM15,15h2v2h-2V15z" />
+</vector>
+`;
+
+  const icSyncXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,4V1L8,5l4,4V6c3.31,0 6,2.69 6,6c0,1.01 -0.25,1.97 -0.7,2.8l1.46,1.46C19.54,15.03 20,13.57 20,12C20,7.58 16.42,4 12,4zM12,18c-3.31,0 -6,-2.69 -6,-6c0,-1.01 0.25,-1.97 0.7,-2.8L5.24,7.74C4.46,8.97 4,10.43 4,12c0,4.42 3.58,8 8,8v3l4,-4l-4,-4V18z" />
+</vector>
+`;
+
+  const icAccessibilityXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,2c1.1,0 2,0.9 2,2s-0.9,2 -2,2s-2,-0.9 -2,-2S10.9,2 12,2zM21,9h-6v13h-2v-6h-2v6H9V9H3V7h18V9z" />
+</vector>
+`;
+
+  const icLayersXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M11.99,18.54l-7.37,-5.73L3,14.07l9,7 9,-7 -1.63,-1.27 -7.38,5.74zM12,16l7.36,-5.73L21,9l-9,-7 -9,7 1.63,1.27L12,16z" />
+</vector>
+`;
+
+  const icEyeXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,4.5C7,4.5 2.73,7.61 1,12c1.73,4.39 6,7.5 11,7.5s9.27,-3.11 11,-7.5C21.27,7.61 17,4.5 12,4.5zM12,17c-2.76,0 -5,-2.24 -5,-5s2.24,-5 5,-5s5,2.24 5,5S14.76,17 12,17zM12,9c-1.66,0 -3,1.34 -3,3s1.34,3 3,3s3,-1.34 3,-3S13.66,9 12,9z" />
+</vector>
+`;
+
+  const icEyeOffXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,7c2.76,0 5,2.24 5,5c0,0.65 -0.13,1.26 -0.36,1.83l2.92,2.92c1.51,-1.26 2.7,-2.89 3.43,-4.75c-1.73,-4.39 -6,-7.5 -11,-7.5c-1.4,0 -2.74,0.25 -3.98,0.7l2.16,2.16C10.74,7.13 11.35,7 12,7zM2,4.27l2.28,2.28l0.46,0.46C3.08,8.3 1.78,10.02 1,12c1.73,4.39 6,7.5 11,7.5c1.55,0 3.03,-0.3 4.38,-0.84l0.42,0.42L19.73,22L21,20.73L3.27,3L2,4.27zM7.53,9.8l1.55,1.55c-0.05,0.21 -0.08,0.43 -0.08,0.65c0,1.66 1.34,3 3,3c0.22,0 0.44,-0.03 0.65,-0.08l1.55,1.55c-0.67,0.33 -1.41,0.53 -2.2,0.53c-2.76,0 -5,-2.24 -5,-5C7,11.21 7.2,10.47 7.53,9.8z" />
+</vector>
+`;
+
+  const icFlashXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M7,2v11h3v9l7,-12h-4l4,-8H7z" />
+</vector>
+`;
+
+  const icCopyXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M16,1H4C2.9,1 2,1.9 2,3v14h2V3h12V1zM19,5H8C6.9,5 6,5.9 6,7v14c0,1.1 0.9,2 2,2h11c1.1,0 2,-0.9 2,-2V7C21,5.9 20.1,5 19,5zM19,21H8V7h11V21z" />
+</vector>
+`;
+
+  const icUpdateXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M17,1.01L7,1C5.9,1 5,1.9 5,3v18c0,1.1 0.9,2 2,2h10c1.1,0 2,-0.9 2,-2V3C19,1.9 18.1,1.01 17,1.01zM17,19H7V5h10V19zM16,13h-3V8h-2v5H8l4,4L16,13z" />
+</vector>
+`;
+
+  const icLogoutXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M17,7l-1.41,1.41L18.17,11H8v2h10.17l-2.58,2.58L17,17l5,-5L17,7zM4,5h8V3H4C2.9,3 2,3.9 2,5v14c0,1.1 0.9,2 2,2h8v-2H4V5z" />
+</vector>
+`;
+
+  const icGoogleGXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#4285F4"
+        android:pathData="M23.745,12.27c0,-0.79 -0.07,-1.54 -0.19,-2.27h-11.3v4.51h6.47c-0.29,1.48 -1.14,2.73 -2.4,3.58v3h3.86c2.26,-2.09 3.56,-5.17 3.56,-8.82z" />
+    <path
+        android:fillColor="#34A853"
+        android:pathData="M12.255,24c3.24,0 5.95,-1.08 7.93,-2.91l-3.86,-3c-1.08,0.72 -2.45,1.16 -4.07,1.16 -3.13,0 -5.78,-2.11 -6.73,-4.96h-3.98v3.09C3.515,21.3 7.565,24 12.255,24z" />
+    <path
+        android:fillColor="#FBBC05"
+        android:pathData="M5.525,14.29c-0.25,-0.72 -0.38,-1.49 -0.38,-2.29s0.14,-1.57 0.38,-2.29V6.62h-3.98a11.86,11.86 0 0,0 0,10.76l3.98,-3.09z" />
+    <path
+        android:fillColor="#EA4335"
+        android:pathData="M12.255,4.75c1.77,0 3.35,0.61 4.6,1.8l3.42,-3.42C18.205,1.19 15.495,0 12.255,0c-4.69,0 -8.74,2.7 -10.71,6.62l3.98,3.09c0.95,-2.85 3.6,-4.96 6.73,-4.96z" />
+</vector>
+`;
+
 
   const autoClickConfigKt = `package com.qrbatch.autoclick
 
@@ -605,7 +784,8 @@ object AppUpdater {
         val latestVersion: String = CURRENT_VERSION_NAME,
         val downloadUrl: String = "",
         val releaseNotes: String = "",
-        val statusMessage: String = ""
+        val statusMessage: String = "",
+        val assetSizeBytes: Long = 0L
     )
 
     fun getGithubRepo(context: Context): String {
@@ -711,6 +891,7 @@ object AppUpdater {
                 val assets = json.optJSONArray("assets")
 
                 var apkUrl = ""
+                var apkSizeBytes = 0L
                 if (assets != null) {
                     for (i in 0 until assets.length()) {
                         val asset = assets.optJSONObject(i) ?: continue
@@ -718,6 +899,7 @@ object AppUpdater {
                         val dl = asset.optString("browser_download_url", "")
                         if (name.endsWith(".apk", ignoreCase = true) && dl.startsWith("https://")) {
                             apkUrl = dl
+                            apkSizeBytes = asset.optLong("size", 0L)
                             break
                         }
                     }
@@ -736,7 +918,8 @@ object AppUpdater {
                             "Có phiên bản mới v\$cleanVer (hiện tại v\$CURRENT_VERSION_NAME)"
                         } else {
                             "Bạn đang dùng bản mới nhất (v\$CURRENT_VERSION_NAME)."
-                        }
+                        },
+                        assetSizeBytes = apkSizeBytes
                     )
                 }
             }
@@ -787,23 +970,22 @@ object AppUpdater {
         }
     }
 
-    fun downloadAndInstallApk(
-        activity: Activity,
-        apkUrl: String,
-        onProgress: (Int) -> Unit,
-        onFinished: (Boolean, String) -> Unit
-    ) {
-        if (!apkUrl.startsWith("https://")) {
-            onFinished(false, "Liên kết APK không hợp lệ.")
-            return
-        }
+    fun formatMb(bytes: Long): String {
+        if (bytes <= 0L) return ""
+        val mb = bytes.toDouble() / (1024.0 * 1024.0)
+        return String.format(java.util.Locale.US, "%.1f MB", mb)
+    }
 
+    fun launchApkInstaller(activity: Activity, outFile: File): Pair<Boolean, String> {
+        if (!outFile.exists()) {
+            return Pair(false, "Không tìm thấy tệp APK đã tải. Vui lòng tải lại.")
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !activity.packageManager.canRequestPackageInstalls()
         ) {
             Toast.makeText(
                 activity,
-                "Hãy bật “Cho phép từ nguồn này” để cài bản cập nhật APK.",
+                "Hãy bật “Cho phép từ nguồn này” rồi quay lại bấm Cài đặt ngay.",
                 Toast.LENGTH_LONG
             ).show()
             val intent = Intent(
@@ -811,7 +993,63 @@ object AppUpdater {
                 Uri.parse("package:\${activity.packageName}")
             )
             activity.startActivity(intent)
-            onFinished(false, "Cần cấp quyền cài đặt ứng dụng từ nguồn này rồi bấm cập nhật lại.")
+            return Pair(false, "Vui lòng bật quyền cài đặt từ nguồn này rồi bấm Cài đặt ngay.")
+        }
+
+        return try {
+            val apkUri = FileProvider.getUriForFile(
+                activity,
+                "\${activity.packageName}.fileprovider",
+                outFile
+            )
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                clipData = ClipData.newRawUri("apk", apkUri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                @Suppress("DEPRECATION")
+                val resList = activity.packageManager.queryIntentActivities(
+                    installIntent,
+                    PackageManager.MATCH_DEFAULT_ONLY
+                )
+                for (ri in resList) {
+                    activity.grantUriPermission(
+                        ri.activityInfo.packageName,
+                        apkUri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+            } catch (_: Exception) {
+            }
+            try {
+                activity.startActivity(installIntent)
+            } catch (_: Exception) {
+                @Suppress("DEPRECATION")
+                val fallbackIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                    data = apkUri
+                    clipData = ClipData.newRawUri("apk", apkUri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                activity.startActivity(fallbackIntent)
+            }
+            Pair(true, "Đã mở trình cài đặt hệ thống!")
+        } catch (installErr: Exception) {
+            val errMsg = installErr.message ?: "Không mở được trình cài đặt."
+            Pair(false, "Lỗi mở trình cài đặt: \$errMsg")
+        }
+    }
+
+    fun downloadAndInstallApk(
+        activity: Activity,
+        apkUrl: String,
+        onProgress: (Int, Long, Long) -> Unit,
+        onFinished: (Boolean, File?, String) -> Unit
+    ) {
+        if (!apkUrl.startsWith("https://")) {
+            onFinished(false, null, "Liên kết APK không hợp lệ.")
             return
         }
 
@@ -861,6 +1099,7 @@ object AppUpdater {
                 var downloaded = 0L
                 val buffer = ByteArray(16384)
                 var lastPct = -1
+                var lastEmitBytes = 0L
 
                 activeConn.inputStream.use { input ->
                     FileOutputStream(outFile).use { output ->
@@ -869,12 +1108,17 @@ object AppUpdater {
                             if (read <= 0) break
                             output.write(buffer, 0, read)
                             downloaded += read
-                            if (totalBytes > 0) {
-                                val pct = ((downloaded * 100) / totalBytes).toInt().coerceIn(0, 100)
-                                if (pct != lastPct) {
-                                    lastPct = pct
-                                    mainHandler.post { onProgress(pct) }
-                                }
+                            val pct = if (totalBytes > 0) {
+                                ((downloaded * 100) / totalBytes).toInt().coerceIn(0, 100)
+                            } else {
+                                0
+                            }
+                            if (pct != lastPct || downloaded - lastEmitBytes >= 65536L) {
+                                lastPct = pct
+                                lastEmitBytes = downloaded
+                                val snapDone = downloaded
+                                val snapTotal = if (totalBytes > 0) totalBytes else snapDone
+                                mainHandler.post { onProgress(pct, snapDone, snapTotal) }
                             }
                         }
                         output.flush()
@@ -903,56 +1147,15 @@ object AppUpdater {
                     throw Exception("Không đọc được gói cài đặt APK. Hãy thử tải trực tiếp bằng trình duyệt.")
                 }
 
+                val finalSize = outFile.length()
                 mainHandler.post {
-                    try {
-                        val apkUri = FileProvider.getUriForFile(
-                            activity,
-                            "\${activity.packageName}.fileprovider",
-                            outFile
-                        )
-                        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(apkUri, "application/vnd.android.package-archive")
-                            clipData = ClipData.newRawUri("apk", apkUri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        try {
-                            @Suppress("DEPRECATION")
-                            val resList = activity.packageManager.queryIntentActivities(
-                                installIntent,
-                                PackageManager.MATCH_DEFAULT_ONLY
-                            )
-                            for (ri in resList) {
-                                activity.grantUriPermission(
-                                    ri.activityInfo.packageName,
-                                    apkUri,
-                                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                                )
-                            }
-                        } catch (_: Exception) {
-                        }
-                        try {
-                            activity.startActivity(installIntent)
-                        } catch (_: Exception) {
-                            @Suppress("DEPRECATION")
-                            val fallbackIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
-                                data = apkUri
-                                clipData = ClipData.newRawUri("apk", apkUri)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                            activity.startActivity(fallbackIntent)
-                        }
-                        onFinished(true, "Đã tải xong bản cập nhật! Hãy bấm Cài đặt trên hộp thoại hệ thống.")
-                    } catch (installErr: Exception) {
-                        val errMsg = installErr.message ?: "Không mở được trình cài đặt."
-                        onFinished(false, "Lỗi mở trình cài đặt: \$errMsg")
-                    }
+                    onProgress(100, finalSize, finalSize)
+                    onFinished(true, outFile, "Đã tải xong bản cập nhật!")
                 }
             } catch (e: Exception) {
                 val errMsg = e.message ?: "Không tải được tệp APK."
                 mainHandler.post {
-                    onFinished(false, "Tải cập nhật thất bại: \$errMsg")
+                    onFinished(false, null, "Tải cập nhật thất bại: \$errMsg")
                 }
             }
         }
@@ -1475,6 +1678,13 @@ object FirebaseSyncClient {
                     val existingChannel = readString(fields, "syncChannelId", "")
                     val existingRepo = readString(fields, "apkRepo", defaultRepo)
                     if (QrAuthHelper.isValidChannelId(existingChannel)) {
+                        ensureSyncChannelMirrorsWorkspace(
+                            uid = uid,
+                            idToken = idToken,
+                            channelId = existingChannel,
+                            workspaceFields = fields,
+                            fallbackRepo = existingRepo
+                        )
                         return EmailAuthResult(
                             success = true,
                             channelId = existingChannel,
@@ -1583,6 +1793,9 @@ object FirebaseSyncClient {
                 put("repeatByQuantity", JSONObject().put("booleanValue", true))
                 put("points", pointsArray)
                 put("apkRepo", JSONObject().put("stringValue", safeRepo))
+                put("items", JSONObject().put("arrayValue", JSONObject()))
+                put("runnerConfig", runnerConfigMap)
+                put("autoClickProfile", autoClickProfileMap)
             }
 
             val timestamps = JSONArray()
@@ -1648,6 +1861,169 @@ object FirebaseSyncClient {
             )
         } finally {
             conn?.disconnect()
+        }
+    }
+
+    private fun ensureSyncChannelMirrorsWorkspace(
+        uid: String,
+        idToken: String,
+        channelId: String,
+        workspaceFields: JSONObject,
+        fallbackRepo: String
+    ) {
+        var checkConn: HttpURLConnection? = null
+        var commitConn: HttpURLConnection? = null
+        try {
+            val encodedDb = URLEncoder.encode(DATABASE_ID, "UTF-8")
+            val encodedCh = URLEncoder.encode(channelId, "UTF-8")
+            val encodedKey = URLEncoder.encode(API_KEY, "UTF-8")
+            val chGetUrl =
+                "https://firestore.googleapis.com/v1/projects/\$PROJECT_ID/databases/\$encodedDb/documents/syncChannels/\$encodedCh?key=\$encodedKey"
+
+            checkConn = (URL(chGetUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 7000
+                readTimeout = 7000
+                setRequestProperty("Authorization", "Bearer \$idToken")
+                setRequestProperty("Accept", "application/json")
+            }
+            val code = checkConn.responseCode
+            val existingFields = if (code == 200) {
+                val body = checkConn.inputStream.bufferedReader().use { it.readText() }
+                JSONObject(body).optJSONObject("fields")
+            } else {
+                null
+            }
+            checkConn.disconnect()
+            checkConn = null
+
+            val alreadyHasItems = existingFields != null && existingFields.has("items")
+            if (code == 200 && alreadyHasItems) {
+                return
+            }
+
+            // Mirror authoritative workspace items/config into syncChannels so Web QR Login always loads identical data
+            val itemsVal = workspaceFields.optJSONObject("items")
+                ?: JSONObject().put("arrayValue", JSONObject())
+            val itemsArr = itemsVal.optJSONObject("arrayValue")?.optJSONArray("values")
+            val itemCount = itemsArr?.length() ?: 0
+
+            val runnerMap = workspaceFields.optJSONObject("runnerConfig")
+            val runnerFields = runnerMap?.optJSONObject("mapValue")?.optJSONObject("fields")
+            val profileMap = workspaceFields.optJSONObject("autoClickProfile")
+            val profileFields = profileMap?.optJSONObject("mapValue")?.optJSONObject("fields")
+
+            val intervalMs = if (runnerFields != null) readLong(runnerFields, "intervalMs", 1200L) else 1200L
+            val rowStep = if (runnerFields != null) readInt(runnerFields, "rowStep", 1) else 1
+            val qtyStep = if (runnerFields != null) readInt(runnerFields, "qtyStep", 1) else 1
+            val repeatByQty = runnerFields?.optJSONObject("repeatByQuantity")?.optBoolean("booleanValue", true) ?: true
+
+            val startDelayMs = if (profileFields != null) readLong(profileFields, "startDelayMs", 3000L) else 3000L
+            val offsetAfterQrMs = if (profileFields != null) readLong(profileFields, "offsetAfterQrMs", 250L) else 250L
+            val randomJitterPx = if (profileFields != null) readInt(profileFields, "randomJitterPx", 3) else 3
+            val screenWidth = if (profileFields != null) readInt(profileFields, "screenWidth", 1080) else 1080
+            val screenHeight = if (profileFields != null) readInt(profileFields, "screenHeight", 2400) else 2400
+            val customTotal = if (profileFields != null) readInt(profileFields, "customTotalClicks", 15) else 15
+            val pointsVal = profileFields?.optJSONObject("points")
+                ?: existingFields?.optJSONObject("points")
+                ?: JSONObject().put(
+                    "arrayValue",
+                    JSONObject().put(
+                        "values",
+                        JSONArray().put(
+                            JSONObject().put(
+                                "mapValue",
+                                JSONObject().put(
+                                    "fields",
+                                    JSONObject().apply {
+                                        put("id", JSONObject().put("stringValue", "tap-default-1"))
+                                        put("label", JSONObject().put("stringValue", "Nút Xác nhận"))
+                                        put("xPercent", JSONObject().put("doubleValue", 50.0))
+                                        put("yPercent", JSONObject().put("doubleValue", 86.0))
+                                        put("holdMs", JSONObject().put("integerValue", "60"))
+                                        put("afterDelayMs", JSONObject().put("integerValue", "0"))
+                                    }
+                                )
+                            )
+                        )
+                    )
+                )
+
+            val safeRepo = readString(workspaceFields, "apkRepo", fallbackRepo)
+                .replace(Regex("[^a-zA-Z0-9_./-]"), "")
+                .take(120)
+
+            val docPath = "projects/\$PROJECT_ID/databases/\$DATABASE_ID/documents/syncChannels/\$channelId"
+            val writeObj = if (code == 404) {
+                val chFields = JSONObject().apply {
+                    put("ownerId", JSONObject().put("stringValue", uid))
+                    put("intervalMs", JSONObject().put("integerValue", intervalMs.coerceIn(200L, 60000L).toString()))
+                    put("totalClicks", JSONObject().put("integerValue", customTotal.coerceIn(1, 100000).toString()))
+                    put("startDelayMs", JSONObject().put("integerValue", startDelayMs.toString()))
+                    put("offsetAfterQrMs", JSONObject().put("integerValue", offsetAfterQrMs.toString()))
+                    put("randomJitterPx", JSONObject().put("integerValue", randomJitterPx.toString()))
+                    put("screenWidth", JSONObject().put("integerValue", screenWidth.toString()))
+                    put("screenHeight", JSONObject().put("integerValue", screenHeight.toString()))
+                    put("productCount", JSONObject().put("integerValue", itemCount.toString()))
+                    put("rowStep", JSONObject().put("integerValue", rowStep.toString()))
+                    put("qtyStep", JSONObject().put("integerValue", qtyStep.toString()))
+                    put("repeatByQuantity", JSONObject().put("booleanValue", repeatByQty))
+                    put("points", pointsVal)
+                    put("apkRepo", JSONObject().put("stringValue", safeRepo))
+                    put("items", itemsVal)
+                    if (runnerMap != null) put("runnerConfig", runnerMap)
+                    if (profileMap != null) put("autoClickProfile", profileMap)
+                }
+                val ts = JSONArray()
+                    .put(JSONObject().put("fieldPath", "createdAt").put("setToServerValue", "REQUEST_TIME"))
+                    .put(JSONObject().put("fieldPath", "updatedAt").put("setToServerValue", "REQUEST_TIME"))
+                JSONObject().apply {
+                    put("update", JSONObject().put("name", docPath).put("fields", chFields))
+                    put("updateTransforms", ts)
+                    put("currentDocument", JSONObject().put("exists", false))
+                }
+            } else {
+                val patchFields = JSONObject().apply {
+                    put("productCount", JSONObject().put("integerValue", itemCount.toString()))
+                    put("items", itemsVal)
+                    if (runnerMap != null) put("runnerConfig", runnerMap)
+                    if (profileMap != null) put("autoClickProfile", profileMap)
+                }
+                val maskPaths = JSONArray().put("productCount").put("items")
+                if (runnerMap != null) maskPaths.put("runnerConfig")
+                if (profileMap != null) maskPaths.put("autoClickProfile")
+                val ts = JSONArray()
+                    .put(JSONObject().put("fieldPath", "updatedAt").put("setToServerValue", "REQUEST_TIME"))
+                JSONObject().apply {
+                    put("update", JSONObject().put("name", docPath).put("fields", patchFields))
+                    put("updateMask", JSONObject().put("fieldPaths", maskPaths))
+                    put("updateTransforms", ts)
+                    put("currentDocument", JSONObject().put("exists", true))
+                }
+            }
+
+            val commitUrl =
+                "https://firestore.googleapis.com/v1/projects/\$PROJECT_ID/databases/\$encodedDb/documents:commit?key=\$encodedKey"
+            val payload = JSONObject().put("writes", JSONArray().put(writeObj))
+                .toString()
+                .toByteArray(Charsets.UTF_8)
+
+            commitConn = (URL(commitUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 8000
+                readTimeout = 8000
+                doOutput = true
+                setRequestProperty("Authorization", "Bearer \$idToken")
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+            }
+            commitConn.outputStream.use { it.write(payload) }
+            commitConn.responseCode
+        } catch (_: Exception) {
+            // Best-effort mirror; do not block login
+        } finally {
+            checkConn?.disconnect()
+            commitConn?.disconnect()
         }
     }
 
@@ -2596,12 +2972,17 @@ object QrAuthHelper {
   const mainActivityKt = `package com.qrbatch.autoclick
 
 import android.app.AlertDialog
+import android.app.Dialog
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -2610,10 +2991,14 @@ import android.os.Looper
 import android.provider.Settings
 import android.text.Editable
 import android.text.InputType
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.view.Window
+import android.view.WindowManager
 import android.widget.CheckBox
+import java.io.File
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -2622,172 +3007,89 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 
 class MainActivity : AppCompatActivity() {
 
-    private data class Palette(
-        val bg: String,
-        val cardBg: String,
-        val cardBorder: String,
-        val inputBg: String,
-        val inputBorder: String,
-        val textPrimary: String,
-        val textSecondary: String,
-        val textMuted: String,
-        val divider: String,
-        val summaryBg: String,
-        val summaryBorder: String,
-        val summaryAccent: String,
-        val pillIdleBg: String,
-        val pillIdleText: String,
-        val pillActiveBg: String,
-        val pillActiveBorder: String,
-        val btnSecBg: String,
-        val btnSecBorder: String,
-        val btnSecText: String,
-        val btnSolidDarkBg: String,
-        val btnSolidDarkBorder: String,
-        val iconBtnBg: String,
-        val iconBtnBorder: String,
-        val iconBtnText: String,
-        val syncOkBg: String,
-        val syncOkBorder: String,
-        val syncOkText: String,
-        val warnBg: String,
-        val warnBorder: String,
-        val warnTitle: String,
-        val warnText: String,
-        val updateBg: String,
-        val updateBorder: String,
-        val updateTitle: String,
-        val updateText: String,
-        val bottomBarBg: String,
-        val bottomBarBorder: String
-    )
+    // Stitch Light Cobalt Design System Tokens
+    private val colBg = "#FAF8FF"
+    private val colSurfaceLow = "#F2F3FF"
+    private val colSurfaceCard = "#FFFFFF"
+    private val colOutline = "#C3C6D7"
+    private val colDivider = "#E2E7FF"
+    private val colInk = "#131B2E"
+    private val colInkMuted = "#434655"
+    private val colInkSubtle = "#737686"
+    private val colPrimary = "#004AC6"
+    private val colPrimaryBtn = "#2563EB"
+    private val colPrimaryFixed = "#DBE1FF"
+    private val colEmeraldBg = "#D8FCEB"
+    private val colEmeraldText = "#005236"
+    private val colEmeraldDot = "#006C49"
+    private val colAmberBg = "#FFF3DB"
+    private val colAmberBorder = "#F5D08A"
+    private val colAmberText = "#653E00"
+    private val colError = "#BA1A1A"
+    private val colErrorBg = "#FFDAD6"
+    private val colScannerDark = "#283044"
 
-    private val darkPalette = Palette(
-        bg = "#0F172A",
-        cardBg = "#1E293B",
-        cardBorder = "#334155",
-        inputBg = "#0F172A",
-        inputBorder = "#334155",
-        textPrimary = "#F8FAFC",
-        textSecondary = "#94A3B8",
-        textMuted = "#64748B",
-        divider = "#334155",
-        summaryBg = "#172554",
-        summaryBorder = "#1E3A8A",
-        summaryAccent = "#60A5FA",
-        pillIdleBg = "#334155",
-        pillIdleText = "#CBD5E1",
-        pillActiveBg = "#1D4ED8",
-        pillActiveBorder = "#60A5FA",
-        btnSecBg = "#334155",
-        btnSecBorder = "#475569",
-        btnSecText = "#E2E8F0",
-        btnSolidDarkBg = "#020617",
-        btnSolidDarkBorder = "#334155",
-        iconBtnBg = "#1E293B",
-        iconBtnBorder = "#334155",
-        iconBtnText = "#CBD5E1",
-        syncOkBg = "#064E3B",
-        syncOkBorder = "#065F46",
-        syncOkText = "#34D399",
-        warnBg = "#451A03",
-        warnBorder = "#92400E",
-        warnTitle = "#FDE68A",
-        warnText = "#FCD34D",
-        updateBg = "#172554",
-        updateBorder = "#2563EB",
-        updateTitle = "#DBEAFE",
-        updateText = "#93C5FD",
-        bottomBarBg = "#0F172A",
-        bottomBarBorder = "#1E293B"
-    )
-
-    private val lightPalette = Palette(
-        bg = "#F1F5F9",
-        cardBg = "#FFFFFF",
-        cardBorder = "#E2E8F0",
-        inputBg = "#F8FAFC",
-        inputBorder = "#CBD5E1",
-        textPrimary = "#0F172A",
-        textSecondary = "#64748B",
-        textMuted = "#94A3B8",
-        divider = "#E2E8F0",
-        summaryBg = "#EFF6FF",
-        summaryBorder = "#BFDBFE",
-        summaryAccent = "#1D4ED8",
-        pillIdleBg = "#F1F5F9",
-        pillIdleText = "#475569",
-        pillActiveBg = "#1D4ED8",
-        pillActiveBorder = "#60A5FA",
-        btnSecBg = "#F1F5F9",
-        btnSecBorder = "#CBD5E1",
-        btnSecText = "#334155",
-        btnSolidDarkBg = "#0F172A",
-        btnSolidDarkBorder = "#0F172A",
-        iconBtnBg = "#FFFFFF",
-        iconBtnBorder = "#CBD5E1",
-        iconBtnText = "#334155",
-        syncOkBg = "#ECFDF5",
-        syncOkBorder = "#A7F3D0",
-        syncOkText = "#059669",
-        warnBg = "#FFFBEB",
-        warnBorder = "#FDE68A",
-        warnTitle = "#92400E",
-        warnText = "#78350F",
-        updateBg = "#EFF6FF",
-        updateBorder = "#93C5FD",
-        updateTitle = "#1E3A8A",
-        updateText = "#1E40AF",
-        bottomBarBg = "#FFFFFF",
-        bottomBarBorder = "#E2E8F0"
-    )
-
-    private lateinit var pal: Palette
-    private var isDarkTheme = true
-
-    private lateinit var headerSyncBadge: TextView
-    private lateinit var permSummaryBadge: TextView
-    private lateinit var permToggleText: TextView
-    private lateinit var permDetailsContainer: LinearLayout
-    private lateinit var overlayBadge: TextView
-    private lateinit var accBadge: TextView
-
-    private lateinit var summaryTimeValue: TextView
-    private lateinit var summaryCountValue: TextView
-    private lateinit var summaryPointValue: TextView
-    private lateinit var pointsCountNumber: TextView
-
-    private lateinit var firebaseStatusText: TextView
     private lateinit var rootFrame: FrameLayout
-    private lateinit var mainDashboardContainer: LinearLayout
-    private lateinit var autoClickScrollView: ScrollView
-    private lateinit var accountSyncScrollView: ScrollView
-    private lateinit var launchCtaWrapper: LinearLayout
-    private lateinit var navAutoClickTab: LinearLayout
-    private lateinit var navAccountTab: LinearLayout
-    private lateinit var navAutoClickIcon: TextView
-    private lateinit var navAutoClickLabel: TextView
-    private lateinit var navAccountIcon: TextView
-    private lateinit var navAccountLabel: TextView
-    private var activeTabIndex = 0
-    private var gateOverlay: FrameLayout? = null
-    private var welcomeOverlay: LinearLayout? = null
-    private lateinit var qrAccountStatusText: TextView
-    private lateinit var scanQrLoginBtn: TextView
-    private lateinit var logoutQrBtn: TextView
-    private lateinit var launchBtn: TextView
+    private lateinit var mainWorkspaceFrame: FrameLayout
+    private lateinit var dashboardTabContainer: LinearLayout
+    private lateinit var qrAccountTabContainer: LinearLayout
 
+    // Dashboard Views
+    private lateinit var dashStatusDot: View
+    private lateinit var dashSyncAccountText: TextView
+    private lateinit var dashSyncPill: LinearLayout
+    private lateinit var systemStatusBadge: TextView
+    private lateinit var accStatusSubtitle: TextView
+    private lateinit var accSwitch: SwitchCompat
+    private lateinit var overlayStatusSubtitle: TextView
+    private lateinit var overlaySwitch: SwitchCompat
+    private lateinit var restrictedHelpBox: LinearLayout
+
+    private lateinit var lastSyncTimeLabel: TextView
+    private lateinit var metricIntervalValue: TextView
+    private lateinit var metricTotalValue: TextView
+    private lateinit var metricPointsValue: TextView
+    private lateinit var pointsCountNumber: TextView
+    private lateinit var manualTuningContainer: LinearLayout
+    private lateinit var manualTuningArrow: TextView
+    private lateinit var dashSyncNowBtn: LinearLayout
+
+    // Update Banner Views
     private lateinit var updateBannerCard: LinearLayout
     private lateinit var updateTitleText: TextView
     private lateinit var updateNotesText: TextView
     private lateinit var updateActionBtn: TextView
 
+    // Floating Launch CTA (Tab 0) & Liquid Glass Dock
+    private lateinit var floatingLaunchBtn: LinearLayout
+    private lateinit var floatingLaunchIcon: ImageView
+    private lateinit var floatingLaunchLabel: TextView
+    private lateinit var dockTabDashboard: LinearLayout
+    private lateinit var dockTabDashboardIcon: ImageView
+    private lateinit var dockTabDashboardText: TextView
+    private lateinit var dockTabQr: LinearLayout
+    private lateinit var dockTabQrIcon: ImageView
+    private lateinit var dockTabQrText: TextView
+
+    // Tab 2 (QR & Account) Views
+    private lateinit var profileAvatarInitial: TextView
+    private lateinit var profileAccountName: TextView
+    private lateinit var profileProviderSubtitle: TextView
+    private lateinit var profileSyncBadge: TextView
+    private lateinit var channelCodePreview: TextView
+    private lateinit var firebaseStatusText: TextView
+    private lateinit var apkVersionStatusPill: TextView
+    private lateinit var advancedSectionBody: LinearLayout
+    private lateinit var advancedSectionArrow: TextView
+
+    // Inputs
     private lateinit var intervalInput: EditText
     private lateinit var totalInput: EditText
     private lateinit var delayInput: EditText
@@ -2800,8 +3102,12 @@ class MainActivity : AppCompatActivity() {
     private val speedPresetViews = mutableListOf<Pair<Long, TextView>>()
     private val pollHandler = Handler(Looper.getMainLooper())
     private var isProgrammaticUpdate = false
-    private var permExpanded = false
-    private var userToggledPerm = false
+    private var isSwitchSyncing = false
+    private var activeTabIndex = 0
+    private var manualTuningExpanded = false
+    private var advancedExpanded = false
+    private var gateOverlay: FrameLayout? = null
+    private var welcomeOverlay: LinearLayout? = null
     private var pendingUpdate: AppUpdater.UpdateInfo? = null
     private var isDownloadingUpdate = false
     private var promptedVersionName: String = ""
@@ -2810,12 +3116,11 @@ class MainActivity : AppCompatActivity() {
         val raw = result.contents?.trim().orEmpty()
         if (raw.isEmpty()) return@registerForActivityResult
 
-        // Mobile app uses its square QR camera strictly to approve Web Login QR (qrbatch://weblogin?s=qrs_...)
         val webSessionId = QrAuthHelper.parseWebLoginSessionId(raw)
         if (webSessionId == null) {
             Toast.makeText(
                 this,
-                "Mã QR không phải mã đăng nhập Web QRBatch. Hãy mở tab Mã QR App trên trình duyệt máy tính.",
+                "Mã QR không phải mã đăng nhập Web QRBatch. Hãy mở mục Quét QR trên trình duyệt Web.",
                 Toast.LENGTH_LONG
             ).show()
             return@registerForActivityResult
@@ -2825,7 +3130,7 @@ class MainActivity : AppCompatActivity() {
             AlertDialog.Builder(this)
                 .setTitle("App điện thoại chưa đăng nhập")
                 .setMessage(
-                    "Vui lòng đăng nhập trên ứng dụng bằng Email/Mật khẩu hoặc Google trước khi quét mã QR cho Web."
+                    "Vui lòng đăng nhập trên ứng dụng bằng Email/Mật khẩu hoặc Google trước khi phê duyệt QR cho Web."
                 )
                 .setPositiveButton("Đã hiểu", null)
                 .show()
@@ -2847,32 +3152,130 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val uiPrefs = getSharedPreferences("qrbatch_ui_prefs", MODE_PRIVATE)
-        isDarkTheme = uiPrefs.getBoolean("is_dark_mode", true)
-        pal = if (isDarkTheme) darkPalette else lightPalette
-
-        window.statusBarColor = Color.parseColor(pal.bg)
-        window.navigationBarColor = Color.parseColor(pal.bottomBarBg)
+        window.statusBarColor = Color.parseColor(colSurfaceCard)
+        window.navigationBarColor = Color.parseColor(colBg)
         WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !isDarkTheme
-            isAppearanceLightNavigationBars = !isDarkTheme
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
         }
 
         rootFrame = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor(pal.bg))
+            setBackgroundColor(Color.parseColor(colBg))
         }
 
-        val rootLayout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor(pal.bg))
+        mainWorkspaceFrame = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor(colBg))
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         }
-        mainDashboardContainer = rootLayout
 
-        val pageHost = FrameLayout(this).apply {
+        // Build Tab 0 (Dashboard) & Tab 1 (QR & Account)
+        dashboardTabContainer = buildDashboardTab()
+        qrAccountTabContainer = buildQrAccountTab()
+        qrAccountTabContainer.visibility = View.GONE
+
+        mainWorkspaceFrame.addView(dashboardTabContainer)
+        mainWorkspaceFrame.addView(qrAccountTabContainer)
+
+        // Floating Primary Action Button (above Liquid Glass Dock on Tab 0)
+        floatingLaunchBtn = buildFloatingLaunchCta()
+        mainWorkspaceFrame.addView(floatingLaunchBtn)
+
+        // Liquid Glass Floating Bottom Navigation Dock (centered capsule)
+        val liquidGlassDock = buildLiquidGlassFloatingDock()
+        mainWorkspaceFrame.addView(liquidGlassDock)
+
+        rootFrame.addView(mainWorkspaceFrame)
+        setContentView(rootFrame)
+
+        val uiPrefs = getSharedPreferences("qrbatch_ui_prefs", MODE_PRIVATE)
+        activeTabIndex = uiPrefs.getInt("active_tab_idx", 0)
+        switchMainTab(activeTabIndex)
+
+        updateSummaryPreview()
+        refreshSystemStatusUi()
+        refreshOverlayButtonState()
+        refreshQrAccountUi()
+        updateAccessGates()
+        handleIncomingAuthIntent(intent)
+        checkAppUpdate(manual = false)
+
+        val hasSeenWelcome = uiPrefs.getBoolean("has_seen_welcome", false)
+        if (!hasSeenWelcome && !QrAuthHelper.isLoggedIn(this)) {
+            showWelcomeScreen()
+        }
+    }
+
+    // =========================================================================
+    // TAB 0: DASHBOARD (STITCH SCREEN 2)
+    // =========================================================================
+    private fun buildDashboardTab(): LinearLayout {
+        val tabRoot = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor(colBg))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        // Sticky TopAppBar (56dp)
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor(colSurfaceCard))
+            setPadding(dp(16f), dp(8f), dp(12f), dp(8f))
+            elevation = dp(2f).toFloat()
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(58f)
+            )
+        }
+
+        val logoTile = FrameLayout(this).apply {
+            background = makeRoundedBg(colPrimaryFixed, 10f)
+            layoutParams = LinearLayout.LayoutParams(dp(36f), dp(36f)).apply {
+                rightMargin = dp(10f)
+            }
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_qr_logo)
+                setColorFilter(Color.parseColor(colPrimary))
+                layoutParams = FrameLayout.LayoutParams(dp(20f), dp(20f), Gravity.CENTER)
+            })
+        }
+        topBar.addView(logoTile)
+
+        topBar.addView(TextView(this).apply {
+            text = "QRBatch Auto Click"
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colInk))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+
+        val quickQrBtn = FrameLayout(this).apply {
+            background = makeRoundedBg(colSurfaceLow, 12f, colDivider)
+            layoutParams = LinearLayout.LayoutParams(dp(42f), dp(42f))
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Quét mã QR đăng nhập Web"
+            setOnClickListener { launchQrLoginScanner() }
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_qr_scanner)
+                setColorFilter(Color.parseColor(colPrimary))
+                layoutParams = FrameLayout.LayoutParams(dp(20f), dp(20f), Gravity.CENTER)
+            })
+        }
+        topBar.addView(quickQrBtn)
+
+        tabRoot.addView(topBar)
+        tabRoot.addView(makeHairline(colOutline))
+
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            clipToPadding = false
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
@@ -2880,133 +3283,70 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        autoClickScrollView = ScrollView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-            isVerticalScrollBarEnabled = false
-        }
-
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16f), dp(16f), dp(16f), dp(22f))
+            // Generous bottom padding so cards scroll cleanly behind Floating CTA + Liquid Glass Dock
+            setPadding(dp(16f), dp(14f), dp(16f), dp(164f))
         }
 
-        // ============================================================
-        // HEADER SECTION (Matches pasted dark/light mobile mockup)
-        // ============================================================
-        val headerRow = LinearLayout(this).apply {
+        // Synced Account Strip + Version
+        val statusStrip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(16f) }
+            ).apply { bottomMargin = dp(14f) }
         }
 
-        val headerLeft = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                rightMargin = dp(10f)
-            }
-        }
-
-        val titleLine = LinearLayout(this).apply {
+        dashSyncPill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-        }
-        titleLine.addView(TextView(this).apply {
-            text = "QRBatch Auto Click"
-            textSize = 21f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.textPrimary))
-        })
-
-        headerSyncBadge = TextView(this).apply {
-            text = "● Đang chờ đồng bộ"
-            textSize = 10.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.textSecondary))
-            background = makeRoundedBg(pal.cardBg, 99f, pal.cardBorder)
-            setPadding(dp(8f), dp(3f), dp(8f), dp(3f))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(6f)
+            background = makeRoundedBg(colSurfaceLow, 99f, colOutline)
+            setPadding(dp(10f), dp(5f), dp(12f), dp(5f))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = dp(8f)
             }
             setOnClickListener { switchMainTab(1) }
         }
-
-        val subtitleLine = TextView(this).apply {
-            text = "Tự động chạm đồng bộ theo nhịp và số lượng của web QRBatch"
-            textSize = 12f
-            setTextColor(Color.parseColor(pal.textSecondary))
-            setPadding(0, dp(4f), 0, 0)
-            setLineSpacing(dp(2f).toFloat(), 1f)
-        }
-
-        val metaRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        }
-        metaRow.addView(headerSyncBadge)
-        metaRow.addView(TextView(this).apply {
-            text = "v\${AppUpdater.CURRENT_VERSION_NAME} · Cập nhật"
-            textSize = 10.5f
-            typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(pal.summaryAccent))
-            background = makeRoundedBg(pal.summaryBg, 99f, pal.summaryBorder)
-            setPadding(dp(8f), dp(3f), dp(8f), dp(3f))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                leftMargin = dp(6f)
-                topMargin = dp(6f)
+        dashStatusDot = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor(colInkSubtle))
             }
+            layoutParams = LinearLayout.LayoutParams(dp(7f), dp(7f)).apply {
+                rightMargin = dp(7f)
+            }
+        }
+        dashSyncAccountText = TextView(this).apply {
+            text = "Đang chờ đồng bộ..."
+            textSize = 11.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colInkMuted))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        dashSyncPill.addView(dashStatusDot)
+        dashSyncPill.addView(dashSyncAccountText)
+
+        val versionChip = TextView(this).apply {
+            text = "v\${AppUpdater.CURRENT_VERSION_NAME}"
+            textSize = 11.5f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(Color.parseColor(colPrimary))
+            background = makeRoundedBg(colPrimaryFixed, 99f)
+            setPadding(dp(10f), dp(5f), dp(10f), dp(5f))
             setOnClickListener { checkAppUpdate(manual = true) }
-        })
-
-        headerLeft.addView(titleLine)
-        headerLeft.addView(subtitleLine)
-        headerLeft.addView(metaRow)
-
-        val headerActions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.TOP
         }
 
-        val themeBtn = makeHeaderIconBtn(if (isDarkTheme) "☀" else "☾") {
-            saveInputsToConfig()
-            uiPrefs.edit().putBoolean("is_dark_mode", !isDarkTheme).apply()
-            recreate()
-        }
-        val helpBtn = makeHeaderIconBtn("?") {
-            showHelpDialog()
-        }.apply {
-            val lp = layoutParams as LinearLayout.LayoutParams
-            lp.leftMargin = dp(8f)
-            layoutParams = lp
-        }
+        statusStrip.addView(dashSyncPill)
+        statusStrip.addView(versionChip)
+        content.addView(statusStrip)
 
-        headerActions.addView(themeBtn)
-        headerActions.addView(helpBtn)
-        headerRow.addView(headerLeft)
-        headerRow.addView(headerActions)
-        content.addView(headerRow)
-
-        // ============================================================
-        // DYNAMIC UPDATE BANNER CARD (Hidden unless newer APK exists)
-        // ============================================================
+        // Update Banner (Visible only when newer release exists)
         updateBannerCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = makeRoundedBg(pal.updateBg, 16f, pal.updateBorder)
+            background = makeRoundedBg(colPrimaryFixed, 16f, colPrimaryBtn)
             setPadding(dp(16f), dp(14f), dp(16f), dp(14f))
             visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(
@@ -3017,131 +3357,34 @@ class MainActivity : AppCompatActivity() {
         updateTitleText = TextView(this).apply {
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.updateTitle))
+            setTextColor(Color.parseColor(colInk))
         }
         updateNotesText = TextView(this).apply {
             textSize = 12f
-            setTextColor(Color.parseColor(pal.updateText))
+            setTextColor(Color.parseColor(colInkMuted))
             setPadding(0, dp(4f), 0, dp(10f))
         }
         updateActionBtn = TextView(this).apply {
-            text = "Tải & Cập nhật ngay"
+            text = "Xem & Cập nhật ngay"
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            background = makeRoundedBg("#2563EB", 12f)
+            background = makeRoundedBg(colPrimaryBtn, 14f)
             setPadding(dp(14f), dp(11f), dp(14f), dp(11f))
-            setOnClickListener { startApkUpdateDownload() }
+            setOnClickListener {
+                val info = pendingUpdate ?: return@setOnClickListener
+                showUpdateModal(info)
+            }
         }
         updateBannerCard.addView(updateTitleText)
         updateBannerCard.addView(updateNotesText)
         updateBannerCard.addView(updateActionBtn)
         content.addView(updateBannerCard)
 
-        // ============================================================
-        // CARD 1: PERMISSIONS (Auto-collapses when both granted!)
-        // ============================================================
-        val permCard = makeCardContainer()
-        val permHeaderRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setOnClickListener {
-                userToggledPerm = true
-                permExpanded = !permExpanded
-                applyPermExpandedState()
-            }
-        }
-        permHeaderRow.addView(TextView(this).apply {
-            text = "1. Quyền hệ thống"
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.textPrimary))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        permSummaryBadge = TextView(this).apply {
-            text = "Cần cấp quyền"
-            textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(8f), dp(3f), dp(8f), dp(3f))
-        }
-        permToggleText = TextView(this).apply {
-            text = "▾"
-            textSize = 14f
-            setTextColor(Color.parseColor(pal.textSecondary))
-            setPadding(dp(8f), 0, 0, 0)
-        }
-        permHeaderRow.addView(permSummaryBadge)
-        permHeaderRow.addView(permToggleText)
-        permCard.addView(permHeaderRow)
-
-        permDetailsContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(10f), 0, 0)
-        }
-        overlayBadge = makeStatusText()
-        accBadge = makeStatusText()
-
-        permDetailsContainer.addView(
-            makePermissionRow("Hiển thị trên ứng dụng khác", overlayBadge, "Cấp quyền") {
-                startActivity(
-                    Intent(
-                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:\$packageName")
-                    )
-                )
-            }
-        )
-        permDetailsContainer.addView(makeDivider())
-        permDetailsContainer.addView(
-            makePermissionRow("Dịch vụ Trợ năng (Accessibility)", accBadge, "Bật ngay") {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            }
-        )
-        permDetailsContainer.addView(makeDivider())
-
-        val restrictedBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = makeRoundedBg(pal.warnBg, 12f, pal.warnBorder)
-            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(4f) }
-        }
-        restrictedBox.addView(TextView(this).apply {
-            text = "Bị báo “Ứng dụng bị từ chối cấp quyền” trên Android 13+/Xiaomi?"
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.warnTitle))
-        })
-        restrictedBox.addView(TextView(this).apply {
-            text = "Bấm nút dưới → mở Thông tin ứng dụng → chạm (⋮) góc phải hoặc cuộn xuống cuối → bật “Cho phép cài đặt bị hạn chế”, rồi quay lại bật Trợ năng."
-            textSize = 11.5f
-            setTextColor(Color.parseColor(pal.warnText))
-            setPadding(0, dp(4f), 0, dp(8f))
-            setLineSpacing(dp(2f).toFloat(), 1f)
-        })
-        restrictedBox.addView(
-            makeSecondaryButton("Mở Thông tin ứng dụng để mở khóa") {
-                startActivity(
-                    Intent(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:\$packageName")
-                    )
-                )
-            }
-        )
-        permDetailsContainer.addView(restrictedBox)
-        permCard.addView(permDetailsContainer)
-        content.addView(permCard)
-
-        // ============================================================
-        // CARD 2: RHYTHM & CLICKS (Exact match to Section2_RhythmAndClicks)
-        // ============================================================
-        val timingCard = makeCardContainer()
-
-        val timingHeader = LinearLayout(this).apply {
+        // CARD 1: TRẠNG THÁI HỆ THỐNG
+        val sysCard = makeCardContainer()
+        val sysHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -3149,46 +3392,241 @@ class MainActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(12f) }
         }
-        timingHeader.addView(TextView(this).apply {
-            text = "2. Nhịp chạy & số lượt chạm"
-            textSize = 15.5f
+        sysHeader.addView(TextView(this).apply {
+            text = "Trạng thái hệ thống"
+            textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.textPrimary))
+            setTextColor(Color.parseColor(colInk))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
-        timingHeader.addView(TextView(this).apply {
-            text = "Tự động tính"
-            textSize = 10.5f
+        systemStatusBadge = TextView(this).apply {
+            text = "Sẵn sàng"
+            textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.summaryAccent))
-            background = makeRoundedBg(pal.summaryBg, 99f, pal.summaryBorder)
-            setPadding(dp(9f), dp(3f), dp(9f), dp(3f))
-        })
-        timingCard.addView(timingHeader)
+            setPadding(dp(10f), dp(4f), dp(10f), dp(4f))
+        }
+        sysHeader.addView(systemStatusBadge)
+        sysCard.addView(sysHeader)
 
-        // 3-Column Summary Metric Strip
-        val summaryStrip = LinearLayout(this).apply {
+        // Row 1: Accessibility Service
+        accStatusSubtitle = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.parseColor(colInkMuted))
+            setPadding(0, dp(2f), 0, 0)
+        }
+        accSwitch = makeStyledSwitch()
+        accSwitch.setOnCheckedChangeListener { _, _ ->
+            if (isSwitchSyncing) return@setOnCheckedChangeListener
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            refreshSystemStatusUi()
+        }
+        sysCard.addView(
+            makeSystemToggleRow(
+                iconRes = R.drawable.ic_accessibility,
+                title = "Dịch vụ Trợ năng (Accessibility)",
+                subtitleView = accStatusSubtitle,
+                toggle = accSwitch
+            ) {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+        )
+
+        sysCard.addView(makeDivider(topDp = 10f, bottomDp = 10f))
+
+        // Row 2: Floating Overlay Control
+        overlayStatusSubtitle = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.parseColor(colInkMuted))
+            setPadding(0, dp(2f), 0, 0)
+        }
+        overlaySwitch = makeStyledSwitch()
+        overlaySwitch.setOnCheckedChangeListener { _, checked ->
+            if (isSwitchSyncing) return@setOnCheckedChangeListener
+            if (!Settings.canDrawOverlays(this)) {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:\$packageName")
+                    )
+                )
+                refreshSystemStatusUi()
+            } else if (checked && !FloatingControlService.isOverlayActive) {
+                startFloatingOverlayNow()
+            } else if (!checked && FloatingControlService.isOverlayActive) {
+                stopService(Intent(this, FloatingControlService::class.java))
+                overlaySwitch.postDelayed({
+                    refreshOverlayButtonState()
+                    refreshSystemStatusUi()
+                }, 180)
+            }
+        }
+        sysCard.addView(
+            makeSystemToggleRow(
+                iconRes = R.drawable.ic_layers,
+                title = "Bảng điều khiển nổi (Overlay)",
+                subtitleView = overlayStatusSubtitle,
+                toggle = overlaySwitch
+            ) {
+                if (!Settings.canDrawOverlays(this)) {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:\$packageName")
+                        )
+                    )
+                } else {
+                    handleBottomCtaClick()
+                }
+            }
+        )
+
+        // Compact Xiaomi/Android 13+ helper (only visible when Accessibility not enabled)
+        restrictedHelpBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = makeRoundedBg(colAmberBg, 12f, colAmberBorder)
+            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12f) }
+            addView(TextView(this@MainActivity).apply {
+                text = "Bị chặn quyền Trợ năng trên Android 13+ / Xiaomi?"
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor(colAmberText))
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Mở Thông tin ứng dụng → bấm (⋮) góc phải → bật “Cho phép cài đặt bị hạn chế”, rồi quay lại bật Trợ năng."
+                textSize = 11.5f
+                setTextColor(Color.parseColor(colAmberText))
+                setPadding(0, dp(3f), 0, dp(8f))
+            })
+            addView(makeOutlineButton("Mở Thông tin ứng dụng") {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:\$packageName")
+                    )
+                )
+            })
+        }
+        sysCard.addView(restrictedHelpBox)
+        content.addView(sysCard)
+
+        // CARD 2: CẤU HÌNH ĐỒNG BỘ TỪ WEB
+        val configCard = makeCardContainer()
+
+        val cfgHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = makeRoundedBg(pal.summaryBg, 13f, pal.summaryBorder)
-            setPadding(dp(8f), dp(10f), dp(8f), dp(10f))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12f) }
+        }
+        cfgHeader.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_sync)
+            setColorFilter(Color.parseColor(colPrimary))
+            layoutParams = LinearLayout.LayoutParams(dp(18f), dp(18f)).apply {
+                rightMargin = dp(8f)
+            }
+        })
+        cfgHeader.addView(TextView(this).apply {
+            text = "Cấu hình đồng bộ từ Web"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colInk))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        lastSyncTimeLabel = TextView(this).apply {
+            text = "--:--:--"
+            textSize = 11.5f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.parseColor(colInkSubtle))
+        }
+        cfgHeader.addView(lastSyncTimeLabel)
+        configCard.addView(cfgHeader)
+
+        // 3-Column Metric Tiles (#F2F3FF)
+        val metricsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(14f) }
         }
-        summaryTimeValue = makeSummaryMetricValue("21,0s")
-        summaryCountValue = makeSummaryMetricValue("15 lượt")
-        summaryPointValue = makeSummaryMetricValue("1 điểm")
+        metricIntervalValue = makeMetricTileValue("1200 ms", colInk)
+        metricTotalValue = makeMetricTileValue("15 lượt", colPrimary)
+        metricPointsValue = makeMetricTileValue("1 điểm", colInk)
 
-        summaryStrip.addView(makeSummaryMetricCell("Ước tính", summaryTimeValue))
-        summaryStrip.addView(makeVerticalDivider(pal.summaryBorder))
-        summaryStrip.addView(makeSummaryMetricCell("Số lượt", summaryCountValue))
-        summaryStrip.addView(makeVerticalDivider(pal.summaryBorder))
-        summaryStrip.addView(makeSummaryMetricCell("Mục tiêu", summaryPointValue))
-        timingCard.addView(summaryStrip)
+        metricsRow.addView(makeMetricTile("Chu kỳ chạm", metricIntervalValue, isFirst = true))
+        metricsRow.addView(makeMetricTile("Tổng lượt chạm", metricTotalValue, isFirst = false))
+        metricsRow.addView(makeMetricTile("Số điểm chạm", metricPointsValue, isFirst = false))
+        configCard.addView(metricsRow)
 
-        // Primary 2-column inputs (48dp height, bold 16sp)
+        // Full-width Outlined Sync Now Button (48dp)
+        dashSyncNowBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = makeRoundedBg(colSurfaceCard, 12f, colOutline, 1.2f)
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(48f)
+            )
+            setOnClickListener {
+                triggerFirebaseSync(forceApply = true, showToast = true)
+            }
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_sync)
+                setColorFilter(Color.parseColor(colPrimary))
+                layoutParams = LinearLayout.LayoutParams(dp(18f), dp(18f)).apply {
+                    rightMargin = dp(8f)
+                }
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Đồng bộ ngay"
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor(colPrimary))
+            })
+        }
+        configCard.addView(dashSyncNowBtn)
+
+        // Expandable Manual Rhythm & Tap Point Tuning (Preserves full manual control cleanly)
+        val tuneToggleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2f), dp(12f), dp(2f), dp(2f))
+            setOnClickListener {
+                manualTuningExpanded = !manualTuningExpanded
+                manualTuningContainer.visibility = if (manualTuningExpanded) View.VISIBLE else View.GONE
+                manualTuningArrow.text = if (manualTuningExpanded) "▴" else "▾"
+            }
+        }
+        tuneToggleRow.addView(TextView(this).apply {
+            text = "Tùy chỉnh nhịp chạy & điểm chạm"
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colInkMuted))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        manualTuningArrow = TextView(this).apply {
+            text = "▾"
+            textSize = 14f
+            setTextColor(Color.parseColor(colInkSubtle))
+        }
+        tuneToggleRow.addView(manualTuningArrow)
+        configCard.addView(tuneToggleRow)
+
+        manualTuningContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, dp(10f), 0, 0)
+        }
+
         intervalInput = makeNumberInput(AutoClickConfig.current.intervalMs.toString(), large = true)
         totalInput = makeNumberInput(AutoClickConfig.current.totalCycles.toString(), large = true)
         delayInput = makeNumberInput(AutoClickConfig.current.startDelayMs.toString(), large = false)
@@ -3209,14 +3647,13 @@ class MainActivity : AppCompatActivity() {
         delayInput.addTextChangedListener(watcher)
         offsetInput.addTextChangedListener(watcher)
 
-        timingCard.addView(
+        manualTuningContainer.addView(
             makeTwoColRow(
                 makeFieldColumn("Chu kỳ chạm (ms)", intervalInput),
                 makeFieldColumn("Tổng lượt chạm", totalInput)
             )
         )
 
-        // 5 Quick Interval Pills (0.5s, 1s, 1.2s, 2s, 3s)
         val presetRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
@@ -3224,7 +3661,7 @@ class MainActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
                 topMargin = dp(10f)
-                bottomMargin = dp(12f)
+                bottomMargin = dp(10f)
             }
         }
         listOf(500L, 1000L, 1200L, 2000L, 3000L).forEachIndexed { idx, ms ->
@@ -3245,51 +3682,39 @@ class MainActivity : AppCompatActivity() {
             speedPresetViews.add(ms to chip)
             presetRow.addView(chip)
         }
-        timingCard.addView(presetRow)
+        manualTuningContainer.addView(presetRow)
 
-        // Secondary 2-column inputs (Trễ khởi động & Lệch sau đổi QR)
-        timingCard.addView(
+        manualTuningContainer.addView(
             makeTwoColRow(
                 makeFieldColumn("Trễ khởi động (ms)", delayInput),
                 makeFieldColumn("Lệch sau đổi QR (ms)", offsetInput)
             )
         )
 
-        timingCard.addView(makeDivider(topDp = 14f, bottomDp = 12f))
+        manualTuningContainer.addView(makeDivider(topDp = 12f, bottomDp = 10f))
 
-        // Target points stepper row
         val pointRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val pointLeft = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val pointTitleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        pointTitleRow.addView(TextView(this).apply {
-            text = "Số điểm chạm trên màn hình: "
-            textSize = 12.5f
+        pointLeft.addView(TextView(this).apply {
+            text = "Số điểm chạm: "
+            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.textPrimary))
+            setTextColor(Color.parseColor(colInk))
         })
         pointsCountNumber = TextView(this).apply {
             text = AutoClickConfig.current.points.size.toString()
             textSize = 14f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextColor(Color.parseColor(pal.summaryAccent))
+            setTextColor(Color.parseColor(colPrimary))
         }
-        pointTitleRow.addView(pointsCountNumber)
-        pointLeft.addView(pointTitleRow)
-        pointLeft.addView(TextView(this).apply {
-            text = "Mục tiêu gắn trực tiếp lên màn hình"
-            textSize = 11f
-            setTextColor(Color.parseColor(pal.textSecondary))
-            setPadding(0, dp(2f), 0, 0)
-        })
+        pointLeft.addView(pointsCountNumber)
 
         val minusPtBtn = makeStepperBtn("−") {
             if (AutoClickConfig.current.points.size > 1) {
@@ -3309,138 +3734,380 @@ class MainActivity : AppCompatActivity() {
             )
             updateSummaryPreview()
         }
-
         pointRow.addView(pointLeft)
         pointRow.addView(minusPtBtn)
         pointRow.addView(plusPtBtn)
-        timingCard.addView(pointRow)
-        content.addView(timingCard)
+        manualTuningContainer.addView(pointRow)
 
-        autoClickScrollView.addView(content)
-        pageHost.addView(autoClickScrollView)
+        configCard.addView(manualTuningContainer)
+        content.addView(configCard)
 
-        // ============================================================
-        // PAGE 2: DEDICATED ACCOUNT & WEB SYNC PAGE
-        // ============================================================
-        accountSyncScrollView = ScrollView(this).apply {
+        scroll.addView(content)
+        tabRoot.addView(scroll)
+        return tabRoot
+    }
+
+    // =========================================================================
+    // TAB 1: QUÉT QR & TÀI KHOẢN (STITCH SCREEN 3)
+    // =========================================================================
+    private fun buildQrAccountTab(): LinearLayout {
+        val tabRoot = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor(colBg))
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
+        }
+
+        // Sticky TopAppBar (56dp)
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor(colSurfaceCard))
+            setPadding(dp(16f), dp(8f), dp(12f), dp(8f))
+            elevation = dp(2f).toFloat()
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(58f)
+            )
+        }
+        topBar.addView(TextView(this).apply {
+            text = "Quét QR & Tài khoản"
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colInk))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val flashQuickBtn = FrameLayout(this).apply {
+            background = makeRoundedBg(colSurfaceLow, 12f, colDivider)
+            layoutParams = LinearLayout.LayoutParams(dp(42f), dp(42f))
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Mở camera quét QR"
+            setOnClickListener { launchQrLoginScanner() }
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_flash)
+                setColorFilter(Color.parseColor(colPrimary))
+                layoutParams = FrameLayout.LayoutParams(dp(20f), dp(20f), Gravity.CENTER)
+            })
+        }
+        topBar.addView(flashQuickBtn)
+        tabRoot.addView(topBar)
+        tabRoot.addView(makeHairline(colOutline))
+
+        val scroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
-            visibility = View.GONE
+            clipToPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
         }
 
-        val accountContent = LinearLayout(this).apply {
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16f), dp(16f), dp(16f), dp(24f))
+            setPadding(dp(16f), dp(14f), dp(16f), dp(104f))
         }
 
-        val accHeaderRow = LinearLayout(this).apply {
+        // CARD 1: PHÊ DUYỆT ĐĂNG NHẬP WEB (Dark Viewfinder Preview)
+        val qrCard = makeCardContainer()
+        val qrHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(16f) }
+            ).apply { bottomMargin = dp(12f) }
         }
-        val accHeaderLeft = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                rightMargin = dp(10f)
+        qrHeader.addView(TextView(this).apply {
+            text = "Phê duyệt đăng nhập Web"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colInk))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        qrHeader.addView(TextView(this).apply {
+            text = "Camera sẵn sàng"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colEmeraldText))
+            background = makeRoundedBg(colEmeraldBg, 99f)
+            setPadding(dp(10f), dp(4f), dp(10f), dp(4f))
+        })
+        qrCard.addView(qrHeader)
+
+        // Dark Scanner Preview Box (#283044) with Corner Brackets
+        val scannerBox = FrameLayout(this).apply {
+            background = makeRoundedBg(colScannerDark, 16f)
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(192f)
+            )
+            setOnClickListener { launchQrLoginScanner() }
+        }
+
+        val reticleFrame = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(132f), dp(132f), Gravity.CENTER).apply {
+                bottomMargin = dp(14f)
             }
         }
-        accHeaderLeft.addView(TextView(this).apply {
-            text = "Tài khoản & Đồng bộ"
-            textSize = 21f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.textPrimary))
+        addCornerBracket(reticleFrame, Gravity.TOP or Gravity.START, "#6CF8BB")
+        addCornerBracket(reticleFrame, Gravity.TOP or Gravity.END, "#6CF8BB")
+        addCornerBracket(reticleFrame, Gravity.BOTTOM or Gravity.START, "#6CF8BB")
+        addCornerBracket(reticleFrame, Gravity.BOTTOM or Gravity.END, "#6CF8BB")
+
+        reticleFrame.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_qr_scanner)
+            setColorFilter(Color.parseColor("#DBE1FF"))
+            alpha = 0.9f
+            layoutParams = FrameLayout.LayoutParams(dp(40f), dp(40f), Gravity.CENTER)
         })
-        accHeaderLeft.addView(TextView(this).apply {
-            text = "Quét QR đăng nhập cho Web và quản lý đồng bộ Firebase"
+        scannerBox.addView(reticleFrame)
+
+        scannerBox.addView(TextView(this).apply {
+            text = "Đặt mã QR vào trong khung · Chạm để quét"
             textSize = 12f
-            setTextColor(Color.parseColor(pal.textSecondary))
-            setPadding(0, dp(4f), 0, 0)
-            setLineSpacing(dp(2f).toFloat(), 1f)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#EEF0FF"))
+            gravity = Gravity.CENTER
+            background = makeRoundedBg("#4D131B2E", 99f)
+            setPadding(dp(14f), dp(6f), dp(14f), dp(6f))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ).apply { bottomMargin = dp(14f) }
         })
-        val accHeaderActions = LinearLayout(this).apply {
+        qrCard.addView(scannerBox)
+        content.addView(qrCard)
+
+        // CARD 2: THÔNG TIN TÀI KHOẢN & SYNC CHANNEL ID
+        val profileCard = makeCardContainer()
+        val profileTop = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.TOP
+            gravity = Gravity.CENTER_VERTICAL
         }
-        val accThemeBtn = makeHeaderIconBtn(if (isDarkTheme) "☀" else "☾") {
-            saveInputsToConfig()
-            uiPrefs.edit().putBoolean("is_dark_mode", !isDarkTheme).apply()
-            recreate()
-        }
-        val accHelpBtn = makeHeaderIconBtn("?") {
-            showHelpDialog()
-        }.apply {
-            val lp = layoutParams as LinearLayout.LayoutParams
-            lp.leftMargin = dp(8f)
-            layoutParams = lp
-        }
-        accHeaderActions.addView(accThemeBtn)
-        accHeaderActions.addView(accHelpBtn)
-        accHeaderRow.addView(accHeaderLeft)
-        accHeaderRow.addView(accHeaderActions)
-        accountContent.addView(accHeaderRow)
 
-        // Card A: Account & Web QR Login Approval
-        val accountCard = makeCardContainer()
-        accountCard.addView(TextView(this).apply {
-            text = "1. Tài khoản & Đăng nhập Web"
-            textSize = 15.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.textPrimary))
-            setPadding(0, 0, 0, dp(4f))
-        })
-
-        qrAccountStatusText = TextView(this).apply {
-            text = "Chưa đăng nhập tài khoản"
-            textSize = 12.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.summaryAccent))
-            setPadding(0, 0, 0, dp(12f))
-        }
-        accountCard.addView(qrAccountStatusText)
-
-        scanQrLoginBtn = TextView(this).apply {
-            text = "Quét QR đăng nhập cho Web"
-            textSize = 14f
+        profileAvatarInitial = TextView(this).apply {
+            text = "Q"
+            textSize = 18f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.parseColor("#2563EB"), Color.parseColor("#1D4ED8"))
-            ).apply { cornerRadius = dp(12f).toFloat() }
+            setTextColor(Color.parseColor(colPrimary))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor(colPrimaryFixed))
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(46f), dp(46f)).apply {
+                rightMargin = dp(12f)
+            }
+        }
+
+        val profileInfoCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = dp(8f)
+            }
+        }
+        profileAccountName = TextView(this).apply {
+            text = "Tài khoản QRBatch"
+            textSize = 14.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colInk))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        profileProviderSubtitle = TextView(this).apply {
+            text = "Đã đăng nhập"
+            textSize = 12f
+            setTextColor(Color.parseColor(colInkMuted))
+            setPadding(0, dp(2f), 0, 0)
+        }
+        profileInfoCol.addView(profileAccountName)
+        profileInfoCol.addView(profileProviderSubtitle)
+
+        profileSyncBadge = TextView(this).apply {
+            text = "Đang đồng bộ"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colEmeraldText))
+            background = makeRoundedBg(colEmeraldBg, 99f)
+            setPadding(dp(10f), dp(4f), dp(10f), dp(4f))
+        }
+
+        profileTop.addView(profileAvatarInitial)
+        profileTop.addView(profileInfoCol)
+        profileTop.addView(profileSyncBadge)
+        profileCard.addView(profileTop)
+
+        profileCard.addView(makeDivider(topDp = 14f, bottomDp = 12f))
+
+        // Sync Channel ID Box (#F2F3FF)
+        val chBox = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = makeRoundedBg(colSurfaceLow, 12f, colDivider)
+            setPadding(dp(12f), dp(10f), dp(10f), dp(10f))
+        }
+        val chTextCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = dp(8f)
+            }
+        }
+        chTextCol.addView(TextView(this).apply {
+            text = "Sync Channel ID"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colInkSubtle))
+        })
+        channelCodePreview = TextView(this).apply {
+            text = FirebaseSyncClient.getChannelId(this@MainActivity).ifBlank { "Chưa có mã kênh" }
+            textSize = 13f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(Color.parseColor(colInk))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+            setPadding(0, dp(2f), 0, 0)
+        }
+        chTextCol.addView(channelCodePreview)
+
+        val copyChannelBtn = FrameLayout(this).apply {
+            background = makeRoundedBg(colSurfaceCard, 10f, colOutline)
+            layoutParams = LinearLayout.LayoutParams(dp(38f), dp(38f))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                val ch = FirebaseSyncClient.getChannelId(this@MainActivity)
+                if (ch.isNotBlank()) {
+                    val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("Sync Channel ID", ch))
+                    Toast.makeText(this@MainActivity, "Đã sao chép mã kênh đồng bộ.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_copy)
+                setColorFilter(Color.parseColor(colPrimary))
+                layoutParams = FrameLayout.LayoutParams(dp(17f), dp(17f), Gravity.CENTER)
+            })
+        }
+        chBox.addView(chTextCol)
+        chBox.addView(copyChannelBtn)
+        profileCard.addView(chBox)
+
+        firebaseStatusText = TextView(this).apply {
+            text = "Đang đồng bộ thời gian thực với Firebase..."
+            textSize = 12f
+            setTextColor(Color.parseColor(colInkMuted))
+            setPadding(0, dp(10f), 0, dp(6f))
+        }
+        profileCard.addView(firebaseStatusText)
+
+        val checkTint = ColorStateList.valueOf(Color.parseColor(colPrimaryBtn))
+        autoSyncCheck = CheckBox(this).apply {
+            text = "Tự động đồng bộ từ Web (mỗi 4 giây)"
+            textSize = 12.5f
+            setTextColor(Color.parseColor(colInk))
+            buttonTintList = checkTint
+            isChecked = FirebaseSyncClient.isAutoSyncEnabled(this@MainActivity)
+            setOnCheckedChangeListener { _, checked ->
+                FirebaseSyncClient.setAutoSyncEnabled(this@MainActivity, checked)
+                if (checked) triggerFirebaseSync(forceApply = false, showToast = false)
+            }
+        }
+        keepPointsCheck = CheckBox(this).apply {
+            text = "Giữ nguyên vị trí điểm chạm đã kéo trên máy"
+            textSize = 12.5f
+            setTextColor(Color.parseColor(colInkMuted))
+            buttonTintList = checkTint
+            isChecked = FirebaseSyncClient.isKeepLocalPoints(this@MainActivity)
+            setOnCheckedChangeListener { _, checked ->
+                FirebaseSyncClient.setKeepLocalPoints(this@MainActivity, checked)
+            }
+        }
+        profileCard.addView(autoSyncCheck)
+        profileCard.addView(keepPointsCheck)
+        content.addView(profileCard)
+
+        // CARD 3: PHIÊN BẢN APK & HÀNH ĐỘNG
+        val apkCard = makeCardContainer()
+        val apkRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12f) }
+        }
+        apkRow.addView(TextView(this).apply {
+            text = "Phiên bản APK: v\${AppUpdater.CURRENT_VERSION_NAME}"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colInk))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        apkVersionStatusPill = TextView(this).apply {
+            text = "Mới nhất"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colEmeraldText))
+            background = makeRoundedBg(colEmeraldBg, 99f)
+            setPadding(dp(10f), dp(4f), dp(10f), dp(4f))
+        }
+        apkRow.addView(apkVersionStatusPill)
+        apkCard.addView(apkRow)
+
+        val checkUpdateBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = makeRoundedBg(colPrimaryBtn, 12f)
+            isClickable = true
+            isFocusable = true
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 dp(48f)
             ).apply { bottomMargin = dp(10f) }
-            setOnClickListener { launchQrLoginScanner() }
+            setOnClickListener { checkAppUpdate(manual = true) }
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_update)
+                setColorFilter(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(dp(18f), dp(18f)).apply {
+                    rightMargin = dp(8f)
+                }
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Kiểm tra cập nhật APK"
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+            })
         }
-        accountCard.addView(scanQrLoginBtn)
+        apkCard.addView(checkUpdateBtn)
 
-        val googleCardBtn = makeGoogleSignInButton("Đổi sang tài khoản Google") {
+        val switchGoogleBtn = makeGoogleSignInButton("Đổi sang tài khoản Google") {
             launchGoogleSignIn()
         }.apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(46f)
+                dp(48f)
             ).apply { bottomMargin = dp(10f) }
         }
-        accountCard.addView(googleCardBtn)
+        apkCard.addView(switchGoogleBtn)
 
-        logoutQrBtn = TextView(this).apply {
-            text = "Đăng xuất tài khoản"
-            textSize = 12.5f
-            typeface = Typeface.DEFAULT_BOLD
+        val logoutBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#F87171"))
-            background = makeRoundedBg(pal.inputBg, 10f, "#7F1D1D")
-            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
-            visibility = View.GONE
+            background = makeRoundedBg(colSurfaceCard, 12f, "#E6BA1A1A", 1.2f)
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(48f)
+            )
             setOnClickListener {
                 if (FloatingControlService.isOverlayActive) {
                     stopService(Intent(this@MainActivity, FloatingControlService::class.java))
@@ -3451,124 +4118,91 @@ class MainActivity : AppCompatActivity() {
                 updateAccessGates()
                 Toast.makeText(this@MainActivity, "Đã đăng xuất tài khoản.", Toast.LENGTH_SHORT).show()
             }
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_logout)
+                setColorFilter(Color.parseColor(colError))
+                layoutParams = LinearLayout.LayoutParams(dp(18f), dp(18f)).apply {
+                    rightMargin = dp(8f)
+                }
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Đăng xuất"
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor(colError))
+            })
         }
-        accountCard.addView(logoutQrBtn)
-        accountContent.addView(accountCard)
+        apkCard.addView(logoutBtn)
+        content.addView(apkCard)
 
-        // Card B: Live Firebase Cloud Sync
-        val firebaseCard = makeCardContainer()
-        firebaseCard.addView(TextView(this).apply {
-            text = "2. Đồng bộ Firebase với Web"
-            textSize = 15.5f
+        // CARD 4: EXPANDABLE ADVANCED / OFFLINE JSON FALLBACK
+        val advCard = makeCardContainer()
+        val advHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setOnClickListener {
+                advancedExpanded = !advancedExpanded
+                advancedSectionBody.visibility = if (advancedExpanded) View.VISIBLE else View.GONE
+                advancedSectionArrow.text = if (advancedExpanded) "▴" else "▾"
+            }
+        }
+        advHeader.addView(TextView(this).apply {
+            text = "Nhập JSON ngoại tuyến & Mã kênh thủ công"
+            textSize = 13.5f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.textPrimary))
-            setPadding(0, 0, 0, dp(4f))
+            setTextColor(Color.parseColor(colInkMuted))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
-
-        firebaseStatusText = TextView(this).apply {
-            text = "Đang chờ đồng bộ từ Firebase..."
-            textSize = 12f
-            setTextColor(Color.parseColor(pal.textSecondary))
-            setPadding(0, 0, 0, dp(10f))
+        advancedSectionArrow = TextView(this).apply {
+            text = "▾"
+            textSize = 14f
+            setTextColor(Color.parseColor(colInkSubtle))
         }
-        firebaseCard.addView(firebaseStatusText)
+        advHeader.addView(advancedSectionArrow)
+        advCard.addView(advHeader)
 
-        firebaseCard.addView(TextView(this).apply {
-            text = "Mã kênh đồng bộ Firebase (tự gắn theo tài khoản)"
+        advancedSectionBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, dp(12f), 0, 0)
+        }
+
+        advancedSectionBody.addView(TextView(this).apply {
+            text = "Mã kênh đồng bộ (chỉnh sửa thủ công)"
             textSize = 11.5f
-            setTextColor(Color.parseColor(pal.textSecondary))
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colInkMuted))
             setPadding(0, 0, 0, dp(5f))
         })
-
         channelInput = EditText(this).apply {
             setText(FirebaseSyncClient.getChannelId(this@MainActivity))
             hint = "qrb_xxxxxxxxxxxxxxxxxxxx"
             textSize = 13f
             typeface = Typeface.MONOSPACE
             isSingleLine = true
-            setTextColor(Color.parseColor(pal.textPrimary))
-            setHintTextColor(Color.parseColor(pal.textMuted))
-            background = makeRoundedBg(pal.inputBg, 12f, pal.inputBorder)
+            setTextColor(Color.parseColor(colInk))
+            setHintTextColor(Color.parseColor(colInkSubtle))
+            background = makeRoundedBg(colSurfaceLow, 12f, colOutline)
             setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                 override fun afterTextChanged(s: Editable?) {
-                    FirebaseSyncClient.saveChannelId(this@MainActivity, s?.toString().orEmpty())
+                    val v = s?.toString().orEmpty()
+                    FirebaseSyncClient.saveChannelId(this@MainActivity, v)
+                    channelCodePreview.text = v.ifBlank { "Chưa có mã kênh" }
                 }
             })
         }
-        firebaseCard.addView(channelInput)
+        advancedSectionBody.addView(channelInput)
 
-        val checkTint = ColorStateList.valueOf(Color.parseColor("#3B82F6"))
-
-        autoSyncCheck = CheckBox(this).apply {
-            text = "Tự động lấy dữ liệu Firebase (mỗi 4 giây)"
-            textSize = 12.5f
-            setTextColor(Color.parseColor(pal.textPrimary))
-            buttonTintList = checkTint
-            isChecked = FirebaseSyncClient.isAutoSyncEnabled(this@MainActivity)
-            setPadding(dp(4f), dp(8f), 0, dp(2f))
-            setOnCheckedChangeListener { _, checked ->
-                FirebaseSyncClient.setAutoSyncEnabled(this@MainActivity, checked)
-                if (checked) {
-                    triggerFirebaseSync(forceApply = false, showToast = false)
-                }
-            }
-        }
-        firebaseCard.addView(autoSyncCheck)
-
-        keepPointsCheck = CheckBox(this).apply {
-            text = "Giữ nguyên vị trí điểm chạm đã kéo trên máy"
-            textSize = 12.5f
-            setTextColor(Color.parseColor(pal.textSecondary))
-            buttonTintList = checkTint
-            isChecked = FirebaseSyncClient.isKeepLocalPoints(this@MainActivity)
-            setPadding(dp(4f), dp(2f), 0, dp(8f))
-            setOnCheckedChangeListener { _, checked ->
-                FirebaseSyncClient.setKeepLocalPoints(this@MainActivity, checked)
-            }
-        }
-        firebaseCard.addView(keepPointsCheck)
-
-        val fetchFirebaseBtn = TextView(this).apply {
-            text = "Lấy dữ liệu từ Firebase ngay"
-            textSize = 13f
+        advancedSectionBody.addView(TextView(this).apply {
+            text = "Chuỗi JSON dự phòng từ Web"
+            textSize = 11.5f
             typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = makeRoundedBg("#2563EB", 12f)
-            setPadding(dp(12f), dp(11f), dp(12f), dp(11f))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(4f) }
-            setOnClickListener {
-                FirebaseSyncClient.saveChannelId(this@MainActivity, channelInput.text.toString())
-                triggerFirebaseSync(forceApply = true, showToast = true)
-            }
-        }
-        firebaseCard.addView(fetchFirebaseBtn)
-        accountContent.addView(firebaseCard)
-
-        // Card C: Offline JSON Fallback Import
-        val jsonCard = makeCardContainer()
-        jsonCard.addView(TextView(this).apply {
-            text = "3. Nhập cấu hình JSON dự phòng"
-            textSize = 15.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.textPrimary))
-            setPadding(0, 0, 0, dp(4f))
+            setTextColor(Color.parseColor(colInkMuted))
+            setPadding(0, dp(12f), 0, dp(5f))
         })
-
-        jsonCard.addView(TextView(this).apply {
-            text = "Khi không có mạng, bấm “Chép JSON” trên trang Tài khoản & Đồng bộ của web QRBatch rồi dán vào đây để cập nhật ngay nhịp chạy và tổng lượt chạm."
-            textSize = 12f
-            setTextColor(Color.parseColor(pal.textSecondary))
-            setLineSpacing(dp(2f).toFloat(), 1f)
-            setPadding(0, 0, 0, dp(8f))
-        })
-
         jsonPayloadInput = EditText(this).apply {
             hint = "{\\"i\\":1200,\\"n\\":15,...}"
             minLines = 3
@@ -3576,42 +4210,40 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.TOP or Gravity.START
             textSize = 12f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.parseColor(pal.textPrimary))
-            setHintTextColor(Color.parseColor(pal.textMuted))
-            background = makeRoundedBg(pal.inputBg, 12f, pal.inputBorder)
+            setTextColor(Color.parseColor(colInk))
+            setHintTextColor(Color.parseColor(colInkSubtle))
+            background = makeRoundedBg(colSurfaceLow, 12f, colOutline)
             setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
         }
-        jsonCard.addView(jsonPayloadInput)
+        advancedSectionBody.addView(jsonPayloadInput)
 
-        val jsonBtnRow = LinearLayout(this).apply {
+        val jsonBtns = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(10f) }
         }
-
-        val pasteBtn = makeSecondaryButton("Dán từ bộ nhớ tạm") {
+        val pasteBtn = makeOutlineButton("Dán bộ nhớ tạm") {
             val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
             val clipText = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
             if (clipText.isBlank()) {
                 Toast.makeText(this, "Bộ nhớ tạm đang trống.", Toast.LENGTH_SHORT).show()
             } else {
                 jsonPayloadInput.setText(clipText)
-                Toast.makeText(this, "Đã dán JSON. Bấm “Áp dụng” để nạp.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Đã dán JSON. Bấm Áp dụng để nạp.", Toast.LENGTH_SHORT).show()
             }
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(44f), 1.15f)
+            layoutParams = LinearLayout.LayoutParams(0, dp(42f), 1.1f)
         }
-
         val applyJsonBtn = TextView(this).apply {
             text = "Áp dụng"
-            textSize = 12.5f
+            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            background = makeRoundedBg(pal.btnSolidDarkBg, 12f, pal.btnSolidDarkBorder)
-            layoutParams = LinearLayout.LayoutParams(0, dp(44f), 0.85f).apply {
+            background = makeRoundedBg(colInk, 12f)
+            layoutParams = LinearLayout.LayoutParams(0, dp(42f), 0.9f).apply {
                 leftMargin = dp(10f)
             }
             setOnClickListener {
@@ -3622,7 +4254,7 @@ class MainActivity : AppCompatActivity() {
                     applyConfigToInputs()
                     Toast.makeText(
                         this@MainActivity,
-                        "Đã nạp \${AutoClickConfig.current.totalCycles} lượt, nhịp \${AutoClickConfig.current.intervalMs}ms!",
+                        "Đã nạp \${AutoClickConfig.current.totalCycles} lượt · \${AutoClickConfig.current.intervalMs}ms!",
                         Toast.LENGTH_SHORT
                     ).show()
                 } else {
@@ -3630,130 +4262,174 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        jsonBtns.addView(pasteBtn)
+        jsonBtns.addView(applyJsonBtn)
+        advancedSectionBody.addView(jsonBtns)
 
-        jsonBtnRow.addView(pasteBtn)
-        jsonBtnRow.addView(applyJsonBtn)
-        jsonCard.addView(jsonBtnRow)
-        accountContent.addView(jsonCard)
+        advCard.addView(advancedSectionBody)
+        content.addView(advCard)
 
-        accountSyncScrollView.addView(accountContent)
-        pageHost.addView(accountSyncScrollView)
+        scroll.addView(content)
+        tabRoot.addView(scroll)
+        return tabRoot
+    }
 
-        // ============================================================
-        // STICKY LAUNCH CTA (Shown on Auto Click page)
-        // ============================================================
-        launchCtaWrapper = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor(pal.bg))
-            setPadding(dp(16f), dp(8f), dp(16f), dp(10f))
-        }
-        launchBtn = TextView(this).apply {
-            textSize = 14.5f
-            typeface = Typeface.DEFAULT_BOLD
+    // =========================================================================
+    // FLOATING LAUNCH CTA & LIQUID GLASS FLOATING BOTTOM NAVIGATION DOCK
+    // =========================================================================
+    private fun buildFloatingLaunchCta(): LinearLayout {
+        val btn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            minimumHeight = dp(50f)
-            setPadding(dp(16f), dp(13f), dp(16f), dp(13f))
+            elevation = dp(8f).toFloat()
+            isClickable = true
+            isFocusable = true
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                dp(50f),
+                Gravity.BOTTOM
+            ).apply {
+                leftMargin = dp(16f)
+                rightMargin = dp(16f)
+                bottomMargin = dp(90f)
+            }
             setOnClickListener { handleBottomCtaClick() }
         }
-        launchCtaWrapper.addView(launchBtn)
 
-        // ============================================================
-        // 2-TAB BOTTOM NAVIGATION BAR (Auto Click | Tài khoản & Đồng bộ)
-        // ============================================================
-        val bottomNavContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor(pal.bottomBarBg))
-            elevation = dp(10f).toFloat()
-        }
-        bottomNavContainer.addView(View(this).apply {
-            setBackgroundColor(Color.parseColor(pal.bottomBarBorder))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(1f).coerceAtLeast(1)
-            )
-        })
-
-        val navRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(8f), dp(6f), dp(8f), dp(10f))
-        }
-
-        navAutoClickIcon = TextView(this).apply {
-            text = "⚡"
-            textSize = 17f
-            gravity = Gravity.CENTER
-        }
-        navAutoClickLabel = TextView(this).apply {
-            text = "Auto Click"
-            textSize = 11.5f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(0, dp(2f), 0, 0)
-        }
-        navAutoClickTab = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            minimumHeight = dp(48f)
-            setPadding(dp(8f), dp(6f), dp(8f), dp(6f))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                rightMargin = dp(4f)
+        floatingLaunchIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_layers)
+            setColorFilter(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(dp(19f), dp(19f)).apply {
+                rightMargin = dp(8f)
             }
-            addView(navAutoClickIcon)
-            addView(navAutoClickLabel)
+        }
+        floatingLaunchLabel = TextView(this).apply {
+            text = "Bật bảng điều khiển nổi"
+            textSize = 14.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+        }
+        btn.addView(floatingLaunchIcon)
+        btn.addView(floatingLaunchLabel)
+        return btn
+    }
+
+    private fun buildLiquidGlassFloatingDock(): LinearLayout {
+        val dock = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = makeLiquidGlassCapsuleBg()
+            setPadding(dp(8f), dp(7f), dp(8f), dp(7f))
+            elevation = dp(16f).toFloat()
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                dp(60f),
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                bottomMargin = dp(16f)
+            }
+        }
+
+        dockTabDashboardIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_dashboard)
+            layoutParams = LinearLayout.LayoutParams(dp(20f), dp(20f)).apply {
+                rightMargin = dp(7f)
+            }
+        }
+        dockTabDashboardText = TextView(this).apply {
+            text = "Điều khiển"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        dockTabDashboard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(18f), dp(10f), dp(18f), dp(10f))
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.MATCH_PARENT
+            ).apply { rightMargin = dp(4f) }
+            addView(dockTabDashboardIcon)
+            addView(dockTabDashboardText)
             setOnClickListener { switchMainTab(0) }
         }
 
-        navAccountIcon = TextView(this).apply {
-            text = "☁"
-            textSize = 17f
-            gravity = Gravity.CENTER
-        }
-        navAccountLabel = TextView(this).apply {
-            text = "Tài khoản & Đồng bộ"
-            textSize = 11.5f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(0, dp(2f), 0, 0)
-        }
-        navAccountTab = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            minimumHeight = dp(48f)
-            setPadding(dp(8f), dp(6f), dp(8f), dp(6f))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                leftMargin = dp(4f)
+        dockTabQrIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_qr_scanner)
+            layoutParams = LinearLayout.LayoutParams(dp(20f), dp(20f)).apply {
+                rightMargin = dp(7f)
             }
-            addView(navAccountIcon)
-            addView(navAccountLabel)
+        }
+        dockTabQrText = TextView(this).apply {
+            text = "Quét QR"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        dockTabQr = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(18f), dp(10f), dp(18f), dp(10f))
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.MATCH_PARENT
+            )
+            addView(dockTabQrIcon)
+            addView(dockTabQrText)
             setOnClickListener { switchMainTab(1) }
         }
 
-        navRow.addView(navAutoClickTab)
-        navRow.addView(navAccountTab)
-        bottomNavContainer.addView(navRow)
+        dock.addView(dockTabDashboard)
+        dock.addView(dockTabQr)
+        return dock
+    }
 
-        rootLayout.addView(pageHost)
-        rootLayout.addView(launchCtaWrapper)
-        rootLayout.addView(bottomNavContainer)
-        rootFrame.addView(rootLayout)
-        setContentView(rootFrame)
-
-        activeTabIndex = uiPrefs.getInt("active_tab_idx", 0)
-        switchMainTab(activeTabIndex)
-
-        updateSummaryPreview()
-        refreshPermissionBadges()
-        refreshOverlayButtonState()
-        refreshQrAccountUi()
-        updateAccessGates()
-        handleIncomingAuthIntent(intent)
-        checkAppUpdate(manual = false)
-
-        val hasSeenWelcome = uiPrefs.getBoolean("has_seen_welcome", false)
-        if (!hasSeenWelcome && !QrAuthHelper.isLoggedIn(this)) {
-            showWelcomeScreen()
+    private fun makeLiquidGlassCapsuleBg(): Drawable {
+        val radius = dp(999f).toFloat()
+        val baseGlass = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.parseColor("#D616213B"),
+                Color.parseColor("#C4131B2E")
+            )
+        ).apply {
+            cornerRadius = radius
+            setStroke(dp(1.2f).coerceAtLeast(1), Color.parseColor("#4DFFFFFF"))
         }
+
+        val specularSheen = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.parseColor("#2BFFFFFF"),
+                Color.parseColor("#08FFFFFF"),
+                Color.parseColor("#00FFFFFF")
+            )
+        ).apply {
+            cornerRadius = radius
+        }
+
+        val layer = LayerDrawable(arrayOf(baseGlass, specularSheen))
+        val inset = dp(1f).coerceAtLeast(1)
+        layer.setLayerInset(1, inset, inset, inset, dp(24f))
+        return layer
+    }
+
+    private fun makeLiquidGlassActivePill(): Drawable {
+        val radius = dp(999f).toFloat()
+        val fill = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.parseColor("#42FFFFFF"),
+                Color.parseColor("#26FFFFFF")
+            )
+        ).apply {
+            cornerRadius = radius
+            setStroke(dp(1f).coerceAtLeast(1), Color.parseColor("#59FFFFFF"))
+        }
+        return fill
     }
 
     private fun switchMainTab(tabIndex: Int) {
@@ -3763,30 +4439,33 @@ class MainActivity : AppCompatActivity() {
             .putInt("active_tab_idx", activeTabIndex)
             .apply()
 
-        val isAutoClick = activeTabIndex == 0
-        autoClickScrollView.visibility = if (isAutoClick) View.VISIBLE else View.GONE
-        accountSyncScrollView.visibility = if (isAutoClick) View.GONE else View.VISIBLE
-        launchCtaWrapper.visibility = if (isAutoClick) View.VISIBLE else View.GONE
+        val isDashboard = activeTabIndex == 0
+        dashboardTabContainer.visibility = if (isDashboard) View.VISIBLE else View.GONE
+        qrAccountTabContainer.visibility = if (isDashboard) View.GONE else View.VISIBLE
+        floatingLaunchBtn.visibility = if (isDashboard) View.VISIBLE else View.GONE
 
-        if (isAutoClick) {
-            navAutoClickTab.background = makeRoundedBg(pal.summaryBg, 12f, pal.summaryBorder)
-            navAutoClickIcon.setTextColor(Color.parseColor(pal.summaryAccent))
-            navAutoClickLabel.setTextColor(Color.parseColor(pal.summaryAccent))
+        if (isDashboard) {
+            dockTabDashboard.background = makeLiquidGlassActivePill()
+            dockTabDashboardIcon.setColorFilter(Color.WHITE)
+            dockTabDashboardText.setTextColor(Color.WHITE)
 
-            navAccountTab.background = null
-            navAccountIcon.setTextColor(Color.parseColor(pal.textMuted))
-            navAccountLabel.setTextColor(Color.parseColor(pal.textSecondary))
+            dockTabQr.background = null
+            dockTabQrIcon.setColorFilter(Color.parseColor("#B8DBE1FF"))
+            dockTabQrText.setTextColor(Color.parseColor("#B8DBE1FF"))
         } else {
-            navAutoClickTab.background = null
-            navAutoClickIcon.setTextColor(Color.parseColor(pal.textMuted))
-            navAutoClickLabel.setTextColor(Color.parseColor(pal.textSecondary))
+            dockTabDashboard.background = null
+            dockTabDashboardIcon.setColorFilter(Color.parseColor("#B8DBE1FF"))
+            dockTabDashboardText.setTextColor(Color.parseColor("#B8DBE1FF"))
 
-            navAccountTab.background = makeRoundedBg(pal.summaryBg, 12f, pal.summaryBorder)
-            navAccountIcon.setTextColor(Color.parseColor(pal.summaryAccent))
-            navAccountLabel.setTextColor(Color.parseColor(pal.summaryAccent))
+            dockTabQr.background = makeLiquidGlassActivePill()
+            dockTabQrIcon.setColorFilter(Color.WHITE)
+            dockTabQrText.setTextColor(Color.WHITE)
         }
     }
 
+    // =========================================================================
+    // LIFECYCLE & ACCESS GATES
+    // =========================================================================
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -3795,7 +4474,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        refreshPermissionBadges()
+        refreshSystemStatusUi()
         refreshOverlayButtonState()
         refreshQrAccountUi()
         updateSummaryPreview()
@@ -3831,27 +4510,16 @@ class MainActivity : AppCompatActivity() {
             Toast.LENGTH_LONG
         ).show()
         triggerFirebaseSync(forceApply = true, showToast = false)
-
-        // Clear consumed data so rotation/recreate doesn't re-trigger toast
         incomingIntent?.data = null
     }
 
     private fun launchGoogleSignIn() {
         try {
             val authUrl = QrAuthHelper.buildGoogleAuthUrl()
-            val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(authUrl))
-            startActivity(browserIntent)
-            Toast.makeText(
-                this,
-                "Đang mở trình duyệt để đăng nhập Google...",
-                Toast.LENGTH_SHORT
-            ).show()
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authUrl)))
+            Toast.makeText(this, "Đang mở trình duyệt để đăng nhập Google...", Toast.LENGTH_SHORT).show()
         } catch (_: Exception) {
-            Toast.makeText(
-                this,
-                "Không tìm thấy trình duyệt trên máy để mở đăng nhập Google.",
-                Toast.LENGTH_LONG
-            ).show()
+            Toast.makeText(this, "Không tìm thấy trình duyệt trên máy để mở đăng nhập Google.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -3859,7 +4527,7 @@ class MainActivity : AppCompatActivity() {
         val options = ScanOptions().apply {
             setCaptureActivity(QrScanActivity::class.java)
             setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-            setPrompt("Đưa mã QR vào khung hình vuông")
+            setPrompt("Đưa mã QR Web vào khung hình vuông")
             setBeepEnabled(true)
             setOrientationLocked(true)
         }
@@ -3876,11 +4544,11 @@ class MainActivity : AppCompatActivity() {
                 rootFrame.removeView(it)
                 gateOverlay = null
             }
-            mainDashboardContainer.visibility = View.VISIBLE
+            mainWorkspaceFrame.visibility = View.VISIBLE
             return
         }
 
-        mainDashboardContainer.visibility = View.GONE
+        mainWorkspaceFrame.visibility = View.GONE
         val nextGate = if (!loggedIn) {
             buildLoginGateOverlay()
         } else {
@@ -3890,7 +4558,6 @@ class MainActivity : AppCompatActivity() {
         gateOverlay?.let { rootFrame.removeView(it) }
         gateOverlay = nextGate
 
-        // Keep welcomeOverlay on top if it is currently visible
         val welcomeIdx = welcomeOverlay?.let { rootFrame.indexOfChild(it) } ?: -1
         if (welcomeIdx >= 0) {
             rootFrame.addView(nextGate, welcomeIdx)
@@ -3899,9 +4566,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // =========================================================================
+    // SCREEN 1: ĐĂNG NHẬP (STITCH SCREEN 1)
+    // =========================================================================
     private fun buildLoginGateOverlay(): FrameLayout {
         val wrapper = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor(pal.bg))
+            setBackgroundColor(Color.parseColor(colSurfaceLow))
             isClickable = true
             isFocusable = true
             layoutParams = FrameLayout.LayoutParams(
@@ -3912,6 +4582,7 @@ class MainActivity : AppCompatActivity() {
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
+            isVerticalScrollBarEnabled = false
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -3920,84 +4591,88 @@ class MainActivity : AppCompatActivity() {
 
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(22f), dp(30f), dp(22f), dp(30f))
+            gravity = Gravity.CENTER
+            setPadding(dp(22f), dp(32f), dp(22f), dp(32f))
         }
 
-        // Top Step Header + Theme toggle
-        val topRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        // Minimal Centered Brand Logo Lockup (Cobalt QR tile + small emerald bolt badge)
+        val brandLockup = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(64f), dp(64f)).apply {
+                bottomMargin = dp(14f)
+            }
+        }
+        val mainLogoTile = FrameLayout(this).apply {
+            background = makeRoundedBg(colPrimaryBtn, 16f)
+            elevation = dp(4f).toFloat()
+            layoutParams = FrameLayout.LayoutParams(dp(56f), dp(56f), Gravity.TOP or Gravity.START)
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_qr_logo)
+                setColorFilter(Color.WHITE)
+                layoutParams = FrameLayout.LayoutParams(dp(30f), dp(30f), Gravity.CENTER)
+            })
+        }
+        val boltBadge = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor(colEmeraldDot))
+                setStroke(dp(2f), Color.parseColor(colSurfaceLow))
+            }
+            layoutParams = FrameLayout.LayoutParams(dp(24f), dp(24f), Gravity.BOTTOM or Gravity.END)
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_bolt)
+                setColorFilter(Color.WHITE)
+                layoutParams = FrameLayout.LayoutParams(dp(13f), dp(13f), Gravity.CENTER)
+            })
+        }
+        brandLockup.addView(mainLogoTile)
+        brandLockup.addView(boltBadge)
+        col.addView(brandLockup)
+
+        col.addView(TextView(this).apply {
+            text = "QRBatch Auto Click"
+            textSize = 23f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor(colInk))
+        })
+
+        col.addView(TextView(this).apply {
+            text = "Đồng bộ cấu hình tự động & phê duyệt đăng nhập Web"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor(colInkMuted))
+            setPadding(0, dp(4f), 0, dp(22f))
+        })
+
+        // Pure White Login Card (#FFFFFF, 18dp radius, 1dp #C3C6D7 border)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = makeRoundedBg(colSurfaceCard, 18f, colOutline)
+            setPadding(dp(20f), dp(20f), dp(20f), dp(20f))
+            elevation = dp(2f).toFloat()
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(20f) }
+            )
         }
-        topRow.addView(TextView(this).apply {
-            text = "BƯỚC 1 / 2 · ĐĂNG NHẬP BẮT BUỘC"
-            textSize = 11.5f
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextColor(Color.parseColor(pal.summaryAccent))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        topRow.addView(TextView(this).apply {
-            text = "Giới thiệu"
-            textSize = 12.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.textSecondary))
-            setPadding(dp(8f), dp(4f), dp(4f), dp(4f))
-            setOnClickListener { showWelcomeScreen() }
-        })
-        col.addView(topRow)
-
-        val card = makeCardContainer()
-
-        val iconBadge = TextView(this).apply {
-            text = "⊞"
-            textSize = 28f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.BL_TR,
-                intArrayOf(Color.parseColor("#2563EB"), Color.parseColor("#4F46E5"))
-            ).apply { cornerRadius = dp(16f).toFloat() }
-            layoutParams = LinearLayout.LayoutParams(dp(58f), dp(58f)).apply {
-                bottomMargin = dp(16f)
-            }
-        }
-        card.addView(iconBadge)
-
-        card.addView(TextView(this).apply {
-            text = "Đăng nhập QRBatch"
-            textSize = 22f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.textPrimary))
-        })
-
-        card.addView(TextView(this).apply {
-            text = "Đăng nhập bằng tài khoản Email & Mật khẩu hoặc Google để đồng bộ dữ liệu và sử dụng QRBatch Auto Click."
-            textSize = 13f
-            setTextColor(Color.parseColor(pal.textSecondary))
-            setLineSpacing(dp(4f).toFloat(), 1f)
-            setPadding(0, dp(8f), 0, dp(16f))
-        })
 
         var isSignUpMode = false
         var isSubmitting = false
+        var isPasswordVisible = false
 
         // Segmented toggle: Đăng nhập / Đăng ký mới
-        val modeRow = LinearLayout(this).apply {
+        val modeTrack = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = makeRoundedBg(pal.inputBg, 12f, pal.inputBorder)
+            background = makeRoundedBg(colSurfaceLow, 12f, colDivider)
             setPadding(dp(4f), dp(4f), dp(4f), dp(4f))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(14f) }
+            ).apply { bottomMargin = dp(16f) }
         }
         val signInTabBtn = TextView(this).apply {
             text = "Đăng nhập"
-            textSize = 12.5f
+            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setPadding(dp(8f), dp(9f), dp(8f), dp(9f))
@@ -4005,21 +4680,21 @@ class MainActivity : AppCompatActivity() {
         }
         val signUpTabBtn = TextView(this).apply {
             text = "Đăng ký mới"
-            textSize = 12.5f
+            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setPadding(dp(8f), dp(9f), dp(8f), dp(9f))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        modeRow.addView(signInTabBtn)
-        modeRow.addView(signUpTabBtn)
-        card.addView(modeRow)
+        modeTrack.addView(signInTabBtn)
+        modeTrack.addView(signUpTabBtn)
+        card.addView(modeTrack)
 
         card.addView(TextView(this).apply {
             text = "Email"
-            textSize = 12f
+            textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.textSecondary))
+            setTextColor(Color.parseColor(colInk))
             setPadding(0, 0, 0, dp(6f))
         })
 
@@ -4028,77 +4703,108 @@ class MainActivity : AppCompatActivity() {
             textSize = 14f
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-            setTextColor(Color.parseColor(pal.textPrimary))
-            setHintTextColor(Color.parseColor(pal.textMuted))
-            background = makeRoundedBg(pal.inputBg, 12f, pal.inputBorder)
-            setPadding(dp(12f), dp(11f), dp(12f), dp(11f))
+            setTextColor(Color.parseColor(colInk))
+            setHintTextColor(Color.parseColor(colInkSubtle))
+            background = makeRoundedBg(colSurfaceLow, 12f, colOutline)
+            setPadding(dp(14f), dp(12f), dp(14f), dp(12f))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10f) }
+                dp(48f)
+            ).apply { bottomMargin = dp(14f) }
         }
         card.addView(emailInput)
 
         card.addView(TextView(this).apply {
             text = "Mật khẩu"
-            textSize = 12f
+            textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.textSecondary))
+            setTextColor(Color.parseColor(colInk))
             setPadding(0, 0, 0, dp(6f))
         })
 
+        // Password Field Container with Show/Hide Eye Icon
+        val passRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = makeRoundedBg(colSurfaceLow, 12f, colOutline)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(48f)
+            )
+        }
         val passwordInput = EditText(this).apply {
             hint = "Nhập mật khẩu (tối thiểu 6 ký tự)"
             textSize = 14f
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setTextColor(Color.parseColor(pal.textPrimary))
-            setHintTextColor(Color.parseColor(pal.textMuted))
-            background = makeRoundedBg(pal.inputBg, 12f, pal.inputBorder)
-            setPadding(dp(12f), dp(11f), dp(12f), dp(11f))
+            setTextColor(Color.parseColor(colInk))
+            setHintTextColor(Color.parseColor(colInkSubtle))
+            background = null
+            setPadding(dp(14f), dp(10f), dp(8f), dp(10f))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
         }
-        card.addView(passwordInput)
+        val eyeToggle = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(44f), LinearLayout.LayoutParams.MATCH_PARENT)
+            isClickable = true
+            isFocusable = true
+        }
+        val eyeIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_eye)
+            setColorFilter(Color.parseColor(colInkSubtle))
+            layoutParams = FrameLayout.LayoutParams(dp(20f), dp(20f), Gravity.CENTER)
+        }
+        eyeToggle.addView(eyeIcon)
+        eyeToggle.setOnClickListener {
+            isPasswordVisible = !isPasswordVisible
+            val cursorPos = passwordInput.selectionEnd.coerceAtLeast(0)
+            passwordInput.inputType = if (isPasswordVisible) {
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            } else {
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+            passwordInput.typeface = Typeface.DEFAULT
+            passwordInput.setSelection(cursorPos.coerceAtMost(passwordInput.text.length))
+            eyeIcon.setImageResource(if (isPasswordVisible) R.drawable.ic_eye_off else R.drawable.ic_eye)
+        }
+        passRow.addView(passwordInput)
+        passRow.addView(eyeToggle)
+        card.addView(passRow)
 
         val loginStatusText = TextView(this).apply {
             textSize = 12f
-            setTextColor(Color.parseColor("#F87171"))
-            setPadding(0, dp(8f), 0, 0)
+            setTextColor(Color.parseColor(colError))
+            setPadding(0, dp(10f), 0, 0)
             visibility = View.GONE
         }
         card.addView(loginStatusText)
 
         val emailSubmitBtn = TextView(this).apply {
-            text = "Đăng nhập bằng Mật khẩu"
+            text = "Đăng nhập"
             textSize = 14.5f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            minimumHeight = dp(50f)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.parseColor("#2563EB"), Color.parseColor("#1D4ED8"))
-            ).apply { cornerRadius = dp(14f).toFloat() }
-            setPadding(dp(16f), dp(13f), dp(16f), dp(13f))
+            background = makeRoundedBg(colPrimaryBtn, 12f)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(50f)
-            ).apply { topMargin = dp(12f) }
+                dp(48f)
+            ).apply { topMargin = dp(16f) }
         }
         card.addView(emailSubmitBtn)
 
         fun applyAuthModeUi() {
             if (isSignUpMode) {
                 signInTabBtn.background = null
-                signInTabBtn.setTextColor(Color.parseColor(pal.textSecondary))
-                signUpTabBtn.background = makeRoundedBg("#2563EB", 9f)
-                signUpTabBtn.setTextColor(Color.WHITE)
+                signInTabBtn.setTextColor(Color.parseColor(colInkMuted))
+                signUpTabBtn.background = makeRoundedBg(colSurfaceCard, 9f, colDivider)
+                signUpTabBtn.setTextColor(Color.parseColor(colPrimary))
                 emailSubmitBtn.text = if (isSubmitting) "Đang tạo tài khoản..." else "Tạo tài khoản & Đăng nhập"
             } else {
                 signUpTabBtn.background = null
-                signUpTabBtn.setTextColor(Color.parseColor(pal.textSecondary))
-                signInTabBtn.background = makeRoundedBg("#2563EB", 9f)
-                signInTabBtn.setTextColor(Color.WHITE)
-                emailSubmitBtn.text = if (isSubmitting) "Đang xác thực..." else "Đăng nhập bằng Mật khẩu"
+                signUpTabBtn.setTextColor(Color.parseColor(colInkMuted))
+                signInTabBtn.background = makeRoundedBg(colSurfaceCard, 9f, colDivider)
+                signInTabBtn.setTextColor(Color.parseColor(colPrimary))
+                emailSubmitBtn.text = if (isSubmitting) "Đang xác thực..." else "Đăng nhập"
             }
         }
         applyAuthModeUi()
@@ -4122,13 +4828,13 @@ class MainActivity : AppCompatActivity() {
             val passVal = passwordInput.text?.toString().orEmpty()
             if (emailVal.isEmpty() || !emailVal.contains("@") || !emailVal.contains(".")) {
                 loginStatusText.text = "Vui lòng nhập địa chỉ email hợp lệ."
-                loginStatusText.setTextColor(Color.parseColor("#F87171"))
+                loginStatusText.setTextColor(Color.parseColor(colError))
                 loginStatusText.visibility = View.VISIBLE
                 return@setOnClickListener
             }
             if (passVal.length < 6) {
                 loginStatusText.text = "Mật khẩu cần tối thiểu 6 ký tự."
-                loginStatusText.setTextColor(Color.parseColor("#F87171"))
+                loginStatusText.setTextColor(Color.parseColor(colError))
                 loginStatusText.visibility = View.VISIBLE
                 return@setOnClickListener
             }
@@ -4137,7 +4843,7 @@ class MainActivity : AppCompatActivity() {
             emailSubmitBtn.alpha = 0.7f
             applyAuthModeUi()
             loginStatusText.text = if (isSignUpMode) "Đang tạo tài khoản trên Firebase..." else "Đang xác thực tài khoản..."
-            loginStatusText.setTextColor(Color.parseColor(pal.summaryAccent))
+            loginStatusText.setTextColor(Color.parseColor(colPrimary))
             loginStatusText.visibility = View.VISIBLE
 
             FirebaseSyncClient.authenticateWithEmailPassword(
@@ -4162,21 +4868,17 @@ class MainActivity : AppCompatActivity() {
                     channelInput.setText(res.channelId)
                     refreshQrAccountUi()
                     updateAccessGates()
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Đăng nhập thành công!",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    Toast.makeText(this@MainActivity, "Đăng nhập thành công!", Toast.LENGTH_SHORT).show()
                     triggerFirebaseSync(forceApply = true, showToast = false)
                 } else {
                     loginStatusText.text = res.message
-                    loginStatusText.setTextColor(Color.parseColor("#F87171"))
+                    loginStatusText.setTextColor(Color.parseColor(colError))
                     loginStatusText.visibility = View.VISIBLE
                 }
             }
         }
 
-        // Divider between Email/Password and Google
+        // Clean Divider ("Hoặc")
         val orRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -4185,45 +4887,59 @@ class MainActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
                 topMargin = dp(18f)
-                bottomMargin = dp(14f)
+                bottomMargin = dp(16f)
             }
         }
         orRow.addView(View(this).apply {
-            setBackgroundColor(Color.parseColor(pal.divider))
+            setBackgroundColor(Color.parseColor(colDivider))
             layoutParams = LinearLayout.LayoutParams(0, dp(1f), 1f)
         })
         orRow.addView(TextView(this).apply {
             text = "Hoặc"
-            textSize = 11.5f
+            textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.textMuted))
+            setTextColor(Color.parseColor(colInkSubtle))
             setPadding(dp(12f), 0, dp(12f), 0)
         })
         orRow.addView(View(this).apply {
-            setBackgroundColor(Color.parseColor(pal.divider))
+            setBackgroundColor(Color.parseColor(colDivider))
             layoutParams = LinearLayout.LayoutParams(0, dp(1f), 1f)
         })
         card.addView(orRow)
 
-        val googleBtn = makeGoogleSignInButton("Đăng nhập bằng Google") {
+        val googleBtn = makeGoogleSignInButton("Tiếp tục với Google") {
             launchGoogleSignIn()
         }.apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(50f)
+                dp(48f)
             )
         }
         card.addView(googleBtn)
 
         col.addView(card)
+
+        // Subtle Footer Link to Welcome Slides
+        col.addView(TextView(this).apply {
+            text = "Xem hướng dẫn nhanh QRBatch"
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colPrimary))
+            setPadding(dp(8f), dp(18f), dp(8f), dp(8f))
+            setOnClickListener { showWelcomeScreen() }
+        })
+
         scroll.addView(col)
         wrapper.addView(scroll)
         return wrapper
     }
 
+    // =========================================================================
+    // PERMISSION GATE OVERLAY (STEP 2 / 2)
+    // =========================================================================
     private fun buildPermissionGateOverlay(hasOverlay: Boolean, hasAcc: Boolean): FrameLayout {
         val wrapper = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor(pal.bg))
+            setBackgroundColor(Color.parseColor(colSurfaceLow))
             isClickable = true
             isFocusable = true
             layoutParams = FrameLayout.LayoutParams(
@@ -4243,7 +4959,7 @@ class MainActivity : AppCompatActivity() {
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(22f), dp(28f), dp(22f), dp(28f))
+            setPadding(dp(20f), dp(28f), dp(20f), dp(28f))
         }
 
         val topRow = LinearLayout(this).apply {
@@ -4252,20 +4968,20 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(16f) }
+            ).apply { bottomMargin = dp(14f) }
         }
         topRow.addView(TextView(this).apply {
-            text = "BƯỚC 2 / 2 · CẤP QUYỀN BẮT BUỘC"
+            text = "BƯỚC 2 / 2 · CẤP QUYỀN HỆ THỐNG"
             textSize = 11.5f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextColor(Color.parseColor(pal.summaryAccent))
+            setTextColor(Color.parseColor(colPrimary))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
         topRow.addView(TextView(this).apply {
             text = "Đăng xuất"
             textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#F87171"))
+            setTextColor(Color.parseColor(colError))
             setPadding(dp(8f), dp(4f), dp(4f), dp(4f))
             setOnClickListener {
                 QrAuthHelper.clearAccount(this@MainActivity)
@@ -4283,32 +4999,32 @@ class MainActivity : AppCompatActivity() {
             text = "Đã đăng nhập: \$accLabel"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.syncOkText))
+            setTextColor(Color.parseColor(colEmeraldText))
             setPadding(0, 0, 0, dp(6f))
         })
 
         card.addView(TextView(this).apply {
-            text = "Cấp đủ 2 quyền để vào ứng dụng"
+            text = "Bật đủ 2 quyền để sử dụng"
             textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.textPrimary))
+            setTextColor(Color.parseColor(colInk))
         })
 
         card.addView(TextView(this).apply {
-            text = "QRBatch Auto Click cần 2 quyền hệ thống bên dưới để vẽ bảng điều khiển nổi và thực hiện thao tác chạm tự động. Sau khi bật đủ 2 quyền, ứng dụng sẽ tự động mở khóa."
+            text = "Cấp quyền Hiển thị trên ứng dụng khác và Trợ năng để hiển thị bảng điều khiển nổi và tự động chạm không cần root."
             textSize = 12.5f
-            setTextColor(Color.parseColor(pal.textSecondary))
-            setLineSpacing(dp(4f).toFloat(), 1f)
-            setPadding(0, dp(8f), 0, dp(16f))
+            setTextColor(Color.parseColor(colInkMuted))
+            setLineSpacing(dp(3f).toFloat(), 1f)
+            setPadding(0, dp(6f), 0, dp(16f))
         })
 
         // Permission 1: Overlay
         val ovBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = makeRoundedBg(
-                if (hasOverlay) pal.syncOkBg else pal.inputBg,
+                if (hasOverlay) colEmeraldBg else colSurfaceLow,
                 12f,
-                if (hasOverlay) pal.syncOkBorder else pal.inputBorder
+                if (hasOverlay) "#8EE5BE" else colOutline
             )
             setPadding(dp(14f), dp(12f), dp(14f), dp(12f))
             layoutParams = LinearLayout.LayoutParams(
@@ -4320,22 +5036,22 @@ class MainActivity : AppCompatActivity() {
             text = if (hasOverlay) "1. Hiển thị trên ứng dụng khác · Đã cấp ✓" else "1. Hiển thị trên ứng dụng khác · Chưa cấp"
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(if (hasOverlay) pal.syncOkText else pal.textPrimary))
+            setTextColor(Color.parseColor(if (hasOverlay) colEmeraldText else colInk))
         })
         ovBox.addView(TextView(this).apply {
-            text = "Cho phép hiển thị thanh HUD nổi và các điểm chạm trên màn hình."
+            text = "Hiển thị thanh HUD nổi và các tâm điểm chạm trên màn hình."
             textSize = 11.5f
-            setTextColor(Color.parseColor(pal.textSecondary))
+            setTextColor(Color.parseColor(colInkMuted))
             setPadding(0, dp(3f), 0, if (hasOverlay) 0 else dp(10f))
         })
         if (!hasOverlay) {
             ovBox.addView(TextView(this).apply {
-                text = "Mở cài đặt cấp quyền nổi →"
-                textSize = 12.5f
+                text = "Cấp quyền hiển thị nổi →"
+                textSize = 13f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
-                background = makeRoundedBg("#2563EB", 10f)
+                background = makeRoundedBg(colPrimaryBtn, 10f)
                 setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
                 setOnClickListener {
                     startActivity(
@@ -4353,9 +5069,9 @@ class MainActivity : AppCompatActivity() {
         val accBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = makeRoundedBg(
-                if (hasAcc) pal.syncOkBg else pal.inputBg,
+                if (hasAcc) colEmeraldBg else colSurfaceLow,
                 12f,
-                if (hasAcc) pal.syncOkBorder else pal.inputBorder
+                if (hasAcc) "#8EE5BE" else colOutline
             )
             setPadding(dp(14f), dp(12f), dp(14f), dp(12f))
             layoutParams = LinearLayout.LayoutParams(
@@ -4367,22 +5083,22 @@ class MainActivity : AppCompatActivity() {
             text = if (hasAcc) "2. Dịch vụ Trợ năng (Accessibility) · Đã cấp ✓" else "2. Dịch vụ Trợ năng (Accessibility) · Chưa cấp"
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(if (hasAcc) pal.syncOkText else pal.textPrimary))
+            setTextColor(Color.parseColor(if (hasAcc) colEmeraldText else colInk))
         })
         accBox.addView(TextView(this).apply {
-            text = "Cho phép thực hiện chạm tự động không cần root máy."
+            text = "Cho phép gửi thao tác chạm tự động theo nhịp đồng bộ."
             textSize = 11.5f
-            setTextColor(Color.parseColor(pal.textSecondary))
+            setTextColor(Color.parseColor(colInkMuted))
             setPadding(0, dp(3f), 0, if (hasAcc) 0 else dp(10f))
         })
         if (!hasAcc) {
             accBox.addView(TextView(this).apply {
                 text = "Mở cài đặt Trợ năng →"
-                textSize = 12.5f
+                textSize = 13f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
-                background = makeRoundedBg("#2563EB", 10f)
+                background = makeRoundedBg(colPrimaryBtn, 10f)
                 setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
                 setOnClickListener {
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -4391,10 +5107,9 @@ class MainActivity : AppCompatActivity() {
         }
         card.addView(accBox)
 
-        // HyperOS / Android 13+ Restricted Settings Help Card
         val tipBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = makeRoundedBg(pal.warnBg, 12f, pal.warnBorder)
+            background = makeRoundedBg(colAmberBg, 12f, colAmberBorder)
             setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -4402,19 +5117,18 @@ class MainActivity : AppCompatActivity() {
             ).apply { bottomMargin = dp(12f) }
         }
         tipBox.addView(TextView(this).apply {
-            text = "Nếu Android báo “Quyền bị hạn chế” (Xiaomi/HyperOS):"
+            text = "Mẹo mở khóa trên Android 13+ / Xiaomi:"
             textSize = 11.5f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.warnTitle))
+            setTextColor(Color.parseColor(colAmberText))
         })
         tipBox.addView(TextView(this).apply {
-            text = "Bấm nút bên dưới để mở Thông tin ứng dụng → kéo xuống hoặc bấm dấu ⋮ góc trên phải → chọn “Cho phép cài đặt bị hạn chế”, sau đó quay lại bật Trợ năng."
-            textSize = 11f
-            setTextColor(Color.parseColor(pal.warnText))
-            setLineSpacing(dp(3f).toFloat(), 1f)
-            setPadding(0, dp(4f), 0, dp(8f))
+            text = "Mở Thông tin ứng dụng → bấm dấu (⋮) góc trên phải → chọn “Cho phép cài đặt bị hạn chế”, sau đó quay lại bật Trợ năng."
+            textSize = 11.5f
+            setTextColor(Color.parseColor(colAmberText))
+            setPadding(0, dp(3f), 0, dp(8f))
         })
-        tipBox.addView(makeSecondaryButton("Mở Thông tin ứng dụng") {
+        tipBox.addView(makeOutlineButton("Mở Thông tin ứng dụng") {
             startActivity(
                 Intent(
                     Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -4424,17 +5138,12 @@ class MainActivity : AppCompatActivity() {
         })
         card.addView(tipBox)
 
-        val recheckBtn = makeSecondaryButton("Kiểm tra lại quyền & Vào ứng dụng") {
+        card.addView(makeOutlineButton("Kiểm tra lại quyền & Vào ứng dụng") {
             updateAccessGates()
             if (!Settings.canDrawOverlays(this@MainActivity) || !isAccessibilityEnabled()) {
-                Toast.makeText(
-                    this@MainActivity,
-                    "Vui lòng bật đủ cả 2 quyền trên để tiếp tục.",
-                    Toast.LENGTH_SHORT
-                ).show()
+                Toast.makeText(this@MainActivity, "Vui lòng bật đủ cả 2 quyền trên.", Toast.LENGTH_SHORT).show()
             }
-        }
-        card.addView(recheckBtn)
+        })
 
         col.addView(card)
         scroll.addView(col)
@@ -4442,20 +5151,23 @@ class MainActivity : AppCompatActivity() {
         return wrapper
     }
 
+    // =========================================================================
+    // WEB QR APPROVAL & ACCOUNT REFRESH
+    // =========================================================================
     private fun promptConfirmWebQrLogin(sessionId: String) {
         val label = QrAuthHelper.getAccountLabel(this).ifBlank { "QRBatch Mobile" }
         val channel = FirebaseSyncClient.getChannelId(this)
         val repo = AppUpdater.getGithubRepo(this)
 
         AlertDialog.Builder(this)
-            .setTitle("Xác nhận đăng nhập Web?")
+            .setTitle("Phê duyệt đăng nhập Web?")
             .setMessage(
-                "Cho phép trình duyệt máy tính đăng nhập vào phiên QRBatch của bạn?\\n\\n" +
+                "Cho phép trình duyệt máy tính đăng nhập cùng dữ liệu tài khoản này?\\n\\n" +
                     "Tài khoản: \$label\\n" +
-                    "Kênh: \$channel"
+                    "Mã kênh: \$channel"
             )
             .setPositiveButton("Xác nhận đăng nhập") { _, _ ->
-                firebaseStatusText.text = "Đang xác nhận đăng nhập cho trình duyệt Web..."
+                firebaseStatusText.text = "Đang phê duyệt đăng nhập cho trình duyệt Web..."
                 FirebaseSyncClient.approveWebQrLogin(
                     context = this,
                     sessionId = sessionId,
@@ -4474,52 +5186,59 @@ class MainActivity : AppCompatActivity() {
         val loggedIn = QrAuthHelper.isLoggedIn(this)
         val label = QrAuthHelper.getAccountLabel(this)
         val provider = QrAuthHelper.getAuthProvider(this)
+        val ch = FirebaseSyncClient.getChannelId(this)
+
+        channelCodePreview.text = ch.ifBlank { "Chưa có mã kênh" }
+
         if (loggedIn && label.isNotBlank()) {
-            val methodPrefix = when (provider) {
-                "google" -> "Đã đăng nhập Google"
-                "password" -> "Đã đăng nhập Email"
-                else -> "Đã đăng nhập"
+            profileAvatarInitial.text = label.trim().take(1).uppercase()
+            profileAccountName.text = label
+            profileProviderSubtitle.text = when (provider) {
+                "google" -> "Đăng nhập bằng Google"
+                "password" -> "Đăng nhập bằng Email & Mật khẩu"
+                else -> "Tài khoản QRBatch"
             }
-            qrAccountStatusText.text = "\$methodPrefix: \$label — sẵn sàng quét QR đăng nhập cho Web"
-            qrAccountStatusText.setTextColor(Color.parseColor(pal.syncOkText))
-            scanQrLoginBtn.text = "Quét QR đăng nhập cho Web"
-            logoutQrBtn.visibility = View.VISIBLE
+            profileSyncBadge.text = "Đang đồng bộ"
+            profileSyncBadge.setTextColor(Color.parseColor(colEmeraldText))
+            profileSyncBadge.background = makeRoundedBg(colEmeraldBg, 99f)
+            if (dashSyncAccountText.text.startsWith("Đang chờ")) {
+                dashSyncAccountText.text = "Đã đồng bộ · \$label"
+            }
         } else {
-            qrAccountStatusText.text = "Chưa đăng nhập — vui lòng đăng nhập bằng Email/Mật khẩu hoặc Google"
-            qrAccountStatusText.setTextColor(Color.parseColor(pal.summaryAccent))
-            scanQrLoginBtn.text = "Quét QR đăng nhập cho Web"
-            logoutQrBtn.visibility = View.GONE
+            profileAvatarInitial.text = "Q"
+            profileAccountName.text = "Chưa đăng nhập"
+            profileProviderSubtitle.text = "Vui lòng đăng nhập tài khoản"
+            profileSyncBadge.text = "Chưa kết nối"
+            profileSyncBadge.setTextColor(Color.parseColor(colInkMuted))
+            profileSyncBadge.background = makeRoundedBg(colSurfaceLow, 99f)
         }
     }
 
+    // =========================================================================
+    // WELCOME SLIDES (ONBOARDING)
+    // =========================================================================
     private fun showWelcomeScreen() {
         welcomeOverlay?.let { rootFrame.removeView(it) }
 
-        class Slide(val step: String, val icon: String, val title: String, val desc: String)
+        class Slide(val step: String, val iconRes: Int, val title: String, val desc: String)
         val slides = listOf(
             Slide(
-                step = "01 / 04",
-                icon = "⚡",
+                step = "01 / 03",
+                iconRes = R.drawable.ic_qr_logo,
                 title = "Chào mừng đến với\\nQRBatch Auto Click",
-                desc = "Tự động chạm đồng bộ theo nhịp chạy mã QR và số lượng sản phẩm từ hệ thống web QRBatch, giúp kiểm kho và nhập hàng nhanh gấp nhiều lần."
+                desc = "Tự động chạm đồng bộ theo nhịp chạy mã QR và số lượng sản phẩm từ trình duyệt Web QRBatch."
             ),
             Slide(
-                step = "02 / 04",
-                icon = "⊞",
-                title = "Quét QR trên App để\\nĐăng nhập Web ngay",
-                desc = "Khi app điện thoại đã đăng nhập, bạn chỉ cần mở camera quét mã QR hiển thị trên trình duyệt Web và bấm Xác nhận — Web tự động đăng nhập tức thì."
+                step = "02 / 03",
+                iconRes = R.drawable.ic_qr_scanner,
+                title = "Quét QR phê duyệt\\nĐăng nhập Web tức thì",
+                desc = "Mở mục Quét QR trên ứng dụng để quét mã QR trên trình duyệt máy tính — Web tự đăng nhập với đầy đủ dữ liệu giống hệt mật khẩu."
             ),
             Slide(
-                step = "03 / 04",
-                icon = "◎",
-                title = "Bảng nổi HUD &\\nBong bóng thông minh",
-                desc = "Đặt nhiều điểm chạm trực tiếp lên màn hình, điều chỉnh chu kỳ theo mili-giây và thu gọn thanh điều khiển thành bong bóng nổi ⚡ gọn gàng."
-            ),
-            Slide(
-                step = "04 / 04",
-                icon = "↻",
-                title = "Đồng bộ Firebase &\\nTự động cập nhật APK",
-                desc = "Mọi thay đổi bảng Excel trên máy tính được đồng bộ thời gian thực về điện thoại, kèm thông báo tải và cài đặt phiên bản mới ngay trong app."
+                step = "03 / 03",
+                iconRes = R.drawable.ic_layers,
+                title = "Bảng nổi HUD &\\nCập nhật trực tiếp",
+                desc = "Đặt điểm chạm linh hoạt, thu gọn thành bong bóng nổi và tự động cập nhật APK mới ngay trong ứng dụng."
             )
         )
 
@@ -4527,7 +5246,7 @@ class MainActivity : AppCompatActivity() {
 
         val overlay = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor(pal.bg))
+            setBackgroundColor(Color.parseColor(colBg))
             setPadding(dp(22f), dp(22f), dp(22f), dp(24f))
             isClickable = true
             isFocusable = true
@@ -4537,7 +5256,6 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // Top Skip Bar
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -4545,14 +5263,14 @@ class MainActivity : AppCompatActivity() {
         val stepLabel = TextView(this).apply {
             textSize = 12f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextColor(Color.parseColor(pal.summaryAccent))
+            setTextColor(Color.parseColor(colPrimary))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         val skipBtn = TextView(this).apply {
             text = "Bỏ qua"
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.textSecondary))
+            setTextColor(Color.parseColor(colInkMuted))
             setPadding(dp(10f), dp(6f), dp(4f), dp(6f))
             setOnClickListener { dismissWelcomeScreen() }
         }
@@ -4560,46 +5278,39 @@ class MainActivity : AppCompatActivity() {
         topBar.addView(skipBtn)
         overlay.addView(topBar)
 
-        // Center Feature Card
         val centerArea = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         }
 
-        val iconCircle = TextView(this).apply {
-            textSize = 36f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.BL_TR,
-                intArrayOf(Color.parseColor("#2563EB"), Color.parseColor("#4F46E5"))
-            ).apply {
-                shape = GradientDrawable.OVAL
-            }
-            layoutParams = LinearLayout.LayoutParams(dp(84f), dp(84f)).apply {
+        val iconBox = FrameLayout(this).apply {
+            background = makeRoundedBg(colPrimaryBtn, 22f)
+            elevation = dp(6f).toFloat()
+            layoutParams = LinearLayout.LayoutParams(dp(80f), dp(80f)).apply {
                 bottomMargin = dp(24f)
             }
         }
+        val slideIcon = ImageView(this).apply {
+            setColorFilter(Color.WHITE)
+            layoutParams = FrameLayout.LayoutParams(dp(40f), dp(40f), Gravity.CENTER)
+        }
+        iconBox.addView(slideIcon)
 
         val slideTitle = TextView(this).apply {
-            textSize = 24f
+            textSize = 23f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor(pal.textPrimary))
+            setTextColor(Color.parseColor(colInk))
             setLineSpacing(dp(4f).toFloat(), 1f)
         }
 
         val slideDesc = TextView(this).apply {
             textSize = 14f
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor(pal.textSecondary))
+            setTextColor(Color.parseColor(colInkMuted))
             setLineSpacing(dp(5f).toFloat(), 1f)
-            setPadding(dp(8f), dp(14f), dp(8f), 0)
+            setPadding(dp(8f), dp(12f), dp(8f), 0)
         }
 
         val dotsRow = LinearLayout(this).apply {
@@ -4608,7 +5319,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(28f) }
+            ).apply { topMargin = dp(26f) }
         }
         val dotViews = List(slides.size) {
             View(this).apply {
@@ -4619,43 +5330,28 @@ class MainActivity : AppCompatActivity() {
             }.also { dotsRow.addView(it) }
         }
 
-        centerArea.addView(iconCircle)
+        centerArea.addView(iconBox)
         centerArea.addView(slideTitle)
         centerArea.addView(slideDesc)
         centerArea.addView(dotsRow)
         overlay.addView(centerArea)
-
-        // Bottom Controls
-        val bottomArea = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
 
         val primaryCta = TextView(this).apply {
             textSize = 14.5f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            minimumHeight = dp(50f)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.parseColor("#2563EB"), Color.parseColor("#1D4ED8"))
-            ).apply { cornerRadius = dp(14f).toFloat() }
-            setPadding(dp(16f), dp(13f), dp(16f), dp(13f))
-        }
-
-        val secondaryCta = makeSecondaryButton("Tiếp tục đến màn hình Đăng nhập") {
-            dismissWelcomeScreen()
-        }.apply {
+            background = makeRoundedBg(colPrimaryBtn, 12f)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(46f)
-            ).apply { topMargin = dp(10f) }
+                dp(48f)
+            )
         }
 
         fun renderSlide() {
             val s = slides[currentIdx]
             stepLabel.text = s.step
-            iconCircle.text = s.icon
+            slideIcon.setImageResource(s.iconRes)
             slideTitle.text = s.title
             slideDesc.text = s.desc
 
@@ -4668,10 +5364,7 @@ class MainActivity : AppCompatActivity() {
                     leftMargin = dp(4f)
                     rightMargin = dp(4f)
                 }
-                v.background = makeRoundedBg(
-                    if (active) "#2563EB" else pal.cardBorder,
-                    99f
-                )
+                v.background = makeRoundedBg(if (active) colPrimaryBtn else colOutline, 99f)
             }
 
             if (currentIdx < slides.lastIndex) {
@@ -4680,34 +5373,13 @@ class MainActivity : AppCompatActivity() {
                     currentIdx++
                     renderSlide()
                 }
-                secondaryCta.visibility = View.GONE
             } else {
-                val alreadyUnlocked = QrAuthHelper.isLoggedIn(this@MainActivity) &&
-                    Settings.canDrawOverlays(this@MainActivity) &&
-                    isAccessibilityEnabled()
-                if (alreadyUnlocked) {
-                    primaryCta.text = "Quay lại ứng dụng"
-                    primaryCta.setOnClickListener { dismissWelcomeScreen() }
-                    secondaryCta.visibility = View.GONE
-                } else {
-                    primaryCta.text = "Đăng nhập bằng Mật khẩu / Google"
-                    primaryCta.setOnClickListener {
-                        dismissWelcomeScreen()
-                    }
-                    secondaryCta.text = "Đăng nhập nhanh bằng Google"
-                    secondaryCta.setOnClickListener {
-                        dismissWelcomeScreen()
-                        launchGoogleSignIn()
-                    }
-                    secondaryCta.visibility = View.VISIBLE
-                }
+                primaryCta.text = "Bắt đầu ngay"
+                primaryCta.setOnClickListener { dismissWelcomeScreen() }
             }
         }
 
-        bottomArea.addView(primaryCta)
-        bottomArea.addView(secondaryCta)
-        overlay.addView(bottomArea)
-
+        overlay.addView(primaryCta)
         renderSlide()
         welcomeOverlay = overlay
         rootFrame.addView(overlay)
@@ -4725,53 +5397,11 @@ class MainActivity : AppCompatActivity() {
         updateAccessGates()
     }
 
-    private fun showHelpDialog() {
-        AlertDialog.Builder(this)
-            .setTitle("Hướng dẫn nhanh QRBatch")
-            .setMessage(
-                "1. Đăng nhập tài khoản bằng Email/Mật khẩu hoặc Google và bật đủ 2 quyền (Hiển thị trên ứng dụng khác + Trợ năng).\\n\\n" +
-                    "2. Sau khi đăng nhập, bạn có thể bấm “Quét QR đăng nhập cho Web” để quét mã QR trên trình duyệt máy tính và đăng nhập Web tức thì.\\n\\n" +
-                    "3. Bấm “Bật bảng điều khiển nổi”, kéo chấm xanh vào nút cần bấm rồi nhấn ▶ Chạy. Bấm “Ẩn” trên thanh nổi để thu gọn thành bong bóng."
-            )
-            .setPositiveButton("Đã hiểu", null)
-            .setNegativeButton("Xem lại giới thiệu") { _, _ ->
-                showWelcomeScreen()
-            }
-            .setNeutralButton("Thông tin ứng dụng") { _, _ ->
-                startActivity(
-                    Intent(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:\$packageName")
-                    )
-                )
-            }
-            .show()
-    }
-
-    private fun handleBottomCtaClick() {
-        if (FloatingControlService.isOverlayActive) {
-            AlertDialog.Builder(this)
-                .setTitle("Tắt bảng điều khiển nổi?")
-                .setMessage("Bảng điều khiển nổi và các điểm nhấp tự động trên màn hình sẽ tạm dừng hoạt động.")
-                .setNegativeButton("Hủy bỏ", null)
-                .setPositiveButton("Tắt ngay") { _, _ ->
-                    stopService(Intent(this, FloatingControlService::class.java))
-                    launchBtn.postDelayed({ refreshOverlayButtonState() }, 160)
-                    Toast.makeText(this, "Đã tắt bảng điều khiển nổi.", Toast.LENGTH_SHORT).show()
-                }
-                .show()
-            return
-        }
-
-        if (!Settings.canDrawOverlays(this)) {
-            permExpanded = true
-            applyPermExpandedState()
-            Toast.makeText(this, "Vui lòng bật quyền Hiển thị trên ứng dụng khác trước.", Toast.LENGTH_SHORT).show()
-            return
-        }
-
+    // =========================================================================
+    // OVERLAY SERVICE, UPDATER & FIREBASE SYNC
+    // =========================================================================
+    private fun startFloatingOverlayNow() {
         saveInputsToConfig()
-
         val serviceIntent = Intent(this, FloatingControlService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(serviceIntent)
@@ -4779,8 +5409,59 @@ class MainActivity : AppCompatActivity() {
             startService(serviceIntent)
         }
         Toast.makeText(this, "Đã mở bảng nổi! Kéo tâm ngắm vào nút cần chạm.", Toast.LENGTH_SHORT).show()
-        launchBtn.postDelayed({ refreshOverlayButtonState() }, 200)
+        floatingLaunchBtn.postDelayed({
+            refreshOverlayButtonState()
+            refreshSystemStatusUi()
+        }, 200)
     }
+
+    private fun handleBottomCtaClick() {
+        if (FloatingControlService.isOverlayActive) {
+            AlertDialog.Builder(this)
+                .setTitle("Tắt bảng điều khiển nổi?")
+                .setMessage("Bảng điều khiển nổi và các điểm nhấp tự động trên màn hình sẽ tạm dừng.")
+                .setNegativeButton("Hủy", null)
+                .setPositiveButton("Tắt ngay") { _, _ ->
+                    stopService(Intent(this, FloatingControlService::class.java))
+                    floatingLaunchBtn.postDelayed({
+                        refreshOverlayButtonState()
+                        refreshSystemStatusUi()
+                    }, 160)
+                    Toast.makeText(this, "Đã tắt bảng điều khiển nổi.", Toast.LENGTH_SHORT).show()
+                }
+                .show()
+            return
+        }
+
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Vui lòng bật quyền Hiển thị trên ứng dụng khác trước.", Toast.LENGTH_SHORT).show()
+            startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:\$packageName")
+                )
+            )
+            return
+        }
+
+        startFloatingOverlayNow()
+    }
+
+    private var downloadedApkFile: File? = null
+    private var updateModalDialog: Dialog? = null
+    private var modalProgressBox: LinearLayout? = null
+    private var modalProgressStatusText: TextView? = null
+    private var modalProgressStatsText: TextView? = null
+    private var modalProgressFillView: View? = null
+    private var modalProgressTrackView: FrameLayout? = null
+    private var modalErrorBox: LinearLayout? = null
+    private var modalErrorText: TextView? = null
+    private var modalPrimaryBtn: TextView? = null
+    private var modalSecondaryBtn: TextView? = null
+    private var modalVersionPill: TextView? = null
+    private var lastDownloadPct: Int = 0
+    private var lastDownloadedBytes: Long = 0L
+    private var lastTotalBytes: Long = 0L
 
     private fun checkAppUpdate(
         manual: Boolean,
@@ -4798,26 +5479,384 @@ class MainActivity : AppCompatActivity() {
             fbDownloadUrl = fbDownloadUrl
         ) { info ->
             if (info.hasUpdate && info.downloadUrl.isNotBlank()) {
+                if (pendingUpdate?.latestVersion != info.latestVersion) {
+                    downloadedApkFile = null
+                }
                 pendingUpdate = info
-                updateTitleText.text = "Có phiên bản mới v\${info.latestVersion} (hiện tại v\${AppUpdater.CURRENT_VERSION_NAME})"
+                updateTitleText.text = "Có bản mới v\${info.latestVersion} (hiện tại v\${AppUpdater.CURRENT_VERSION_NAME})"
                 updateNotesText.text = info.releaseNotes.ifBlank {
-                    "Đã có bản APK mới trên GitHub Releases. Bấm nút dưới để tải và cài đặt trực tiếp."
+                    "Đã có bản APK mới trên GitHub Releases. Bấm để xem và cập nhật trực tiếp."
                 }
                 updateBannerCard.visibility = View.VISIBLE
+                apkVersionStatusPill.text = "Có bản v\${info.latestVersion}"
+                apkVersionStatusPill.setTextColor(Color.parseColor(colPrimary))
+                apkVersionStatusPill.background = makeRoundedBg(colPrimaryFixed, 99f)
 
                 if (manual || promptedVersionName != info.latestVersion) {
                     promptedVersionName = info.latestVersion
-                    AlertDialog.Builder(this)
-                        .setTitle("Có bản cập nhật mới v\${info.latestVersion}")
-                        .setMessage(updateNotesText.text)
-                        .setPositiveButton("Cập nhật ngay") { _, _ ->
-                            startApkUpdateDownload()
-                        }
-                        .setNegativeButton("Để sau", null)
-                        .show()
+                    showUpdateModal(info)
                 }
-            } else if (manual) {
-                Toast.makeText(this, info.statusMessage, Toast.LENGTH_SHORT).show()
+            } else {
+                apkVersionStatusPill.text = "Mới nhất"
+                apkVersionStatusPill.setTextColor(Color.parseColor(colEmeraldText))
+                apkVersionStatusPill.background = makeRoundedBg(colEmeraldBg, 99f)
+                if (manual) {
+                    Toast.makeText(this, info.statusMessage, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun parseReleaseBullets(rawNotes: String): List<String> {
+        val cleaned = rawNotes
+            .replace("\\r\\n", "\\n")
+            .split("\\n")
+            .map { line ->
+                line.trim()
+                    .trimStart('#', '-', '*', '•', ' ', '\\t')
+                    .replace("**", "")
+                    .trim()
+            }
+            .filter { it.isNotBlank() && !it.startsWith("http", ignoreCase = true) }
+            .take(4)
+
+        return if (cleaned.isNotEmpty()) {
+            cleaned
+        } else {
+            listOf(
+                "Tối ưu tốc độ chạm đa điểm ổn định hơn",
+                "Đồng bộ mượt mà mã QR & dữ liệu từ Web QRBatch",
+                "Cải thiện giao diện bo tròn và trải nghiệm người dùng"
+            )
+        }
+    }
+
+    private fun showUpdateModal(info: AppUpdater.UpdateInfo) {
+        if (isFinishing || isDestroyed) return
+        updateModalDialog?.dismiss()
+
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.setCancelable(true)
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = makeRoundedBg("#FFFFFF", 24f)
+            elevation = dp(18f).toFloat()
+            setPadding(dp(24f), dp(24f), dp(24f), dp(20f))
+        }
+
+        // Top 56dp Blue-50 Icon Tile (rounded-2xl)
+        val iconTile = FrameLayout(this).apply {
+            background = makeRoundedBg("#EFF6FF", 16f)
+            layoutParams = LinearLayout.LayoutParams(dp(56f), dp(56f)).apply {
+                bottomMargin = dp(16f)
+            }
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_update)
+                setColorFilter(Color.parseColor("#2563EB"))
+                layoutParams = FrameLayout.LayoutParams(dp(28f), dp(28f), Gravity.CENTER)
+            })
+        }
+        card.addView(iconTile)
+
+        // Title: "Có bản cập nhật mới!"
+        card.addView(TextView(this).apply {
+            text = "Có bản cập nhật mới!"
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#0F172A"))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        })
+
+        // Version Pill: v1.8.1 → v1.9.1 (5.8 MB)
+        val sizeSuffix = if (info.assetSizeBytes > 0L) {
+            " (\${AppUpdater.formatMb(info.assetSizeBytes)})"
+        } else if (lastTotalBytes > 0L) {
+            " (\${AppUpdater.formatMb(lastTotalBytes)})"
+        } else {
+            ""
+        }
+        val verPill = TextView(this).apply {
+            text = "v\${AppUpdater.CURRENT_VERSION_NAME} → v\${info.latestVersion}\$sizeSuffix"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#2563EB"))
+            background = makeRoundedBg("#EFF6FF", 99f)
+            setPadding(dp(12f), dp(5f), dp(12f), dp(5f))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(8f)
+                bottomMargin = dp(16f)
+            }
+        }
+        modalVersionPill = verPill
+        card.addView(verPill)
+
+        // Changelog Box: bg-slate-50 (#F8FAFC) rounded-2xl (16dp)
+        val notesCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = makeRoundedBg("#F8FAFC", 16f)
+            setPadding(dp(14f), dp(13f), dp(14f), dp(13f))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(18f)
+            }
+        }
+        val bullets = parseReleaseBullets(info.releaseNotes)
+        bullets.forEachIndexed { idx, line ->
+            notesCard.addView(TextView(this).apply {
+                text = "• \$line"
+                textSize = 12.5f
+                setTextColor(Color.parseColor("#475569"))
+                setLineSpacing(dp(2f).toFloat(), 1.15f)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (idx > 0) topMargin = dp(6f)
+                }
+            })
+        }
+        card.addView(notesCard)
+
+        // Progress Section (smooth rounded bar right inside modal)
+        val progressBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (isDownloadingUpdate || downloadedApkFile != null) View.VISIBLE else View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(18f)
+            }
+        }
+
+        val progressHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(8f)
+            }
+        }
+        val pStatus = TextView(this).apply {
+            text = if (downloadedApkFile != null) "Đã tải xong bản cập nhật" else "Đang tải bản cập nhật..."
+            textSize = 12f
+            setTextColor(Color.parseColor("#64748B"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val pStats = TextView(this).apply {
+            text = ""
+            textSize = 11.5f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.parseColor("#334155"))
+        }
+        progressHeader.addView(pStatus)
+        progressHeader.addView(pStats)
+        progressBox.addView(progressHeader)
+
+        val track = FrameLayout(this).apply {
+            background = makeRoundedBg("#F1F5F9", 99f)
+            clipToOutline = true
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(10f)
+            )
+        }
+        val fill = View(this).apply {
+            background = makeRoundedBg("#2563EB", 99f)
+            layoutParams = FrameLayout.LayoutParams(
+                if (downloadedApkFile != null) FrameLayout.LayoutParams.MATCH_PARENT else dp(8f),
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        track.addView(fill)
+        progressBox.addView(track)
+
+        modalProgressBox = progressBox
+        modalProgressStatusText = pStatus
+        modalProgressStatsText = pStats
+        modalProgressTrackView = track
+        modalProgressFillView = fill
+        card.addView(progressBox)
+
+        // Inline Error Box (shown only on failure, with browser fallback)
+        val errBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = makeRoundedBg("#FEF2F2", 14f, "#FECACA")
+            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(14f)
+            }
+        }
+        val errTxt = TextView(this).apply {
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#B91C1C"))
+            setLineSpacing(dp(2f).toFloat(), 1.15f)
+        }
+        val browserLink = TextView(this).apply {
+            text = "Mở tải trực tiếp bằng trình duyệt →"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#2563EB"))
+            setPadding(0, dp(6f), 0, 0)
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl)))
+                } catch (_: Exception) {
+                    Toast.makeText(this@MainActivity, "Không mở được trình duyệt.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        errBox.addView(errTxt)
+        errBox.addView(browserLink)
+        modalErrorBox = errBox
+        modalErrorText = errTxt
+        card.addView(errBox)
+
+        // Primary CTA Button (rounded-2xl, 48dp, #2563EB)
+        val primaryBtn = TextView(this).apply {
+            text = when {
+                downloadedApkFile != null -> "Cài đặt ngay"
+                isDownloadingUpdate -> "Đang tải xuống..."
+                else -> "Cập nhật ngay"
+            }
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = makeRoundedBg("#2563EB", 16f)
+            alpha = if (isDownloadingUpdate) 0.7f else 1f
+            isEnabled = !isDownloadingUpdate
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(48f)
+            ).apply {
+                bottomMargin = dp(6f)
+            }
+            setOnClickListener {
+                val readyFile = downloadedApkFile
+                if (readyFile != null && readyFile.exists()) {
+                    val (launched, msg) = AppUpdater.launchApkInstaller(this@MainActivity, readyFile)
+                    if (!launched) {
+                        Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                    }
+                } else {
+                    startApkUpdateDownload()
+                }
+            }
+        }
+        modalPrimaryBtn = primaryBtn
+        card.addView(primaryBtn)
+
+        // Secondary Ghost Button: "Để sau"
+        val secondaryBtn = TextView(this).apply {
+            text = if (isDownloadingUpdate) "Ẩn (tiếp tục tải nền)" else "Để sau"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#64748B"))
+            background = makeRoundedBg("#00000000", 16f)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(44f)
+            )
+            setOnClickListener {
+                dialog.dismiss()
+            }
+        }
+        modalSecondaryBtn = secondaryBtn
+        card.addView(secondaryBtn)
+
+        dialog.setContentView(card)
+        dialog.window?.let { win ->
+            win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            win.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            win.setDimAmount(0.55f)
+            val screenW = resources.displayMetrics.widthPixels
+            val targetW = minOf(screenW - dp(32f), dp(340f))
+            win.setLayout(targetW, WindowManager.LayoutParams.WRAP_CONTENT)
+        }
+        dialog.setOnDismissListener {
+            if (updateModalDialog === dialog) {
+                updateModalDialog = null
+            }
+        }
+        updateModalDialog = dialog
+        dialog.show()
+
+        if (isDownloadingUpdate || downloadedApkFile != null) {
+            updateModalProgressUi(
+                pct = if (downloadedApkFile != null) 100 else lastDownloadPct,
+                doneBytes = lastDownloadedBytes,
+                totalBytes = lastTotalBytes.takeIf { it > 0L } ?: info.assetSizeBytes,
+                completed = downloadedApkFile != null
+            )
+        }
+    }
+
+    private fun updateModalProgressUi(
+        pct: Int,
+        doneBytes: Long,
+        totalBytes: Long,
+        completed: Boolean
+    ) {
+        val box = modalProgressBox ?: return
+        box.visibility = View.VISIBLE
+
+        modalProgressStatusText?.text = if (completed) {
+            "Đã tải xong bản cập nhật"
+        } else {
+            "Đang tải bản cập nhật..."
+        }
+
+        val statsLabel = if (totalBytes > 0L) {
+            val doneMb = String.format(java.util.Locale.US, "%.1f", doneBytes.toDouble() / (1024.0 * 1024.0))
+            val totalMb = String.format(java.util.Locale.US, "%.1f", totalBytes.toDouble() / (1024.0 * 1024.0))
+            "\$pct% (\$doneMb / \$totalMb MB)"
+        } else {
+            "\$pct%"
+        }
+        modalProgressStatsText?.text = statsLabel
+
+        val info = pendingUpdate
+        if (info != null && totalBytes > 0L) {
+            modalVersionPill?.text = "v\${AppUpdater.CURRENT_VERSION_NAME} → v\${info.latestVersion} (\${AppUpdater.formatMb(totalBytes)})"
+        }
+
+        val track = modalProgressTrackView
+        val fill = modalProgressFillView
+        if (track != null && fill != null) {
+            track.post {
+                val trackW = track.width
+                if (trackW > 0) {
+                    val targetW = if (completed || pct >= 100) {
+                        trackW
+                    } else {
+                        ((trackW * pct.coerceIn(0, 100)) / 100f).toInt().coerceAtLeast(dp(10f))
+                    }
+                    fill.layoutParams = FrameLayout.LayoutParams(
+                        targetW,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                    fill.requestLayout()
+                }
             }
         }
     }
@@ -4826,36 +5865,62 @@ class MainActivity : AppCompatActivity() {
         val info = pendingUpdate ?: return
         if (isDownloadingUpdate) return
         isDownloadingUpdate = true
+        downloadedApkFile = null
+        lastDownloadPct = 0
+        lastDownloadedBytes = 0L
+        lastTotalBytes = info.assetSizeBytes
+
         updateActionBtn.text = "Đang tải bản v\${info.latestVersion}..."
+        modalErrorBox?.visibility = View.GONE
+        modalPrimaryBtn?.apply {
+            text = "Đang tải xuống..."
+            alpha = 0.7f
+            isEnabled = false
+        }
+        modalSecondaryBtn?.text = "Ẩn (tiếp tục tải nền)"
+        updateModalProgressUi(0, 0L, info.assetSizeBytes, completed = false)
 
         AppUpdater.downloadAndInstallApk(
             activity = this,
             apkUrl = info.downloadUrl,
-            onProgress = { pct ->
+            onProgress = { pct, doneBytes, totalBytes ->
+                lastDownloadPct = pct
+                lastDownloadedBytes = doneBytes
+                lastTotalBytes = totalBytes
                 updateActionBtn.text = "Đang tải bản cập nhật... \$pct%"
+                updateModalProgressUi(pct, doneBytes, totalBytes, completed = false)
             },
-            onFinished = { ok, msg ->
+            onFinished = { ok, apkFile, msg ->
                 isDownloadingUpdate = false
-                updateActionBtn.text = if (ok) "Mở cài đặt lại" else "Thử tải lại"
-                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-                if (!ok && !isFinishing) {
-                    AlertDialog.Builder(this)
-                        .setTitle("Cập nhật trong app gặp lỗi")
-                        .setMessage(
-                            "\$msg\\n\\nMẹo: Nếu bạn đang nâng cấp từ bản cũ (< v1.8.1) bị khác chữ ký APK, hãy gỡ bản cũ 1 lần rồi tải cài bản mới bằng trình duyệt. Từ v1.8.1 trở đi chữ ký đã được cố định."
-                        )
-                        .setPositiveButton("Tải bằng trình duyệt") { _, _ ->
-                            try {
-                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl)))
-                            } catch (_: Exception) {
-                                Toast.makeText(this, "Không mở được trình duyệt.", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                        .setNeutralButton("Thử lại") { _, _ ->
-                            startApkUpdateDownload()
-                        }
-                        .setNegativeButton("Đóng", null)
-                        .show()
+                if (ok && apkFile != null) {
+                    downloadedApkFile = apkFile
+                    lastDownloadPct = 100
+                    lastDownloadedBytes = apkFile.length()
+                    lastTotalBytes = apkFile.length()
+                    updateActionBtn.text = "Cài đặt ngay (v\${info.latestVersion})"
+                    updateModalProgressUi(100, apkFile.length(), apkFile.length(), completed = true)
+                    modalPrimaryBtn?.apply {
+                        text = "Cài đặt ngay"
+                        alpha = 1f
+                        isEnabled = true
+                    }
+                    modalSecondaryBtn?.text = "Để sau"
+
+                    val (launched, installMsg) = AppUpdater.launchApkInstaller(this, apkFile)
+                    if (!launched) {
+                        Toast.makeText(this, installMsg, Toast.LENGTH_LONG).show()
+                    }
+                } else {
+                    updateActionBtn.text = "Thử tải lại"
+                    modalErrorText?.text = "\$msg Nếu máy báo xung đột chữ ký, hãy tải bằng trình duyệt."
+                    modalErrorBox?.visibility = View.VISIBLE
+                    modalPrimaryBtn?.apply {
+                        text = "Thử tải lại"
+                        alpha = 1f
+                        isEnabled = true
+                    }
+                    modalSecondaryBtn?.text = "Để sau"
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                 }
             }
         )
@@ -4864,20 +5929,28 @@ class MainActivity : AppCompatActivity() {
     private fun triggerFirebaseSync(forceApply: Boolean, showToast: Boolean) {
         if (forceApply) {
             firebaseStatusText.text = "Đang lấy dữ liệu từ Firebase..."
-            firebaseStatusText.setTextColor(Color.parseColor(pal.summaryAccent))
+            firebaseStatusText.setTextColor(Color.parseColor(colPrimary))
         }
         FirebaseSyncClient.fetchLatest(this, forceApply) { res ->
+            val label = QrAuthHelper.getAccountLabel(this).ifBlank { "Firebase" }
             if (res.success) {
                 if (res.changed) {
                     applyConfigToInputs()
                 }
                 val prodInfo = if (res.productCount > 0) " · \${res.productCount} mã SP" else ""
                 firebaseStatusText.text = "\${res.message}\$prodInfo"
-                firebaseStatusText.setTextColor(Color.parseColor(pal.syncOkText))
+                firebaseStatusText.setTextColor(Color.parseColor(colEmeraldText))
 
-                headerSyncBadge.text = "● Đã đồng bộ hóa"
-                headerSyncBadge.setTextColor(Color.parseColor(pal.syncOkText))
-                headerSyncBadge.background = makeRoundedBg(pal.syncOkBg, 99f, pal.syncOkBorder)
+                if (res.syncedAtLabel.isNotBlank()) {
+                    lastSyncTimeLabel.text = res.syncedAtLabel
+                }
+                dashSyncAccountText.text = "Đã đồng bộ · \$label"
+                dashSyncAccountText.setTextColor(Color.parseColor(colEmeraldText))
+                dashSyncPill.background = makeRoundedBg(colEmeraldBg, 99f)
+                dashStatusDot.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor(colEmeraldDot))
+                }
 
                 val fbHasNewer = if (res.apkVersionName.isNotBlank()) {
                     AppUpdater.compareVersions(res.apkVersionName, AppUpdater.CURRENT_VERSION_NAME) > 0
@@ -4895,17 +5968,21 @@ class MainActivity : AppCompatActivity() {
                 if (showToast) {
                     Toast.makeText(
                         this,
-                        "Đã cập nhật: \${AutoClickConfig.current.intervalMs}ms · \${AutoClickConfig.current.totalCycles} lượt",
+                        "Đã đồng bộ: \${AutoClickConfig.current.intervalMs}ms · \${AutoClickConfig.current.totalCycles} lượt",
                         Toast.LENGTH_SHORT
                     ).show()
                 }
             } else {
                 firebaseStatusText.text = res.message
-                firebaseStatusText.setTextColor(Color.parseColor(pal.warnTitle))
+                firebaseStatusText.setTextColor(Color.parseColor(colAmberText))
 
-                headerSyncBadge.text = "● Chờ đồng bộ"
-                headerSyncBadge.setTextColor(Color.parseColor(pal.textSecondary))
-                headerSyncBadge.background = makeRoundedBg(pal.cardBg, 99f, pal.cardBorder)
+                dashSyncAccountText.text = "Chờ đồng bộ · \$label"
+                dashSyncAccountText.setTextColor(Color.parseColor(colInkMuted))
+                dashSyncPill.background = makeRoundedBg(colSurfaceLow, 99f, colOutline)
+                dashStatusDot.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor(colInkSubtle))
+                }
 
                 if (showToast) {
                     Toast.makeText(this, res.message, Toast.LENGTH_SHORT).show()
@@ -4935,11 +6012,6 @@ class MainActivity : AppCompatActivity() {
             offsetInput.text.toString().toLongOrNull()?.coerceAtLeast(0L) ?: AutoClickConfig.current.offsetAfterQrMs
     }
 
-    private fun applyPermExpandedState() {
-        permDetailsContainer.visibility = if (permExpanded) View.VISIBLE else View.GONE
-        permToggleText.text = if (permExpanded) "▴" else "▾"
-    }
-
     private fun isAccessibilityEnabled(): Boolean {
         if (AutoClickAccessibilityService.instance != null) return true
         return try {
@@ -4957,56 +6029,56 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun refreshPermissionBadges() {
+    private fun refreshSystemStatusUi() {
         val hasOverlay = Settings.canDrawOverlays(this)
         val hasAcc = isAccessibilityEnabled()
+        val overlayActive = FloatingControlService.isOverlayActive
         val allGranted = hasOverlay && hasAcc
 
-        overlayBadge.text = if (hasOverlay) "Đã bật" else "Chưa bật"
-        overlayBadge.setTextColor(Color.parseColor(if (hasOverlay) pal.syncOkText else pal.warnTitle))
+        isSwitchSyncing = true
+        accSwitch.isChecked = hasAcc
+        overlaySwitch.isChecked = hasOverlay && overlayActive
+        isSwitchSyncing = false
 
-        accBadge.text = if (hasAcc) "Đã bật" else "Chưa bật"
-        accBadge.setTextColor(Color.parseColor(if (hasAcc) pal.syncOkText else pal.warnTitle))
+        accStatusSubtitle.text = if (hasAcc) "Đang hoạt động" else "Chưa bật · Chạm để mở Cài đặt"
+        accStatusSubtitle.setTextColor(Color.parseColor(if (hasAcc) colEmeraldText else colAmberText))
+
+        overlayStatusSubtitle.text = when {
+            !hasOverlay -> "Chưa cấp quyền · Chạm để bật"
+            overlayActive -> "Đang hiển thị trên màn hình"
+            else -> "Đã cấp quyền · Sẵn sàng khởi chạy"
+        }
+        overlayStatusSubtitle.setTextColor(
+            Color.parseColor(if (hasOverlay) colEmeraldText else colAmberText)
+        )
 
         if (allGranted) {
-            permSummaryBadge.text = "Đã sẵn sàng"
-            permSummaryBadge.setTextColor(Color.parseColor(pal.syncOkText))
-            permSummaryBadge.background = makeRoundedBg(pal.syncOkBg, 99f, pal.syncOkBorder)
+            systemStatusBadge.text = "Sẵn sàng"
+            systemStatusBadge.setTextColor(Color.parseColor(colEmeraldText))
+            systemStatusBadge.background = makeRoundedBg(colEmeraldBg, 99f)
         } else {
-            permSummaryBadge.text = "Cần cấp quyền"
-            permSummaryBadge.setTextColor(Color.parseColor(pal.warnTitle))
-            permSummaryBadge.background = makeRoundedBg(pal.warnBg, 99f, pal.warnBorder)
+            systemStatusBadge.text = "Cần cấp quyền"
+            systemStatusBadge.setTextColor(Color.parseColor(colAmberText))
+            systemStatusBadge.background = makeRoundedBg(colAmberBg, 99f, colAmberBorder)
         }
 
-        if (!userToggledPerm) {
-            permExpanded = !allGranted
-        }
-        applyPermExpandedState()
+        restrictedHelpBox.visibility = if (hasAcc) View.GONE else View.VISIBLE
     }
 
     private fun refreshOverlayButtonState() {
         val active = FloatingControlService.isOverlayActive
-        launchBtn.text = if (active) "⏻  Tắt bảng điều khiển nổi" else "▶  Bật bảng điều khiển nổi"
-        val colors = if (active) {
-            intArrayOf(Color.parseColor("#DC2626"), Color.parseColor("#E11D48"))
-        } else {
-            intArrayOf(Color.parseColor("#2563EB"), Color.parseColor("#1D4ED8"))
-        }
-        launchBtn.background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, colors).apply {
-            cornerRadius = dp(16f).toFloat()
-        }
+        floatingLaunchLabel.text = if (active) "Tắt bảng điều khiển nổi" else "Bật bảng điều khiển nổi"
+        floatingLaunchBtn.background = makeRoundedBg(if (active) colError else colPrimaryBtn, 14f)
     }
 
     private fun updateSummaryPreview() {
         val interval = intervalInput.text.toString().toLongOrNull()?.coerceAtLeast(200L) ?: AutoClickConfig.current.intervalMs
         val total = totalInput.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: AutoClickConfig.current.totalCycles
-        val delay = delayInput.text.toString().toLongOrNull()?.coerceAtLeast(0L) ?: AutoClickConfig.current.startDelayMs
-        val estSec = (interval * total + delay) / 1000.0
         val ptCount = AutoClickConfig.current.points.size
 
-        summaryTimeValue.text = String.format("%.1fs", estSec).replace('.', ',')
-        summaryCountValue.text = "\$total lượt"
-        summaryPointValue.text = "\$ptCount điểm"
+        metricIntervalValue.text = "\$interval ms"
+        metricTotalValue.text = "\$total lượt"
+        metricPointsValue.text = "\$ptCount điểm"
         pointsCountNumber.text = ptCount.toString()
         refreshPresetStyles(interval)
     }
@@ -5015,15 +6087,18 @@ class MainActivity : AppCompatActivity() {
         speedPresetViews.forEach { (ms, view) ->
             val isSelected = ms == selectedMs
             view.background = makeRoundedBg(
-                colorHex = if (isSelected) pal.pillActiveBg else pal.pillIdleBg,
-                radiusDp = 11f,
-                strokeHex = if (isSelected) pal.pillActiveBorder else null,
-                strokeWidthDp = if (isSelected) 1.5f else 1f
+                colorHex = if (isSelected) colPrimaryBtn else colSurfaceLow,
+                radiusDp = 10f,
+                strokeHex = if (isSelected) colPrimary else colDivider,
+                strokeWidthDp = 1f
             )
-            view.setTextColor(Color.parseColor(if (isSelected) "#FFFFFF" else pal.pillIdleText))
+            view.setTextColor(Color.parseColor(if (isSelected) "#FFFFFF" else colInkMuted))
         }
     }
 
+    // =========================================================================
+    // UI BUILDER HELPERS
+    // =========================================================================
     private fun dp(value: Float): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun makeRoundedBg(
@@ -5041,11 +6116,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun makeHairline(colorHex: String): View {
+        return View(this).apply {
+            setBackgroundColor(Color.parseColor(colorHex))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(1f).coerceAtLeast(1)
+            )
+        }
+    }
+
     private fun makeCardContainer(): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = makeRoundedBg(pal.cardBg, 16f, pal.cardBorder)
+            background = makeRoundedBg(colSurfaceCard, 16f, colOutline)
             setPadding(dp(16f), dp(15f), dp(16f), dp(16f))
+            elevation = dp(1f).toFloat()
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -5053,98 +6139,114 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun makeHeaderIconBtn(symbol: String, onClick: () -> Unit): TextView {
-        return TextView(this).apply {
-            text = symbol
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.parseColor(pal.iconBtnText))
-            background = makeRoundedBg(pal.iconBtnBg, 12f, pal.iconBtnBorder)
-            layoutParams = LinearLayout.LayoutParams(dp(38f), dp(38f))
-            setOnClickListener { onClick() }
+    private fun makeStyledSwitch(): SwitchCompat {
+        val states = arrayOf(
+            intArrayOf(android.R.attr.state_checked),
+            intArrayOf(-android.R.attr.state_checked)
+        )
+        return SwitchCompat(this).apply {
+            thumbTintList = ColorStateList(
+                states,
+                intArrayOf(Color.WHITE, Color.WHITE)
+            )
+            trackTintList = ColorStateList(
+                states,
+                intArrayOf(Color.parseColor(colPrimaryBtn), Color.parseColor(colOutline))
+            )
         }
     }
 
-    private fun makeSummaryMetricValue(initial: String): TextView {
+    private fun makeSystemToggleRow(
+        iconRes: Int,
+        title: String,
+        subtitleView: TextView,
+        toggle: SwitchCompat,
+        onRowClick: () -> Unit
+    ): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onRowClick() }
+        }
+        val iconTile = FrameLayout(this).apply {
+            background = makeRoundedBg(colPrimaryFixed, 10f)
+            layoutParams = LinearLayout.LayoutParams(dp(38f), dp(38f)).apply {
+                rightMargin = dp(12f)
+            }
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(iconRes)
+                setColorFilter(Color.parseColor(colPrimary))
+                layoutParams = FrameLayout.LayoutParams(dp(20f), dp(20f), Gravity.CENTER)
+            })
+        }
+        val textCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = dp(8f)
+            }
+            addView(TextView(this@MainActivity).apply {
+                text = title
+                textSize = 13.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor(colInk))
+            })
+            addView(subtitleView)
+        }
+        row.addView(iconTile)
+        row.addView(textCol)
+        row.addView(toggle)
+        return row
+    }
+
+    private fun makeMetricTileValue(initial: String, colorHex: String): TextView {
         return TextView(this).apply {
             text = initial
-            textSize = 13.5f
+            textSize = 14f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setTextColor(Color.parseColor(pal.summaryAccent))
+            setTextColor(Color.parseColor(colorHex))
+            setPadding(0, dp(4f), 0, 0)
         }
     }
 
-    private fun makeSummaryMetricCell(label: String, valueView: TextView): LinearLayout {
+    private fun makeMetricTile(label: String, valueView: TextView, isFirst: Boolean): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            background = makeRoundedBg(colSurfaceLow, 12f, colDivider)
+            setPadding(dp(10f), dp(10f), dp(10f), dp(10f))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (!isFirst) leftMargin = dp(8f)
+            }
             addView(TextView(this@MainActivity).apply {
                 text = label
-                textSize = 10.5f
-                gravity = Gravity.CENTER
-                setTextColor(Color.parseColor(pal.textSecondary))
-                setPadding(0, 0, 0, dp(2f))
+                textSize = 11f
+                setTextColor(Color.parseColor(colInkMuted))
             })
             addView(valueView)
         }
     }
 
-    private fun makeVerticalDivider(colorHex: String): View {
+    private fun addCornerBracket(parent: FrameLayout, gravity: Int, colorHex: String) {
+        val len = dp(22f)
+        val thick = dp(3f)
+        val color = Color.parseColor(colorHex)
+
+        val hBar = View(this).apply {
+            setBackgroundColor(color)
+            layoutParams = FrameLayout.LayoutParams(len, thick, gravity)
+        }
+        val vBar = View(this).apply {
+            setBackgroundColor(color)
+            layoutParams = FrameLayout.LayoutParams(thick, len, gravity)
+        }
+        parent.addView(hBar)
+        parent.addView(vBar)
+    }
+
+    private fun makeDivider(topDp: Float = 8f, bottomDp: Float = 8f): View {
         return View(this).apply {
-            setBackgroundColor(Color.parseColor(colorHex))
-            layoutParams = LinearLayout.LayoutParams(dp(1f).coerceAtLeast(1), dp(26f))
-        }
-    }
-
-    private fun makeStatusText(): TextView {
-        return TextView(this).apply {
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, dp(2f), 0, 0)
-        }
-    }
-
-    private fun makePermissionRow(
-        title: String,
-        badge: TextView,
-        actionLabel: String,
-        onClick: () -> Unit
-    ): LinearLayout {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(5f), 0, dp(5f))
-        }
-        val left = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            addView(TextView(this@MainActivity).apply {
-                text = title
-                textSize = 13f
-                setTextColor(Color.parseColor(pal.textPrimary))
-            })
-            addView(badge)
-        }
-        val actionBtn = TextView(this).apply {
-            text = actionLabel
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor(pal.summaryAccent))
-            background = makeRoundedBg(pal.summaryBg, 10f, pal.summaryBorder)
-            setPadding(dp(12f), dp(7f), dp(12f), dp(7f))
-            setOnClickListener { onClick() }
-        }
-        row.addView(left)
-        row.addView(actionBtn)
-        return row
-    }
-
-    private fun makeDivider(topDp: Float = 6f, bottomDp: Float = 6f): View {
-        return View(this).apply {
-            setBackgroundColor(Color.parseColor(pal.divider))
+            setBackgroundColor(Color.parseColor(colDivider))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 dp(1f).coerceAtLeast(1)
@@ -5159,13 +6261,13 @@ class MainActivity : AppCompatActivity() {
         return EditText(this).apply {
             setText(initial)
             inputType = InputType.TYPE_CLASS_NUMBER
-            textSize = if (large) 16f else 14f
+            textSize = if (large) 15f else 13.5f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextColor(Color.parseColor(pal.textPrimary))
+            setTextColor(Color.parseColor(colInk))
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            background = makeRoundedBg(pal.inputBg, 12f, pal.inputBorder)
-            minimumHeight = dp(if (large) 48f else 42f)
-            setPadding(dp(12f), dp(8f), dp(12f), dp(8f))
+            background = makeRoundedBg(colSurfaceLow, 10f, colOutline)
+            minimumHeight = dp(if (large) 44f else 40f)
+            setPadding(dp(10f), dp(6f), dp(10f), dp(6f))
         }
     }
 
@@ -5176,8 +6278,8 @@ class MainActivity : AppCompatActivity() {
             addView(TextView(this@MainActivity).apply {
                 text = label
                 textSize = 11.5f
-                setTextColor(Color.parseColor(pal.textSecondary))
-                setPadding(0, 0, 0, dp(5f))
+                setTextColor(Color.parseColor(colInkMuted))
+                setPadding(0, 0, 0, dp(4f))
             })
             addView(input)
         }
@@ -5200,8 +6302,8 @@ class MainActivity : AppCompatActivity() {
             textSize = 17f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor(pal.btnSecText))
-            background = makeRoundedBg(pal.btnSecBg, 12f, pal.btnSecBorder)
+            setTextColor(Color.parseColor(colInk))
+            background = makeRoundedBg(colSurfaceLow, 10f, colOutline)
             layoutParams = LinearLayout.LayoutParams(dp(38f), dp(38f)).apply {
                 leftMargin = dp(8f)
             }
@@ -5209,14 +6311,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun makeSecondaryButton(label: String, onClick: () -> Unit): TextView {
+    private fun makeOutlineButton(label: String, onClick: () -> Unit): TextView {
         return TextView(this).apply {
             text = label
-            textSize = 12.5f
+            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor(pal.btnSecText))
-            background = makeRoundedBg(pal.btnSecBg, 12f, pal.btnSecBorder)
+            setTextColor(Color.parseColor(colInk))
+            background = makeRoundedBg(colSurfaceCard, 12f, colOutline, 1.1f)
             setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
             setOnClickListener { onClick() }
         }
@@ -5226,23 +6328,15 @@ class MainActivity : AppCompatActivity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            background = makeRoundedBg("#FFFFFF", 14f, "#CBD5E1", 1.2f)
+            background = makeRoundedBg(colSurfaceCard, 12f, colOutline, 1.2f)
             setPadding(dp(16f), dp(10f), dp(16f), dp(10f))
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick() }
 
-            addView(TextView(this@MainActivity).apply {
-                text = "G"
-                textSize = 15f
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.parseColor("#4285F4"))
-                }
-                layoutParams = LinearLayout.LayoutParams(dp(26f), dp(26f)).apply {
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_google_g)
+                layoutParams = LinearLayout.LayoutParams(dp(20f), dp(20f)).apply {
                     rightMargin = dp(10f)
                 }
             })
@@ -5251,7 +6345,7 @@ class MainActivity : AppCompatActivity() {
                 text = label
                 textSize = 14f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.parseColor("#0F172A"))
+                setTextColor(Color.parseColor(colInk))
             })
         }
     }
@@ -5441,6 +6535,76 @@ jobs:
       path: 'app/src/main/res/drawable/ic_launcher_foreground.xml',
       label: 'ic_launcher_foreground.xml',
       content: icLauncherFgXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_qr_logo.xml',
+      label: 'ic_qr_logo.xml',
+      content: icQrLogoXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_bolt.xml',
+      label: 'ic_bolt.xml',
+      content: icBoltXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_dashboard.xml',
+      label: 'ic_dashboard.xml',
+      content: icDashboardXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_qr_scanner.xml',
+      label: 'ic_qr_scanner.xml',
+      content: icQrScannerXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_sync.xml',
+      label: 'ic_sync.xml',
+      content: icSyncXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_accessibility.xml',
+      label: 'ic_accessibility.xml',
+      content: icAccessibilityXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_layers.xml',
+      label: 'ic_layers.xml',
+      content: icLayersXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_eye.xml',
+      label: 'ic_eye.xml',
+      content: icEyeXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_eye_off.xml',
+      label: 'ic_eye_off.xml',
+      content: icEyeOffXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_flash.xml',
+      label: 'ic_flash.xml',
+      content: icFlashXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_copy.xml',
+      label: 'ic_copy.xml',
+      content: icCopyXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_update.xml',
+      label: 'ic_update.xml',
+      content: icUpdateXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_logout.xml',
+      label: 'ic_logout.xml',
+      content: icLogoutXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_google_g.xml',
+      label: 'ic_google_g.xml',
+      content: icGoogleGXml,
     },
     {
       path: 'app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml',

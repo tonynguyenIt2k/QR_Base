@@ -232,7 +232,7 @@ service cloud.firestore {
             && diff.hasOnly([
               'intervalMs', 'totalClicks', 'startDelayMs', 'offsetAfterQrMs',
               'randomJitterPx', 'screenWidth', 'screenHeight', 'productCount',
-              'rowStep', 'qtyStep', 'repeatByQuantity', 'points',
+              'rowStep', 'qtyStep', 'repeatByQuantity', 'points', 'apkRepo',
               'items', 'runnerConfig', 'autoClickProfile', 'lastQrSessionId',
               'updatedAt'
             ])

@@ -44,7 +44,7 @@ interface AuthModalProps {
     session: QrLinkedSession,
     snapshot: SyncChannelSnapshot
   ) => void;
-  onSignOutQrSession: () => void;
+  onSignOutQrSession: () => void | Promise<void>;
 }
 
 type AuthTab = 'password' | 'google' | 'qr';

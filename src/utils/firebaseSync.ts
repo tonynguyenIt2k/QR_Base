@@ -543,6 +543,9 @@ export async function updateSyncChannelViaQrSession(
     updatedAt: serverTimestamp(),
   };
 
+  if (input.apkRepo !== undefined) {
+    qrUpdateBody.apkRepo = sanitizeApkRepo(input.apkRepo);
+  }
   if (Array.isArray(input.items)) {
     qrUpdateBody.items = sanitizeProductItems(input.items);
   }

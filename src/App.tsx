@@ -766,6 +766,7 @@ export default function App() {
           qtyStep: configToSave.qtyStep,
           repeatByQuantity: configToSave.repeatByQuantity,
           points: profileToSave.points,
+          apkRepo: repoToSave,
           items: itemsToSave,
           runnerConfig: configToSave,
           autoClickProfile: profileToSave,
@@ -1550,7 +1551,7 @@ export default function App() {
     [applySyncChannelSnapshot]
   );
 
-  const handleSignOutQrSession = useCallback(() => {
+  const handleSignOutQrSession = useCallback(async () => {
     if (
       qrSession?.sessionId &&
       qrHydratedChannel === qrSession.channelId &&
@@ -1561,7 +1562,7 @@ export default function App() {
         window.clearTimeout(qrSyncTimerRef.current);
         qrSyncTimerRef.current = null;
       }
-      void pushQrSessionToFirebase(qrSession.channelId, qrSession.sessionId);
+      await pushQrSessionToFirebase(qrSession.channelId, qrSession.sessionId);
     }
     activeQrChannelRef.current = null;
     setQrHydratedChannel(null);
@@ -1569,7 +1570,7 @@ export default function App() {
     setCloudSyncStatus('idle');
     setCloudSyncError(null);
     applyGuestWorkspaceToState();
-    setStatusNote('Đã ngắt kết nối phiên đăng nhập QR.');
+    setStatusNote('Đã đăng xuất phiên đăng nhập QR.');
   }, [
     qrSession,
     qrHydratedChannel,
@@ -2253,13 +2254,24 @@ export default function App() {
                   setIsPlaying(false);
                   setActiveView('account');
                 }}
-                title={`Đang đăng nhập qua QR (${qrSession.accountLabel}) — Mở trang Tài khoản & Đồng bộ`}
-                className="inline-flex items-center gap-2 px-2.5 py-1.5 text-xs font-medium text-[#005236] bg-[#6cf8bb]/25 hover:bg-[#6cf8bb]/40 border border-[#006c49]/30 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                title={`Đang đăng nhập (${qrSession.accountLabel}) — Mở trang Tài khoản & Đồng bộ`}
+                className="inline-flex items-center gap-2 px-2.5 py-1.5 text-xs font-medium text-[#131b2e] bg-[#f2f3ff] hover:bg-[#eaedff] border border-[#c3c6d7] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <QrCode className="w-3.5 h-3.5 text-[#006c49] shrink-0" />
+                <span className="w-5 h-5 rounded-full bg-[#dbe1ff] text-[#003ea8] text-[10px] font-bold flex items-center justify-center uppercase shrink-0">
+                  {(qrSession.accountLabel || 'Q').slice(0, 1)}
+                </span>
                 <span className="hidden md:inline max-w-[130px] truncate font-medium">
                   {qrSession.accountLabel}
                 </span>
+                <Cloud
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    cloudSyncStatus === 'error'
+                      ? 'text-[#ba1a1a]'
+                      : cloudSyncStatus === 'syncing'
+                        ? 'text-[#004ac6]'
+                        : 'text-[#006c49]'
+                  }`}
+                />
               </button>
             ) : (
               <button

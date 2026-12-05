@@ -9,6 +9,9 @@ import {
   Download,
   ExternalLink,
   FileJson,
+  GitBranch,
+  Loader2,
+  LogOut,
   Package,
   Pause,
   Play,
@@ -17,6 +20,7 @@ import {
   RotateCcw,
   Smartphone,
   Trash2,
+  UploadCloud,
 } from 'lucide-react';
 import type { AutoClickProfile, RunnerConfig, TapPoint } from '../types';
 import {
@@ -24,6 +28,17 @@ import {
   downloadAutoClickConfigJson,
   getAndroidProjectFiles,
 } from '../utils/androidProjectGenerator';
+import {
+  disconnectGithubSession,
+  fetchGithubAuthUrl,
+  fetchGithubStatus,
+  fetchGithubWorkflowStatus,
+  pushAndroidSourceToGithub,
+  type GithubPushResult,
+  type GithubStatusResponse,
+  type GithubUserProfile,
+  type GithubWorkflowRunStatus,
+} from '../utils/githubPush';
 import {
   APK_TEMPLATE_VERSION_NAME,
   compareSemver,
@@ -123,12 +138,81 @@ export function AutoClickView({
   );
   const [copiedCode, setCopiedCode] = useState(false);
 
+  // GitHub OAuth & 1-click Auto-Push state (session token kept strictly in React memory)
+  const [ghSessionToken, setGhSessionToken] = useState<string | null>(null);
+  const [ghStatus, setGhStatus] = useState<GithubStatusResponse | null>(null);
+  const [ghConnecting, setGhConnecting] = useState(false);
+  const [ghPushing, setGhPushing] = useState(false);
+  const [ghPushError, setGhPushError] = useState<string | null>(null);
+  const [ghPushResult, setGhPushResult] = useState<GithubPushResult | null>(null);
+  const [ghWorkflowRun, setGhWorkflowRun] = useState<GithubWorkflowRunStatus | null>(null);
+  const [copiedCallbackUrl, setCopiedCallbackUrl] = useState(false);
+
   const screenRef = useRef<HTMLDivElement | null>(null);
   const simTimersRef = useRef<number[]>([]);
 
   useEffect(() => {
     setRepoInput(apkRepo);
   }, [apkRepo]);
+
+  const refreshGithubStatus = useCallback(async (tokenOverride?: string | null) => {
+    try {
+      const tokenToUse = tokenOverride !== undefined ? tokenOverride : ghSessionToken;
+      const status = await fetchGithubStatus(tokenToUse);
+      setGhStatus(status);
+    } catch {
+      setGhStatus(null);
+    }
+  }, [ghSessionToken]);
+
+  useEffect(() => {
+    void refreshGithubStatus();
+  }, [refreshGithubStatus]);
+
+  // Listen for GitHub OAuth popup completion
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      const origin = event.origin;
+      const isAllowedOrigin =
+        origin === window.location.origin ||
+        origin.endsWith('.run.app') ||
+        origin.includes('localhost');
+      if (!isAllowedOrigin) return;
+
+      const payload = event.data as {
+        type?: string;
+        sessionToken?: string;
+        user?: GithubUserProfile;
+        error?: string;
+      } | null;
+      if (!payload || typeof payload !== 'object') return;
+
+      if (payload.type === 'GITHUB_OAUTH_SUCCESS') {
+        const token =
+          typeof payload.sessionToken === 'string' ? payload.sessionToken : null;
+        setGhSessionToken(token);
+        setGhConnecting(false);
+        setGhPushError(null);
+        if (payload.user) {
+          setGhStatus((prev) => ({
+            configured: true,
+            connected: true,
+            user: payload.user ?? null,
+            scopes: prev?.scopes ?? ['repo', 'workflow'],
+            callbackUrl:
+              prev?.callbackUrl ?? `${window.location.origin}/api/github/callback`,
+          }));
+        }
+        void refreshGithubStatus(token);
+      } else if (payload.type === 'GITHUB_OAUTH_ERROR') {
+        setGhConnecting(false);
+        setGhPushError(payload.error || 'Không thể hoàn tất đăng nhập GitHub.');
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [refreshGithubStatus]);
 
   const checkGithubRelease = useCallback(
     async (targetRepo: string, force = false) => {
@@ -186,7 +270,7 @@ export function AutoClickView({
         profile,
         effectiveIntervalMs,
         effectiveTotalClicks,
-        userEmail ? syncChannelId : '',
+        userEmail || qrSessionLabel ? syncChannelId : '',
         apkRepo
       ),
     [
@@ -194,6 +278,7 @@ export function AutoClickView({
       effectiveIntervalMs,
       effectiveTotalClicks,
       userEmail,
+      qrSessionLabel,
       syncChannelId,
       apkRepo,
     ]
@@ -222,6 +307,137 @@ export function AutoClickView({
       // Ignore clipboard failure
     }
   };
+
+  const handleCopyCallbackUrl = async () => {
+    const url =
+      ghStatus?.callbackUrl || `${window.location.origin}/api/github/callback`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedCallbackUrl(true);
+      window.setTimeout(() => setCopiedCallbackUrl(false), 2000);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  const handleConnectGithub = async () => {
+    setGhPushError(null);
+    setGhConnecting(true);
+    try {
+      const { url } = await fetchGithubAuthUrl();
+      const popup = window.open(
+        url,
+        'qrbatch_github_oauth',
+        'width=620,height=720'
+      );
+      if (!popup) {
+        setGhConnecting(false);
+        setGhPushError(
+          'Trình duyệt đang chặn cửa sổ bật lên (popup). Hãy cho phép popup cho trang này rồi bấm kết nối lại.'
+        );
+      }
+    } catch (err) {
+      setGhConnecting(false);
+      setGhPushError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể mở cửa sổ đăng nhập GitHub.'
+      );
+    }
+  };
+
+  const handleDisconnectGithub = async () => {
+    try {
+      await disconnectGithubSession(ghSessionToken);
+    } finally {
+      setGhSessionToken(null);
+      setGhPushResult(null);
+      setGhWorkflowRun(null);
+      setGhPushError(null);
+      setGhStatus((prev) =>
+        prev ? { ...prev, connected: false, user: null, scopes: [] } : prev
+      );
+    }
+  };
+
+  const handlePushToGithub = async () => {
+    const targetRepo = normalizeGithubRepo(repoInput || apkRepo);
+    if (!targetRepo) {
+      setGhPushError(
+        'Nhập đúng dạng ten-tai-khoan/ten-repo (ví dụ: tonynguyenit2k/autoclick) trước khi đẩy code.'
+      );
+      return;
+    }
+    if (targetRepo !== apkRepo) {
+      onChangeApkRepo(targetRepo);
+    }
+
+    setGhPushing(true);
+    setGhPushError(null);
+    setGhWorkflowRun(null);
+    try {
+      const result = await pushAndroidSourceToGithub({
+        sessionToken: ghSessionToken,
+        repo: targetRepo,
+        versionName: APK_TEMPLATE_VERSION_NAME,
+        files: sourceFiles.map((f) => ({
+          path: f.path,
+          content: f.content,
+        })),
+      });
+      setGhPushResult(result);
+    } catch (err) {
+      setGhPushError(
+        err instanceof Error ? err.message : 'Đẩy mã nguồn lên GitHub thất bại.'
+      );
+    } finally {
+      setGhPushing(false);
+    }
+  };
+
+  // Poll GitHub Actions run automatically after pushing a new commit
+  useEffect(() => {
+    if (!ghPushResult || !ghStatus?.connected) return;
+    let cancelled = false;
+    let timerId: number | null = null;
+    let attempts = 0;
+
+    const poll = async () => {
+      if (cancelled || attempts >= 45) return;
+      attempts += 1;
+      const run = await fetchGithubWorkflowStatus({
+        sessionToken: ghSessionToken,
+        repo: ghPushResult.repo,
+        sha: ghPushResult.commitSha,
+      });
+      if (cancelled) return;
+      if (run.found) {
+        setGhWorkflowRun(run);
+        if (run.status === 'completed') {
+          if (run.conclusion === 'success') {
+            window.setTimeout(() => {
+              if (!cancelled) {
+                void checkGithubRelease(ghPushResult.repo, true);
+              }
+            }, 3500);
+          }
+          return;
+        }
+      }
+      timerId = window.setTimeout(() => {
+        void poll();
+      }, 8000);
+    };
+
+    timerId = window.setTimeout(() => {
+      void poll();
+    }, 3000);
+
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [ghPushResult, ghStatus?.connected, ghSessionToken, checkGithubRelease]);
 
   const clearSimTimers = () => {
     simTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -378,7 +594,7 @@ export function AutoClickView({
         profile,
         effectiveIntervalMs,
         effectiveTotalClicks,
-        userEmail ? syncChannelId : '',
+        userEmail || qrSessionLabel ? syncChannelId : '',
         apkRepo
       );
     } finally {
@@ -1036,43 +1252,85 @@ export function AutoClickView({
                               </>
                             ) : (
                               <>
-                                Bản mã nguồn mới v{APK_TEMPLATE_VERSION_NAME} đã sẵn sàng — tải gói .zip bên dưới đẩy lên GitHub để tự phát hành cập nhật.
+                                Bản mã nguồn mới v{APK_TEMPLATE_VERSION_NAME} đã sẵn sàng — bấm đẩy thẳng lên GitHub hoặc tải gói .zip bên dưới để tự phát hành cập nhật.
                               </>
                             )}
                           </span>
                         </div>
-                        {workflowOutdated && (
-                          <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {ghStatus?.connected ? (
                             <button
                               type="button"
-                              onClick={() => void handleCopyWorkflowYaml()}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#784b00] hover:bg-[#653e00] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                              disabled={ghPushing}
+                              onClick={() => void handlePushToGithub()}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
                             >
-                              {copiedWorkflow ? (
+                              {ghPushing ? (
                                 <>
-                                  <Check className="w-3.5 h-3.5" />
-                                  <span>Đã chép build-apk.yml</span>
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  <span>Đang đẩy v{APK_TEMPLATE_VERSION_NAME}...</span>
                                 </>
                               ) : (
                                 <>
-                                  <Copy className="w-3.5 h-3.5" />
-                                  <span>Chép build-apk.yml mới</span>
+                                  <UploadCloud className="w-3.5 h-3.5" />
+                                  <span>Đẩy v{APK_TEMPLATE_VERSION_NAME} lên GitHub ngay</span>
                                 </>
                               )}
                             </button>
-                            {apkRepo && (
-                              <a
-                                href={`https://github.com/${apkRepo}/edit/main/.github/workflows/build-apk.yml`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#2a1700] bg-white border border-[#996100]/40 hover:bg-[#ffddb8]/40 rounded-md transition-colors whitespace-nowrap shrink-0"
+                          ) : ghStatus?.configured ? (
+                            <button
+                              type="button"
+                              disabled={ghConnecting}
+                              onClick={() => void handleConnectGithub()}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#131b2e] hover:bg-[#283044] disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              {ghConnecting ? (
+                                <>
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  <span>Đang mở GitHub...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <GitBranch className="w-3.5 h-3.5" />
+                                  <span>Kết nối GitHub để tự đẩy</span>
+                                </>
+                              )}
+                            </button>
+                          ) : null}
+
+                          {workflowOutdated && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => void handleCopyWorkflowYaml()}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#784b00] hover:bg-[#653e00] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                               >
-                                <ExternalLink className="w-3.5 h-3.5" />
-                                <span>Mở sửa trên GitHub</span>
-                              </a>
-                            )}
-                          </div>
-                        )}
+                                {copiedWorkflow ? (
+                                  <>
+                                    <Check className="w-3.5 h-3.5" />
+                                    <span>Đã chép build-apk.yml</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3.5 h-3.5" />
+                                    <span>Chép build-apk.yml mới</span>
+                                  </>
+                                )}
+                              </button>
+                              {apkRepo && (
+                                <a
+                                  href={`https://github.com/${apkRepo}/edit/main/.github/workflows/build-apk.yml`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#2a1700] bg-white border border-[#996100]/40 hover:bg-[#ffddb8]/40 rounded-md transition-colors whitespace-nowrap shrink-0"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                  <span>Mở sửa trên GitHub</span>
+                                </a>
+                              )}
+                            </>
+                          )}
+                        </div>
                       </div>
                     )}
 
@@ -1148,6 +1406,220 @@ export function AutoClickView({
                 </div>
               )}
 
+              {/* 1-Click Auto Push to GitHub Bar */}
+              <div className="p-3.5 bg-[#faf8ff] border border-[#c3c6d7] rounded-xl space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="min-w-0 flex items-center gap-2.5">
+                    {ghStatus?.connected && ghStatus.user?.avatarUrl ? (
+                      <img
+                        src={ghStatus.user.avatarUrl}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className="w-7 h-7 rounded-full border border-[#c3c6d7] shrink-0"
+                      />
+                    ) : (
+                      <span className="w-7 h-7 rounded-lg bg-[#dbe1ff] text-[#003ea8] flex items-center justify-center shrink-0">
+                        <UploadCloud className="w-4 h-4" />
+                      </span>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#131b2e] truncate">
+                        {ghStatus?.connected && ghStatus.user
+                          ? `GitHub đã kết nối: @${ghStatus.user.login}`
+                          : 'Tự động đẩy mã nguồn lên GitHub & Build APK'}
+                      </p>
+                      <p className="text-[11px] text-[#434655] truncate">
+                        {ghStatus?.connected
+                          ? `Bấm 1 nút để commit ${sourceFiles.length} tệp v${APK_TEMPLATE_VERSION_NAME} thẳng vào ${normalizeGithubRepo(repoInput || apkRepo) || 'kho GitHub'}.`
+                          : ghStatus?.configured
+                            ? 'Đăng nhập GitHub OAuth 1 lần để đẩy thẳng code mà không cần tải .zip thủ công.'
+                            : 'Cần cấu hình GITHUB_CLIENT_ID & GITHUB_CLIENT_SECRET trong Secrets của AI Studio.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {ghStatus?.connected ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={ghPushing}
+                          onClick={() => void handlePushToGithub()}
+                          className="inline-flex items-center gap-1.5 h-8 px-3.5 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+                        >
+                          {ghPushing ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <span>Đang đẩy code...</span>
+                            </>
+                          ) : (
+                            <>
+                              <UploadCloud className="w-3.5 h-3.5" />
+                              <span>Đẩy v{APK_TEMPLATE_VERSION_NAME} lên GitHub</span>
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={ghPushing}
+                          onClick={() => void handleDisconnectGithub()}
+                          title="Ngắt kết nối GitHub"
+                          className="inline-flex items-center gap-1 h-8 px-2.5 text-xs font-medium text-[#434655] hover:text-[#ba1a1a] bg-white border border-[#c3c6d7] hover:border-[#ba1a1a]/40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <LogOut className="w-3.5 h-3.5" />
+                          <span>Ngắt</span>
+                        </button>
+                      </>
+                    ) : ghStatus?.configured ? (
+                      <button
+                        type="button"
+                        disabled={ghConnecting}
+                        onClick={() => void handleConnectGithub()}
+                        className="inline-flex items-center gap-1.5 h-8 px-3.5 text-xs font-semibold text-white bg-[#131b2e] hover:bg-[#283044] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        {ghConnecting ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <span>Đang mở GitHub...</span>
+                          </>
+                        ) : (
+                          <>
+                            <GitBranch className="w-3.5 h-3.5" />
+                            <span>Kết nối GitHub</span>
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyCallbackUrl()}
+                        className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-[#003ea8] bg-[#dbe1ff]/70 hover:bg-[#dbe1ff] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        {copiedCallbackUrl ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Đã chép Callback URL</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Chép Callback URL</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {ghStatus && !ghStatus.configured && (
+                  <div className="text-[11px] text-[#434655] bg-[#f2f3ff] border border-[#c3c6d7]/80 rounded-lg px-3 py-2 leading-relaxed">
+                    Tạo GitHub OAuth App tại{' '}
+                    <a
+                      href="https://github.com/settings/developers"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[#004ac6] font-medium hover:underline"
+                    >
+                      github.com/settings/developers
+                    </a>{' '}
+                    với Callback URL:{' '}
+                    <code className="font-mono text-[#131b2e] break-all">
+                      {ghStatus.callbackUrl}
+                    </code>
+                    , rồi gắn <code className="font-mono text-[#131b2e]">GITHUB_CLIENT_ID</code> và{' '}
+                    <code className="font-mono text-[#131b2e]">GITHUB_CLIENT_SECRET</code> vào Secrets của AI Studio.
+                  </div>
+                )}
+
+                {ghStatus && ghStatus.configured && !ghStatus.connected && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#434655] bg-[#f2f3ff] border border-[#c3c6d7]/80 rounded-lg px-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <span className="font-medium text-[#131b2e]">Callback URL: </span>
+                      <code className="font-mono text-[#003ea8] break-all">
+                        {ghStatus.callbackUrl}
+                      </code>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyCallbackUrl()}
+                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#003ea8] bg-white border border-[#c3c6d7] hover:bg-[#dbe1ff]/50 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      {copiedCallbackUrl ? (
+                        <>
+                          <Check className="w-3 h-3 text-[#006c49]" />
+                          <span>Đã chép</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          <span>Chép URL</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+
+                {ghPushError && (
+                  <div className="text-xs text-[#93000a] bg-[#ffdad6]/60 border border-[#ba1a1a]/30 rounded-lg px-3 py-2">
+                    {ghPushError}
+                  </div>
+                )}
+
+                {ghPushResult && (
+                  <div className="text-xs bg-[#6cf8bb]/25 border border-[#006c49]/30 rounded-lg px-3 py-2.5 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[#002113] font-medium">
+                      <span>
+                        Đã đẩy {ghPushResult.filesCount} tệp lên nhánh{' '}
+                        <code className="font-mono font-bold">{ghPushResult.branch}</code> (
+                        <a
+                          href={ghPushResult.commitUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-mono underline text-[#004ac6]"
+                        >
+                          {ghPushResult.shortSha}
+                        </a>
+                        )
+                      </span>
+                      <a
+                        href={ghWorkflowRun?.htmlUrl || ghPushResult.actionsUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-[#004ac6] hover:underline font-semibold"
+                      >
+                        <span>Xem Actions</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[11px] text-[#005236]">
+                      {ghWorkflowRun?.status === 'completed' ? (
+                        ghWorkflowRun.conclusion === 'success' ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              GitHub Actions đã build xong bản phát hành APK mới! Đang tự động cập nhật liên kết tải.
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-[#93000a]">
+                            GitHub Actions kết thúc với trạng thái: {ghWorkflowRun.conclusion || 'error'}. Hãy mở Xem Actions để kiểm tra log.
+                          </span>
+                        )
+                      ) : (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                          <span>
+                            {ghWorkflowRun?.status === 'in_progress'
+                              ? 'GitHub Actions đang biên dịch file .APK (~2–3 phút)...'
+                              : 'Đã kích hoạt GitHub Actions — đang chờ máy chủ build file .APK...'}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* Source ZIP / JSON / Kotlin Inspector */}
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <button
@@ -1155,7 +1627,7 @@ export function AutoClickView({
                   disabled={isDownloadingZip}
                   onClick={handleDownloadZip}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    latestRelease && !hasNewerTemplateThanRelease
+                    (latestRelease && !hasNewerTemplateThanRelease) || ghStatus?.connected
                       ? 'text-[#131b2e] bg-white border border-[#c3c6d7] hover:bg-[#f2f3ff]'
                       : 'text-white bg-[#131b2e] hover:bg-[#283044]'
                   }`}
