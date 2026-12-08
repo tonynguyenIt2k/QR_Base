@@ -148,17 +148,44 @@ function buildAuthHeaders(sessionToken: string | null): Record<string, string> {
   return headers;
 }
 
+function isJsonResponse(res: Response): boolean {
+  const ct = res.headers.get('content-type') || '';
+  return ct.toLowerCase().includes('application/json');
+}
+
+const OFFLINE_GITHUB_STATUS: GithubStatusResponse = {
+  configured: false,
+  connected: false,
+  user: null,
+  scopes: [],
+  callbackUrl: '',
+};
+
 export async function fetchGithubStatus(
   sessionToken: string | null = null
 ): Promise<GithubStatusResponse> {
-  const res = await fetch('/api/github/status', {
-    credentials: 'include',
-    headers: buildAuthHeaders(sessionToken),
-  });
-  if (!res.ok) {
-    throw new Error('Không thể kiểm tra trạng thái kết nối GitHub.');
+  try {
+    const res = await fetch('/api/github/status', {
+      credentials: 'include',
+      headers: buildAuthHeaders(sessionToken),
+    });
+    if (!res.ok || !isJsonResponse(res)) {
+      return OFFLINE_GITHUB_STATUS;
+    }
+    const data = (await res.json()) as Partial<GithubStatusResponse>;
+    if (typeof data.connected !== 'boolean') {
+      return OFFLINE_GITHUB_STATUS;
+    }
+    return {
+      configured: Boolean(data.configured),
+      connected: data.connected,
+      user: data.user ?? null,
+      scopes: Array.isArray(data.scopes) ? data.scopes : [],
+      callbackUrl: typeof data.callbackUrl === 'string' ? data.callbackUrl : '',
+    };
+  } catch {
+    return OFFLINE_GITHUB_STATUS;
   }
-  return (await res.json()) as GithubStatusResponse;
 }
 
 export async function fetchGithubAuthUrl(): Promise<{
@@ -234,14 +261,18 @@ export async function fetchGithubWorkflowStatus(params: {
   if (params.sha) {
     qs.set('sha', params.sha);
   }
-  const res = await fetch(`/api/github/workflow-status?${qs.toString()}`, {
-    credentials: 'include',
-    headers: buildAuthHeaders(params.sessionToken),
-  });
-  if (!res.ok) {
+  try {
+    const res = await fetch(`/api/github/workflow-status?${qs.toString()}`, {
+      credentials: 'include',
+      headers: buildAuthHeaders(params.sessionToken),
+    });
+    if (!res.ok || !isJsonResponse(res)) {
+      return { found: false };
+    }
+    return (await res.json()) as GithubWorkflowRunStatus;
+  } catch {
     return { found: false };
   }
-  return (await res.json()) as GithubWorkflowRunStatus;
 }
 
 export async function fetchGithubRepoVersion(params: {
@@ -249,14 +280,18 @@ export async function fetchGithubRepoVersion(params: {
   repo: string;
 }): Promise<GithubRepoVersionState | null> {
   const qs = new URLSearchParams({ repo: params.repo });
-  const res = await fetch(`/api/github/repo-version?${qs.toString()}`, {
-    credentials: 'include',
-    headers: buildAuthHeaders(params.sessionToken),
-  });
-  if (!res.ok) {
+  try {
+    const res = await fetch(`/api/github/repo-version?${qs.toString()}`, {
+      credentials: 'include',
+      headers: buildAuthHeaders(params.sessionToken),
+    });
+    if (!res.ok || !isJsonResponse(res)) {
+      return null;
+    }
+    return (await res.json()) as GithubRepoVersionState;
+  } catch {
     return null;
   }
-  return (await res.json()) as GithubRepoVersionState;
 }
 
 function startBackgroundWorkflowPoll(params: {
