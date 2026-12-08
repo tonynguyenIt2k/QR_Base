@@ -1956,19 +1956,20 @@ export default function App() {
             waitingCountdown: signal.startDelayMs > 0,
           });
 
+          const isResume = signal.stepIndex > 0;
           if (stepDrivenByApp) {
             setIsPlaying(true);
             setStatusNote(
               signal.startDelayMs > 0
-                ? `App Android đã bấm Bắt đầu — đang đếm ngược ${(signal.startDelayMs / 1000).toFixed(1)}s để click khớp từng mã QR (${signal.stepIndex + 1}/${signal.totalCycles}).`
-                : `Đang chạy đồng bộ trực tiếp với App Android (${signal.stepIndex + 1}/${signal.totalCycles}).`
+                ? `App Android đã bấm ${isResume ? 'Tiếp tục' : 'Bắt đầu'} — đang đếm ngược ${(signal.startDelayMs / 1000).toFixed(1)}s để click khớp từng mã QR (${signal.stepIndex + 1}/${signal.totalCycles}).`
+                : `Đang ${isResume ? 'tiếp tục chạy' : 'chạy'} đồng bộ trực tiếp với App Android (${signal.stepIndex + 1}/${signal.totalCycles}).`
             );
           } else {
-            // Ultra-fast mode (<450ms): hold QR #1 during Android's countdown, then tick in lockstep
+            // Ultra-fast mode (<450ms): hold target QR during Android's countdown, then tick in lockstep
             setIsPlaying(false);
             const waitMs = Math.max(0, signal.startDelayMs);
             setStatusNote(
-              `App Android đã bấm Bắt đầu tốc độ cao (${signal.intervalMs}ms) — tự chạy cùng sau ${(waitMs / 1000).toFixed(1)}s.`
+              `App Android đã bấm ${isResume ? 'Tiếp tục' : 'Bắt đầu'} tốc độ cao (${signal.intervalMs}ms) — tự chạy cùng từ lượt ${signal.stepIndex + 1}/${signal.totalCycles} sau ${(waitMs / 1000).toFixed(1)}s.`
             );
             remoteFastStartTimerRef.current = window.setTimeout(() => {
               remoteFastStartTimerRef.current = null;
