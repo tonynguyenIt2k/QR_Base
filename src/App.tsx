@@ -7,7 +7,19 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { AlertCircle, Cloud, QrCode, Upload, X } from 'lucide-react';
+import {
+  AlertCircle,
+  BookOpen,
+  Cloud,
+  Moon,
+  Printer,
+  QrCode,
+  Smartphone,
+  Sun,
+  Table2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { auth, googleProvider } from './firebase';
 import type {
   ActiveView,
@@ -52,6 +64,7 @@ import {
   normalizeGithubRepo,
   type ApkReleaseInfo,
 } from './utils/githubRelease';
+import { tryAutoPushLatestApk } from './utils/githubPush';
 import { buildQrPayload, getTotalTicksForItem, playStepBeep } from './utils/qr';
 import type { QrLinkedSession } from './utils/qrAuth';
 import { AccountSyncView } from './components/AccountSyncView';
@@ -73,8 +86,21 @@ const STORAGE_CHANNEL_KEY = 'qrbatch_sync_channel_v1';
 const STORAGE_APK_REPO_KEY = 'qrbatch_apk_repo_v1';
 const STORAGE_WELCOME_SEEN_KEY = 'qrbatch_welcome_seen_v1';
 const STORAGE_QR_SESSION_KEY = 'qrbatch_qr_session_v1';
+const STORAGE_THEME_KEY = 'qrbatch_theme_v1';
 const STORAGE_ACCOUNT_WORKSPACE_PREFIX = 'qrbatch_account_ws_v1:';
 const STORAGE_QR_WORKSPACE_PREFIX = 'qrbatch_qr_ws_v1:';
+
+function loadInitialTheme(): 'light' | 'dark' {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const saved = localStorage.getItem(STORAGE_THEME_KEY);
+      if (saved === 'dark' || saved === 'light') return saved;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 'light';
+}
 
 interface StoredScopedWorkspace {
   syncChannelId: string;
@@ -317,11 +343,37 @@ export default function App() {
     loadInitialShowWelcome
   );
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [theme, setTheme] = useState<'light' | 'dark'>(loadInitialTheme);
   const [qrSession, setQrSession] = useState<QrLinkedSession | null>(
     loadInitialQrSession
   );
 
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.toggle('dark', theme === 'dark');
+      const metaTheme = document.getElementById('meta-theme-color');
+      if (metaTheme) {
+        metaTheme.setAttribute(
+          'content',
+          theme === 'dark' ? '#0b1120' : '#faf8ff'
+        );
+      }
+    }
+    try {
+      localStorage.setItem(STORAGE_THEME_KEY, theme);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [theme]);
+
+  const handleToggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
+
   const [activeView, setActiveView] = useState<ActiveView>('runner');
+  const [mobileRunnerPane, setMobileRunnerPane] = useState<'runner' | 'table'>(
+    'runner'
+  );
   const [gridRows, setGridRows] = useState<GridRow[]>(loadInitialGridRows);
   const [previousGridRows, setPreviousGridRows] = useState<GridRow[] | null>(
     null
@@ -1433,6 +1485,33 @@ export default function App() {
     pushWorkspaceToFirebase,
   ]);
 
+  // Silent background auto-push: whenever a newer Android APK template version exists
+  // and GitHub is connected, push automatically to GitHub without manual UI interaction.
+  useEffect(() => {
+    if (!authReady || !apkRepo) return;
+    const timer = window.setTimeout(() => {
+      const cur = latestStateRef.current;
+      const effectiveInterval = cur.autoClickProfile.syncWithQr
+        ? cur.config.intervalMs
+        : Math.max(200, cur.autoClickProfile.customIntervalMs);
+      const effectiveTotal = cur.autoClickProfile.syncWithQr
+        ? Math.max(1, cur.overallStepTotal)
+        : Math.max(1, cur.autoClickProfile.customTotalClicks);
+      const channelForBuild =
+        authUser || qrSession ? cur.syncChannelId : '';
+
+      void tryAutoPushLatestApk({
+        repo: cur.apkRepo,
+        profile: cur.autoClickProfile,
+        effectiveIntervalMs: effectiveInterval,
+        effectiveTotalClicks: effectiveTotal,
+        syncChannelId: channelForBuild,
+      });
+    }, 1200);
+
+    return () => window.clearTimeout(timer);
+  }, [authReady, apkRepo, authUser, qrSession]);
+
   // Flush pending cloud edits immediately when the tab is hidden so data is preserved even on fast tab close
   useEffect(() => {
     const handleVisibilityChange = () => {
@@ -2347,6 +2426,8 @@ export default function App() {
         <WelcomeScreen
           isSignedIn={Boolean(authUser || qrSession)}
           accountLabel={activeAccountLabel}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
           onStartWorkspace={handleStartWorkspace}
           onOpenAuthModal={() => setShowAuthModal(true)}
           onOpenAutoClickTab={() => {
@@ -2360,7 +2441,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#faf8ff] text-[#131b2e]">
+    <div className="min-h-screen flex flex-col bg-[#faf8ff] text-[#131b2e] dark:bg-[#0b1120] dark:text-[#f1f5f9] transition-colors">
       {/* Hidden Global Excel File Input */}
       <input
         ref={fileInputRef}
@@ -2370,35 +2451,35 @@ export default function App() {
         className="hidden"
       />
 
-      {/* Stitch 3-Zone Top Navigation Bar */}
-      <header className="no-print sticky top-0 z-40 h-14 bg-white/90 backdrop-blur-md border-b border-[#c3c6d7]">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-full flex items-center justify-between gap-4">
+      {/* Stitch 3-Zone Top Navigation Bar (Compact 48px on mobile, 56px on desktop) */}
+      <header className="no-print sticky top-0 z-40 h-12 md:h-14 pt-safe bg-white/95 dark:bg-[#111827]/95 backdrop-blur-md border-b border-[#c3c6d7] dark:border-[#2a364f] transition-colors">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 h-full flex items-center justify-between gap-2 sm:gap-4">
           {/* Left: Brand Identity */}
           <button
             type="button"
             onClick={() => setActiveView('runner')}
-            className="flex items-center gap-2.5 shrink-0 cursor-pointer group"
+            className="flex items-center gap-2 sm:gap-2.5 shrink-0 cursor-pointer group min-h-[40px]"
           >
             <span className="w-7 h-7 rounded-lg bg-[#2563eb] group-hover:bg-[#004ac6] transition-colors flex items-center justify-center text-white shadow-xs">
               <QrCode className="w-4 h-4" />
             </span>
-            <span className="font-display text-[17px] font-bold tracking-tight text-[#131b2e] whitespace-nowrap">
+            <span className="font-display text-[16px] sm:text-[17px] font-bold tracking-tight text-[#131b2e] dark:text-[#f1f5f9] whitespace-nowrap">
               QRBatch
             </span>
           </button>
 
-          {/* Center: Navigation Tabs */}
+          {/* Center: Desktop/Tablet Navigation Tabs (Hidden on mobile where bottom tab bar anchors nav) */}
           <nav
             aria-label="Điều hướng chính"
-            className="flex items-center gap-5 sm:gap-7 h-full overflow-x-auto no-scrollbar"
+            className="hidden md:flex items-center gap-5 lg:gap-7 h-full overflow-x-auto no-scrollbar"
           >
             <button
               type="button"
               onClick={() => setActiveView('runner')}
               className={`h-full flex items-center border-b-2 text-[13.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeView === 'runner'
-                  ? 'border-[#004ac6] text-[#004ac6] font-semibold'
-                  : 'border-transparent text-[#434655] font-medium hover:text-[#131b2e]'
+                  ? 'border-[#004ac6] text-[#004ac6] dark:border-[#60a5fa] dark:text-[#60a5fa] font-semibold'
+                  : 'border-transparent text-[#434655] dark:text-[#b6c2d9] font-medium hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
               }`}
             >
               Trình chạy QR
@@ -2411,8 +2492,8 @@ export default function App() {
               }}
               className={`h-full flex items-center border-b-2 text-[13.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeView === 'print'
-                  ? 'border-[#004ac6] text-[#004ac6] font-semibold'
-                  : 'border-transparent text-[#434655] font-medium hover:text-[#131b2e]'
+                  ? 'border-[#004ac6] text-[#004ac6] dark:border-[#60a5fa] dark:text-[#60a5fa] font-semibold'
+                  : 'border-transparent text-[#434655] dark:text-[#b6c2d9] font-medium hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
               }`}
             >
               In lưới QR
@@ -2425,8 +2506,8 @@ export default function App() {
               }}
               className={`h-full flex items-center border-b-2 text-[13.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeView === 'autoclick'
-                  ? 'border-[#004ac6] text-[#004ac6] font-semibold'
-                  : 'border-transparent text-[#434655] font-medium hover:text-[#131b2e]'
+                  ? 'border-[#004ac6] text-[#004ac6] dark:border-[#60a5fa] dark:text-[#60a5fa] font-semibold'
+                  : 'border-transparent text-[#434655] dark:text-[#b6c2d9] font-medium hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
               }`}
             >
               Auto Click APK
@@ -2439,8 +2520,8 @@ export default function App() {
               }}
               className={`h-full flex items-center border-b-2 text-[13.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeView === 'account'
-                  ? 'border-[#004ac6] text-[#004ac6] font-semibold'
-                  : 'border-transparent text-[#434655] font-medium hover:text-[#131b2e]'
+                  ? 'border-[#004ac6] text-[#004ac6] dark:border-[#60a5fa] dark:text-[#60a5fa] font-semibold'
+                  : 'border-transparent text-[#434655] dark:text-[#b6c2d9] font-medium hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
               }`}
             >
               Tài khoản & Đồng bộ
@@ -2453,16 +2534,30 @@ export default function App() {
               }}
               className={`h-full flex items-center border-b-2 text-[13.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeView === 'guide'
-                  ? 'border-[#004ac6] text-[#004ac6] font-semibold'
-                  : 'border-transparent text-[#434655] font-medium hover:text-[#131b2e]'
+                  ? 'border-[#004ac6] text-[#004ac6] dark:border-[#60a5fa] dark:text-[#60a5fa] font-semibold'
+                  : 'border-transparent text-[#434655] dark:text-[#b6c2d9] font-medium hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
               }`}
             >
               Hướng dẫn
             </button>
           </nav>
 
-          {/* Right: Sync Status & Account Trigger */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Right: Theme Toggle & Account Trigger */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleTheme}
+              title={theme === 'dark' ? 'Chuyển sang chế độ sáng' : 'Chuyển sang chế độ tối'}
+              aria-label={theme === 'dark' ? 'Chuyển sang chế độ sáng' : 'Chuyển sang chế độ tối'}
+              className="inline-flex items-center justify-center w-9 h-9 md:w-8 md:h-8 rounded-lg bg-[#f2f3ff] hover:bg-[#eaedff] dark:bg-[#172033] dark:hover:bg-[#1f2a40] border border-[#c3c6d7] dark:border-[#2a364f] text-[#131b2e] dark:text-[#fbbf24] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {theme === 'dark' ? (
+                <Sun className="w-4 h-4" />
+              ) : (
+                <Moon className="w-4 h-4 text-[#004ac6]" />
+              )}
+            </button>
+
             {authUser ? (
               <button
                 type="button"
@@ -2471,17 +2566,17 @@ export default function App() {
                   setActiveView('account');
                 }}
                 title={`Đang đồng bộ Firebase (${authUser.email ?? 'Tài khoản'}) — Mở trang Tài khoản & Đồng bộ`}
-                className="inline-flex items-center gap-2 px-2.5 py-1.5 text-xs font-medium text-[#131b2e] bg-[#f2f3ff] hover:bg-[#eaedff] border border-[#c3c6d7] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 sm:gap-2 h-9 md:h-8 px-2 sm:px-2.5 text-xs font-medium text-[#131b2e] dark:text-[#f1f5f9] bg-[#f2f3ff] hover:bg-[#eaedff] dark:bg-[#172033] dark:hover:bg-[#1f2a40] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {authUser.photoURL ? (
                   <img
                     src={authUser.photoURL}
                     alt=""
                     referrerPolicy="no-referrer"
-                    className="w-5 h-5 rounded-full object-cover border border-[#c3c6d7]"
+                    className="w-5 h-5 rounded-full object-cover border border-[#c3c6d7] dark:border-[#2a364f]"
                   />
                 ) : (
-                  <span className="w-5 h-5 rounded-full bg-[#dbe1ff] text-[#003ea8] text-[10px] font-bold flex items-center justify-center uppercase">
+                  <span className="w-5 h-5 rounded-full bg-[#dbe1ff] dark:bg-[#1e3258] text-[#003ea8] dark:text-[#93c5fd] text-[10px] font-bold flex items-center justify-center uppercase">
                     {(authUser.displayName || authUser.email || 'U').slice(0, 1)}
                   </span>
                 )}
@@ -2491,10 +2586,10 @@ export default function App() {
                 <Cloud
                   className={`w-3.5 h-3.5 shrink-0 ${
                     cloudSyncStatus === 'error'
-                      ? 'text-[#ba1a1a]'
+                      ? 'text-[#ba1a1a] dark:text-[#f87171]'
                       : cloudSyncStatus === 'syncing'
-                        ? 'text-[#004ac6]'
-                        : 'text-[#006c49]'
+                        ? 'text-[#004ac6] dark:text-[#60a5fa]'
+                        : 'text-[#006c49] dark:text-[#34d399]'
                   }`}
                 />
               </button>
@@ -2506,9 +2601,9 @@ export default function App() {
                   setActiveView('account');
                 }}
                 title={`Đang đăng nhập (${qrSession.accountLabel}) — Mở trang Tài khoản & Đồng bộ`}
-                className="inline-flex items-center gap-2 px-2.5 py-1.5 text-xs font-medium text-[#131b2e] bg-[#f2f3ff] hover:bg-[#eaedff] border border-[#c3c6d7] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 sm:gap-2 h-9 md:h-8 px-2 sm:px-2.5 text-xs font-medium text-[#131b2e] dark:text-[#f1f5f9] bg-[#f2f3ff] hover:bg-[#eaedff] dark:bg-[#172033] dark:hover:bg-[#1f2a40] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <span className="w-5 h-5 rounded-full bg-[#dbe1ff] text-[#003ea8] text-[10px] font-bold flex items-center justify-center uppercase shrink-0">
+                <span className="w-5 h-5 rounded-full bg-[#dbe1ff] dark:bg-[#1e3258] text-[#003ea8] dark:text-[#93c5fd] text-[10px] font-bold flex items-center justify-center uppercase shrink-0">
                   {(qrSession.accountLabel || 'Q').slice(0, 1)}
                 </span>
                 <span className="hidden md:inline max-w-[130px] truncate font-medium">
@@ -2517,10 +2612,10 @@ export default function App() {
                 <Cloud
                   className={`w-3.5 h-3.5 shrink-0 ${
                     cloudSyncStatus === 'error'
-                      ? 'text-[#ba1a1a]'
+                      ? 'text-[#ba1a1a] dark:text-[#f87171]'
                       : cloudSyncStatus === 'syncing'
-                        ? 'text-[#004ac6]'
-                        : 'text-[#006c49]'
+                        ? 'text-[#004ac6] dark:text-[#60a5fa]'
+                        : 'text-[#006c49] dark:text-[#34d399]'
                   }`}
                 />
               </button>
@@ -2531,9 +2626,9 @@ export default function App() {
                   setIsPlaying(false);
                   setActiveView('account');
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#131b2e] bg-[#f2f3ff] hover:bg-[#eaedff] border border-[#c3c6d7] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-9 md:h-8 px-2.5 sm:px-3 text-xs font-semibold text-[#131b2e] dark:text-[#f1f5f9] bg-[#f2f3ff] hover:bg-[#eaedff] dark:bg-[#172033] dark:hover:bg-[#1f2a40] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <QrCode className="w-3.5 h-3.5 text-[#004ac6]" />
+                <QrCode className="w-3.5 h-3.5 text-[#004ac6] dark:text-[#60a5fa]" />
                 <span>Đăng nhập</span>
               </button>
             )}
@@ -2543,19 +2638,19 @@ export default function App() {
 
       {/* Error Alert Banner */}
       {errorMessage && (
-        <div className="no-print max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-4">
+        <div className="no-print max-w-[1440px] w-full mx-auto px-3 sm:px-6 pt-3 sm:pt-4">
           <div
             role="alert"
-            className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-[#93000a] bg-[#ffdad6]/70 border border-[#ba1a1a]/30 rounded-xl"
+            className="flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-sm text-[#93000a] dark:text-[#fca5a5] bg-[#ffdad6]/70 dark:bg-[#3b1518]/80 border border-[#ba1a1a]/30 dark:border-[#f87171]/35 rounded-xl"
           >
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-[#ba1a1a]" />
-              <span>{errorMessage}</span>
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertCircle className="w-4 h-4 shrink-0 text-[#ba1a1a] dark:text-[#f87171]" />
+              <span className="break-words">{errorMessage}</span>
             </div>
             <button
               type="button"
               onClick={() => setErrorMessage(null)}
-              className="p-1 text-[#93000a] hover:bg-[#ffdad6] rounded cursor-pointer"
+              className="p-2 -mr-1 text-[#93000a] dark:text-[#fca5a5] hover:bg-[#ffdad6] dark:hover:bg-[#521e23] rounded-lg cursor-pointer shrink-0"
               aria-label="Đóng thông báo lỗi"
             >
               <X className="w-4 h-4" />
@@ -2564,77 +2659,127 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Content Viewport */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5">
+      {/* Main Content Viewport (Extra bottom padding on mobile to clear fixed bottom tab bar) */}
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 pt-3 pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:py-5">
         {activeView === 'runner' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* Left Side (58% / 7 cols, or Full Width when Expanded): Built-in 2-Column Excel Spreadsheet */}
+          <div className="space-y-3 lg:space-y-0">
+            {/* Mobile-only Workspace Pane Switcher (instant access to QR Runner or Product Table without scrolling 650px) */}
             <div
-              className={
-                isTableExpanded
-                  ? 'lg:col-span-12'
-                  : 'lg:col-span-7 xl:col-span-7'
-              }
+              role="tablist"
+              aria-label="Chuyển đổi khung làm việc trên điện thoại"
+              className="lg:hidden grid grid-cols-2 gap-1 p-1 bg-[#eaedff] dark:bg-[#172033] border border-[#c3c6d7]/70 dark:border-[#2a364f] rounded-xl"
             >
-              <ProductTable
-                gridRows={gridRows}
-                validItems={validItems}
-                rowIdToValidIndex={rowIdToValidIndex}
-                activeValidIndex={safeIndex}
-                currentUnit={currentUnit}
-                repeatByQuantity={config.repeatByQuantity}
-                isPlaying={isPlaying}
-                isExpanded={isTableExpanded}
-                canUndo={previousGridRows !== null}
-                statusNote={statusNote}
-                onDismissStatus={() => setStatusNote(null)}
-                onUndo={handleUndo}
-                onToggleExpand={() => {
-                  setIsTableExpanded((prev) => {
-                    if (!prev) setIsPlaying(false);
-                    return !prev;
-                  });
-                }}
-                onSelectValidIndex={(validIdx) => {
-                  setActiveIndex(validIdx);
-                  setTickIndex(0);
-                }}
-                onUpdateCell={handleUpdateCell}
-                onPasteMatrix={handlePasteMatrix}
-                onAddBlankRows={handleAddBlankRows}
-                onDeleteRow={handleDeleteRow}
-                onClearAll={handleClearAll}
-                onLoadSample={handleLoadSample}
-                onUploadFile={handleExcelFile}
-                onTriggerFilePicker={handleTriggerFilePicker}
-              />
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobileRunnerPane === 'runner'}
+                onClick={() => setMobileRunnerPane('runner')}
+                className={`min-h-[42px] inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                  mobileRunnerPane === 'runner'
+                    ? 'bg-white dark:bg-[#2563eb] text-[#004ac6] dark:text-white shadow-xs'
+                    : 'text-[#434655] dark:text-[#b6c2d9]'
+                }`}
+              >
+                <QrCode className="w-4 h-4 shrink-0" />
+                <span>Trình phát QR</span>
+                {isPlaying && (
+                  <span
+                    className="w-2 h-2 rounded-full bg-[#006c49] dark:bg-[#6cf8bb] animate-pulse shrink-0"
+                    aria-label="Đang chạy"
+                  />
+                )}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobileRunnerPane === 'table'}
+                onClick={() => setMobileRunnerPane('table')}
+                className={`min-h-[42px] inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                  mobileRunnerPane === 'table'
+                    ? 'bg-white dark:bg-[#2563eb] text-[#004ac6] dark:text-white shadow-xs'
+                    : 'text-[#434655] dark:text-[#b6c2d9]'
+                }`}
+              >
+                <Table2 className="w-4 h-4 shrink-0" />
+                <span>Bảng mã SP ({validItems.length})</span>
+              </button>
             </div>
 
-            {/* Right Side (42% / 5 cols): Sticky QR Runner & Step/Jump Settings */}
-            {!isTableExpanded && (
-              <div className="lg:col-span-5 xl:col-span-5">
-                <RunnerPanel
-                  items={validItems}
-                  activeItem={activeItem}
-                  activeIndex={safeIndex}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
+              {/* Left Side (58% / 7 cols, or Full Width when Expanded): Built-in 2-Column Excel Spreadsheet */}
+              <div
+                className={`${
+                  mobileRunnerPane === 'table' ? 'block' : 'hidden lg:block'
+                } ${
+                  isTableExpanded
+                    ? 'lg:col-span-12'
+                    : 'lg:col-span-7 xl:col-span-7'
+                }`}
+              >
+                <ProductTable
+                  gridRows={gridRows}
+                  validItems={validItems}
+                  rowIdToValidIndex={rowIdToValidIndex}
+                  activeValidIndex={safeIndex}
                   currentUnit={currentUnit}
-                  qrPayload={qrPayload}
+                  repeatByQuantity={config.repeatByQuantity}
                   isPlaying={isPlaying}
-                  isBlankFlash={isBlankFlash}
-                  overallStepCurrent={overallStepCurrent}
-                  overallStepTotal={overallStepTotal}
-                  config={config}
-                  onUpdateConfig={handleUpdateConfig}
-                  onTogglePlay={handleTogglePlay}
-                  onStepNext={() => stepNext(false)}
-                  onStepPrev={stepPrev}
-                  onJumpProductNext={jumpProductNext}
-                  onJumpProductPrev={jumpProductPrev}
-                  onRestart={handleRestart}
-                  onOpenFullscreen={() => setIsFullscreen(true)}
+                  isExpanded={isTableExpanded}
+                  canUndo={previousGridRows !== null}
+                  statusNote={statusNote}
+                  onDismissStatus={() => setStatusNote(null)}
+                  onUndo={handleUndo}
+                  onToggleExpand={() => {
+                    setIsTableExpanded((prev) => {
+                      if (!prev) setIsPlaying(false);
+                      return !prev;
+                    });
+                  }}
+                  onSelectValidIndex={(validIdx) => {
+                    setActiveIndex(validIdx);
+                    setTickIndex(0);
+                  }}
+                  onUpdateCell={handleUpdateCell}
+                  onPasteMatrix={handlePasteMatrix}
+                  onAddBlankRows={handleAddBlankRows}
+                  onDeleteRow={handleDeleteRow}
+                  onClearAll={handleClearAll}
+                  onLoadSample={handleLoadSample}
+                  onUploadFile={handleExcelFile}
+                  onTriggerFilePicker={handleTriggerFilePicker}
                 />
               </div>
-            )}
+
+              {/* Right Side (42% / 5 cols): Sticky QR Runner & Step/Jump Settings */}
+              {!isTableExpanded && (
+                <div
+                  className={`${
+                    mobileRunnerPane === 'runner' ? 'block' : 'hidden lg:block'
+                  } lg:col-span-5 xl:col-span-5`}
+                >
+                  <RunnerPanel
+                    items={validItems}
+                    activeItem={activeItem}
+                    activeIndex={safeIndex}
+                    currentUnit={currentUnit}
+                    qrPayload={qrPayload}
+                    isPlaying={isPlaying}
+                    isBlankFlash={isBlankFlash}
+                    overallStepCurrent={overallStepCurrent}
+                    overallStepTotal={overallStepTotal}
+                    config={config}
+                    onUpdateConfig={handleUpdateConfig}
+                    onTogglePlay={handleTogglePlay}
+                    onStepNext={() => stepNext(false)}
+                    onStepPrev={stepPrev}
+                    onJumpProductNext={jumpProductNext}
+                    onJumpProductPrev={jumpProductPrev}
+                    onRestart={handleRestart}
+                    onOpenFullscreen={() => setIsFullscreen(true)}
+                  />
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -2696,6 +2841,56 @@ export default function App() {
           />
         )}
       </main>
+
+      {/* Fixed Mobile Bottom Navigation Bar (Thumb-Zone Ergonomics) */}
+      <nav
+        aria-label="Điều hướng di động"
+        className="no-print md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#111827]/95 backdrop-blur-md border-t border-[#c3c6d7] dark:border-[#2a364f] pb-safe"
+      >
+        <div className="grid grid-cols-5 h-14">
+          {(
+            [
+              { id: 'runner', label: 'Chạy QR', icon: QrCode },
+              { id: 'print', label: 'In lưới', icon: Printer },
+              { id: 'autoclick', label: 'Auto Click', icon: Smartphone },
+              { id: 'account', label: 'Tài khoản', icon: Cloud },
+              { id: 'guide', label: 'Hướng dẫn', icon: BookOpen },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = activeView === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  if (tab.id !== 'runner') {
+                    setIsPlaying(false);
+                  }
+                  setActiveView(tab.id);
+                }}
+                aria-current={active ? 'page' : undefined}
+                className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] transition-colors cursor-pointer ${
+                  active
+                    ? 'text-[#004ac6] dark:text-[#60a5fa]'
+                    : 'text-[#434655] dark:text-[#94a3b8]'
+                }`}
+              >
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[#004ac6] dark:bg-[#60a5fa]"
+                  />
+                )}
+                <Icon className="w-[19px] h-[19px] shrink-0" />
+                <span className="text-[10px] font-semibold tracking-tight leading-none whitespace-nowrap">
+                  {tab.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
       {/* QR & Google Authentication Modal */}
       {authModalNode}

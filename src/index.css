@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
@@ -33,8 +34,17 @@
     font-family: var(--font-sans);
     background-color: #faf8ff;
     color: #131b2e;
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: #0b1120;
+    color: #f1f5f9;
+    color-scheme: dark;
   }
 
   h1,
@@ -42,6 +52,13 @@
   h3,
   .font-display {
     font-family: var(--font-display);
+  }
+
+  button,
+  a,
+  select,
+  input[type="range"] {
+    touch-action: manipulation;
   }
 
   button,
@@ -56,6 +73,25 @@
   }
 }
 
+/* Mobile safe-area utilities for notch & home indicator */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* Hide scrollbars cleanly on horizontal mobile strips */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Precision Coordinate Grid for Auto Click APK Phone Canvas */
 .coord-grid {
   background-color: #f2f3ff;
@@ -63,6 +99,13 @@
     linear-gradient(to right, rgba(115, 118, 134, 0.14) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(115, 118, 134, 0.14) 1px, transparent 1px);
   background-size: 20px 20px;
+}
+
+.dark .coord-grid {
+  background-color: #0f172a;
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.14) 1px, transparent 1px);
 }
 
 /* Custom sleek range slider for Stitch precision controls */
@@ -111,7 +154,54 @@ input[type="range"].precision-slider::-moz-range-thumb {
   box-shadow: 0 1px 4px rgba(0, 74, 198, 0.35);
 }
 
+@media (pointer: coarse) {
+  input[type="range"].precision-slider {
+    min-height: 36px;
+  }
+
+  input[type="range"].precision-slider::-webkit-slider-runnable-track {
+    height: 6px;
+  }
+
+  input[type="range"].precision-slider::-webkit-slider-thumb {
+    height: 22px;
+    width: 22px;
+    margin-top: -8px;
+  }
+
+  input[type="range"].precision-slider::-moz-range-track {
+    height: 6px;
+  }
+
+  input[type="range"].precision-slider::-moz-range-thumb {
+    height: 22px;
+    width: 22px;
+  }
+}
+
+.dark input[type="range"].precision-slider::-webkit-slider-runnable-track {
+  background: #2a364f;
+}
+
+.dark input[type="range"].precision-slider::-webkit-slider-thumb {
+  background: #3b82f6;
+  border-color: #0b1120;
+}
+
+.dark input[type="range"].precision-slider::-moz-range-track {
+  background: #2a364f;
+}
+
+.dark input[type="range"].precision-slider::-moz-range-thumb {
+  background: #3b82f6;
+  border-color: #0b1120;
+}
+
 /* Refined thin scrollbar for spreadsheet & tables */
+.table-scroll {
+  -webkit-overflow-scrolling: touch;
+}
+
 .table-scroll::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -128,6 +218,14 @@ input[type="range"].precision-slider::-moz-range-thumb {
 
 .table-scroll::-webkit-scrollbar-thumb:hover {
   background: #737686;
+}
+
+.dark .table-scroll::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
+.dark .table-scroll::-webkit-scrollbar-thumb:hover {
+  background: #475569;
 }
 
 @media print {

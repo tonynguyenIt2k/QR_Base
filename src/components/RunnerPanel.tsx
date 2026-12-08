@@ -83,71 +83,74 @@ export function RunnerPanel({
   };
 
   return (
-    <section className="bg-white rounded-xl border border-[#c3c6d7] shadow-[0_1px_2px_rgba(19,27,46,0.04)] flex flex-col lg:h-[calc(100vh-100px)] lg:sticky lg:top-[76px] overflow-hidden">
+    <section className="bg-white dark:bg-[#111827] rounded-xl border border-[#c3c6d7] dark:border-[#2a364f] shadow-[0_1px_2px_rgba(19,27,46,0.04)] dark:shadow-none flex flex-col lg:h-[calc(100vh-100px)] lg:sticky lg:top-[76px] overflow-hidden">
       {/* Top Progress Hairline */}
-      <div className="h-1 w-full bg-[#eaedff] overflow-hidden shrink-0">
+      <div className="h-1 w-full bg-[#eaedff] dark:bg-[#1f2a40] overflow-hidden shrink-0">
         <div
-          className="h-full bg-[#2563eb] origin-left transition-transform duration-150 ease-out"
+          className="h-full bg-[#2563eb] dark:bg-[#3b82f6] origin-left transition-transform duration-150 ease-out"
           style={{ transform: `scaleX(${overallRatio})` }}
         />
       </div>
 
       {/* Card Header */}
-      <div className="px-5 py-3.5 border-b border-[#c3c6d7]/80 flex items-center justify-between gap-3 bg-white shrink-0">
+      <div className="px-3.5 sm:px-5 py-3 sm:py-3.5 border-b border-[#c3c6d7]/80 dark:border-[#2a364f] flex items-center justify-between gap-2 sm:gap-3 bg-white dark:bg-[#111827] shrink-0">
         <div className="min-w-0">
-          <h2 className="font-display text-[15px] font-bold text-[#131b2e]">
+          <h2 className="font-display text-[15px] font-bold text-[#131b2e] dark:text-[#f1f5f9] truncate">
             Trình phát mã QR
           </h2>
-          <div className="flex items-center gap-2 text-xs text-[#434655] mt-0.5 tabular-nums">
+          <div className="flex items-center gap-1.5 sm:gap-2 text-xs text-[#434655] dark:text-[#b6c2d9] mt-0.5 tabular-nums">
             <span
               className={
                 isPlaying
-                  ? 'text-[#006c49] font-semibold'
-                  : 'text-[#434655] font-medium'
+                  ? 'text-[#006c49] dark:text-[#6ee7b7] font-semibold'
+                  : 'text-[#434655] dark:text-[#b6c2d9] font-medium'
               }
             >
-              {isPlaying ? 'Đang tự động chạy' : 'Đang tạm dừng'}
+              {isPlaying ? 'Đang chạy' : 'Tạm dừng'}
             </span>
-            <span aria-hidden="true" className="text-[#c3c6d7]">·</span>
+            <span aria-hidden="true" className="text-[#c3c6d7] dark:text-[#334155]">·</span>
             <span className="font-mono">
               {overallStepCurrent}/{overallStepTotal}
             </span>
-            <span aria-hidden="true" className="text-[#c3c6d7]">·</span>
+            <span aria-hidden="true" className="text-[#c3c6d7] dark:text-[#334155]">·</span>
             <span className="font-mono">{(config.intervalMs / 1000).toFixed(1)}s</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             disabled={!hasItems}
             onClick={handleDownloadCurrent}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#434655] hover:text-[#131b2e] hover:bg-[#f2f3ff] disabled:opacity-40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-9 sm:h-8 px-2.5 text-xs font-medium text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9] hover:bg-[#f2f3ff] dark:hover:bg-[#172033] disabled:opacity-40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             title="Tải ảnh PNG mã QR hiện tại"
+            aria-label="Tải ảnh PNG mã QR hiện tại"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>PNG</span>
+            <Download className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+            <span className="hidden sm:inline">PNG</span>
           </button>
           <button
             type="button"
             disabled={!hasItems}
             onClick={onOpenFullscreen}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#131b2e] bg-[#f2f3ff] hover:bg-[#eaedff] border border-[#c3c6d7] disabled:opacity-40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-9 sm:h-8 px-2.5 text-xs font-medium text-[#131b2e] dark:text-[#f1f5f9] bg-[#f2f3ff] dark:bg-[#172033] hover:bg-[#eaedff] dark:hover:bg-[#1f2a40] border border-[#c3c6d7] dark:border-[#2a364f] disabled:opacity-40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             title="Mở chế độ quét toàn màn hình (Phím F)"
           >
-            <Maximize2 className="w-3.5 h-3.5 text-[#004ac6]" />
-            <span>Toàn màn hình</span>
+            <Maximize2 className="w-3.5 h-3.5 text-[#004ac6] dark:text-[#60a5fa]" />
+            <span className="sm:hidden">Phóng to</span>
+            <span className="hidden sm:inline">Toàn màn hình</span>
           </button>
         </div>
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto table-scroll divide-y divide-[#c3c6d7]/80">
+      <div className="flex-1 overflow-y-auto table-scroll divide-y divide-[#c3c6d7]/80 dark:divide-[#2a364f]">
         {/* 1. QR Hero Stage */}
-        <div className="p-5 bg-[#f2f3ff]/55 flex flex-col items-center">
+        <div className="p-3.5 sm:p-5 bg-[#f2f3ff]/55 dark:bg-[#0f172a]/70 flex flex-col items-center">
           {hasItems && activeItem ? (
             <>
-              <div className="p-3 bg-white border border-[#c3c6d7] rounded-xl shadow-[0_2px_10px_rgba(19,27,46,0.05)]">
+              {/* QR Canvas always stays pure white for scanner reliability */}
+              <div className="max-w-full p-2.5 sm:p-3 bg-white border border-[#c3c6d7] dark:border-[#334155] rounded-xl shadow-[0_2px_10px_rgba(19,27,46,0.05)] dark:shadow-[0_6px_24px_rgba(0,0,0,0.45)]">
                 <QrCanvas
                   value={qrPayload}
                   size={Math.min(config.qrSize, 260)}
@@ -157,28 +160,28 @@ export function RunnerPanel({
               </div>
 
               {/* Active Product Readout */}
-              <div className="mt-4 text-center w-full max-w-sm">
-                <div className="font-mono text-2xl font-bold tracking-tight text-[#131b2e] break-all">
+              <div className="mt-3.5 sm:mt-4 text-center w-full max-w-sm">
+                <div className="font-mono text-xl sm:text-2xl font-bold tracking-tight text-[#131b2e] dark:text-[#f1f5f9] break-all">
                   {activeItem.code}
                 </div>
                 {activeItem.name && (
-                  <p className="text-xs text-[#434655] mt-0.5 truncate">
+                  <p className="text-xs text-[#434655] dark:text-[#b6c2d9] mt-0.5 truncate">
                     {activeItem.name}
                   </p>
                 )}
 
-                <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-xs text-[#434655] tabular-nums">
+                <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-xs text-[#434655] dark:text-[#b6c2d9] tabular-nums">
                   <span>
                     Dòng{' '}
-                    <strong className="font-mono text-[#131b2e]">
+                    <strong className="font-mono text-[#131b2e] dark:text-[#f1f5f9]">
                       {activeIndex + 1}
                     </strong>
                     /{items.length}
                   </span>
-                  <span aria-hidden="true" className="text-[#c3c6d7]">·</span>
+                  <span aria-hidden="true" className="text-[#c3c6d7] dark:text-[#334155]">·</span>
                   <span>
                     Số lượng:{' '}
-                    <strong className="font-mono text-[#004ac6]">
+                    <strong className="font-mono text-[#004ac6] dark:text-[#60a5fa]">
                       {config.repeatByQuantity
                         ? `${displayUnit}/${itemQty}`
                         : `${itemQty}`}
@@ -186,8 +189,8 @@ export function RunnerPanel({
                   </span>
                   {qrPayload !== activeItem.code && (
                     <>
-                      <span aria-hidden="true" className="text-[#c3c6d7]">·</span>
-                      <span className="font-mono text-[#434655] truncate max-w-[180px]">
+                      <span aria-hidden="true" className="text-[#c3c6d7] dark:text-[#334155]">·</span>
+                      <span className="font-mono text-[#434655] dark:text-[#b6c2d9] truncate max-w-[180px]">
                         QR: {qrPayload}
                       </span>
                     </>
@@ -196,23 +199,23 @@ export function RunnerPanel({
               </div>
             </>
           ) : (
-            <div className="w-52 h-52 rounded-xl border border-dashed border-[#c3c6d7] bg-white flex flex-col items-center justify-center text-center px-5">
-              <p className="text-sm font-semibold text-[#131b2e]">
+            <div className="w-52 h-52 rounded-xl border border-dashed border-[#c3c6d7] dark:border-[#2a364f] bg-white dark:bg-[#111827] flex flex-col items-center justify-center text-center px-5">
+              <p className="text-sm font-semibold text-[#131b2e] dark:text-[#f1f5f9]">
                 Chưa có mã QR
               </p>
-              <p className="text-xs text-[#434655] mt-1">
+              <p className="text-xs text-[#434655] dark:text-[#b6c2d9] mt-1">
                 Nhập file Excel hoặc gõ mã vào bảng bên trái để phát mã QR.
               </p>
             </div>
           )}
 
-          {/* Media Transport Controls */}
-          <div className="mt-5 w-full flex flex-wrap items-center justify-center gap-1.5">
+          {/* Media Transport Controls (44px touch hitboxes on mobile) */}
+          <div className="mt-4 sm:mt-5 w-full flex flex-wrap items-center justify-center gap-2 sm:gap-1.5">
             <button
               type="button"
               disabled={!hasItems}
               onClick={onRestart}
-              className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-[#c3c6d7] bg-white text-[#434655] hover:text-[#131b2e] hover:bg-[#eaedff] disabled:opacity-40 transition-colors cursor-pointer"
+              className="h-11 w-11 sm:h-9 sm:w-9 inline-flex items-center justify-center rounded-xl sm:rounded-lg border border-[#c3c6d7] dark:border-[#2a364f] bg-white dark:bg-[#172033] text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9] hover:bg-[#eaedff] dark:hover:bg-[#1f2a40] disabled:opacity-40 transition-colors cursor-pointer"
               title="Chạy lại từ đầu (Phím R)"
               aria-label="Chạy lại từ đầu"
             >
@@ -223,7 +226,7 @@ export function RunnerPanel({
               type="button"
               disabled={!hasItems}
               onClick={onJumpProductPrev}
-              className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-[#c3c6d7] bg-white text-[#434655] hover:text-[#131b2e] hover:bg-[#eaedff] disabled:opacity-40 transition-colors cursor-pointer"
+              className="h-11 w-11 sm:h-9 sm:w-9 inline-flex items-center justify-center rounded-xl sm:rounded-lg border border-[#c3c6d7] dark:border-[#2a364f] bg-white dark:bg-[#172033] text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9] hover:bg-[#eaedff] dark:hover:bg-[#1f2a40] disabled:opacity-40 transition-colors cursor-pointer"
               title={`Lùi ${config.rowStep} dòng sản phẩm`}
               aria-label="Sản phẩm trước"
             >
@@ -234,7 +237,7 @@ export function RunnerPanel({
               type="button"
               disabled={!hasItems}
               onClick={onStepPrev}
-              className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-[#c3c6d7] bg-white text-[#131b2e] hover:bg-[#eaedff] disabled:opacity-40 transition-colors cursor-pointer"
+              className="h-11 w-11 sm:h-9 sm:w-9 inline-flex items-center justify-center rounded-xl sm:rounded-lg border border-[#c3c6d7] dark:border-[#2a364f] bg-white dark:bg-[#172033] text-[#131b2e] dark:text-[#f1f5f9] hover:bg-[#eaedff] dark:hover:bg-[#1f2a40] disabled:opacity-40 transition-colors cursor-pointer"
               title="Bước trước (Phím ←)"
               aria-label="Bước trước"
             >
@@ -245,10 +248,10 @@ export function RunnerPanel({
               type="button"
               disabled={!hasItems}
               onClick={onTogglePlay}
-              className={`h-9 px-5 inline-flex items-center justify-center gap-2 rounded-lg text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 disabled:opacity-40 shadow-xs cursor-pointer ${
+              className={`h-11 sm:h-9 px-5 inline-flex items-center justify-center gap-2 rounded-xl sm:rounded-lg text-sm sm:text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 disabled:opacity-40 shadow-xs cursor-pointer ${
                 isPlaying
-                  ? 'bg-[#996100] hover:bg-[#784b00]'
-                  : 'bg-[#2563eb] hover:bg-[#004ac6]'
+                  ? 'bg-[#996100] hover:bg-[#784b00] dark:bg-[#b45309] dark:hover:bg-[#92400e]'
+                  : 'bg-[#2563eb] hover:bg-[#004ac6] dark:bg-[#3b82f6] dark:hover:bg-[#2563eb]'
               }`}
               title="Bắt đầu / Tạm dừng (Phím Space)"
             >
@@ -269,7 +272,7 @@ export function RunnerPanel({
               type="button"
               disabled={!hasItems}
               onClick={onStepNext}
-              className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-[#c3c6d7] bg-white text-[#131b2e] hover:bg-[#eaedff] disabled:opacity-40 transition-colors cursor-pointer"
+              className="h-11 w-11 sm:h-9 sm:w-9 inline-flex items-center justify-center rounded-xl sm:rounded-lg border border-[#c3c6d7] dark:border-[#2a364f] bg-white dark:bg-[#172033] text-[#131b2e] dark:text-[#f1f5f9] hover:bg-[#eaedff] dark:hover:bg-[#1f2a40] disabled:opacity-40 transition-colors cursor-pointer"
               title="Bước kế tiếp (Phím →)"
               aria-label="Bước kế tiếp"
             >
@@ -280,7 +283,7 @@ export function RunnerPanel({
               type="button"
               disabled={!hasItems}
               onClick={onJumpProductNext}
-              className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-[#c3c6d7] bg-white text-[#434655] hover:text-[#131b2e] hover:bg-[#eaedff] disabled:opacity-40 transition-colors cursor-pointer"
+              className="h-11 w-11 sm:h-9 sm:w-9 inline-flex items-center justify-center rounded-xl sm:rounded-lg border border-[#c3c6d7] dark:border-[#2a364f] bg-white dark:bg-[#172033] text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9] hover:bg-[#eaedff] dark:hover:bg-[#1f2a40] disabled:opacity-40 transition-colors cursor-pointer"
               title={`Nhảy tới ${config.rowStep} dòng sản phẩm`}
               aria-label="Sản phẩm kế tiếp"
             >
@@ -292,10 +295,10 @@ export function RunnerPanel({
               onClick={() =>
                 onUpdateConfig({ beepEnabled: !config.beepEnabled })
               }
-              className={`h-9 w-9 inline-flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+              className={`h-11 w-11 sm:h-9 sm:w-9 inline-flex items-center justify-center rounded-xl sm:rounded-lg border transition-colors cursor-pointer ${
                 config.beepEnabled
-                  ? 'border-[#004ac6]/40 bg-[#dbe1ff] text-[#003ea8]'
-                  : 'border-[#c3c6d7] bg-white text-[#737686] hover:text-[#131b2e]'
+                  ? 'border-[#004ac6]/40 dark:border-[#60a5fa]/45 bg-[#dbe1ff] dark:bg-[#1e3258] text-[#003ea8] dark:text-[#93c5fd]'
+                  : 'border-[#c3c6d7] dark:border-[#2a364f] bg-white dark:bg-[#172033] text-[#737686] dark:text-[#8494b2] hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
               }`}
               title={
                 config.beepEnabled
@@ -314,10 +317,10 @@ export function RunnerPanel({
             <button
               type="button"
               onClick={() => onUpdateConfig({ loop: !config.loop })}
-              className={`h-9 w-9 inline-flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+              className={`h-11 w-11 sm:h-9 sm:w-9 inline-flex items-center justify-center rounded-xl sm:rounded-lg border transition-colors cursor-pointer ${
                 config.loop
-                  ? 'border-[#004ac6]/40 bg-[#dbe1ff] text-[#003ea8]'
-                  : 'border-[#c3c6d7] bg-white text-[#737686] hover:text-[#131b2e]'
+                  ? 'border-[#004ac6]/40 dark:border-[#60a5fa]/45 bg-[#dbe1ff] dark:bg-[#1e3258] text-[#003ea8] dark:text-[#93c5fd]'
+                  : 'border-[#c3c6d7] dark:border-[#2a364f] bg-white dark:bg-[#172033] text-[#737686] dark:text-[#8494b2] hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
               }`}
               title={
                 config.loop
@@ -332,12 +335,12 @@ export function RunnerPanel({
         </div>
 
         {/* 2. Playback & Step Configuration */}
-        <div className="p-5 space-y-4 bg-white">
+        <div className="p-3.5 sm:p-5 space-y-4 bg-white dark:bg-[#111827]">
           <div className="flex items-baseline justify-between gap-2">
-            <h3 className="font-display text-sm font-bold text-[#131b2e]">
+            <h3 className="font-display text-sm font-bold text-[#131b2e] dark:text-[#f1f5f9]">
               Cấu hình phát & bước nhảy
             </h3>
-            <span className="text-[11px] text-[#737686] font-mono">
+            <span className="hidden sm:inline text-[11px] text-[#737686] dark:text-[#8494b2] font-mono">
               Space · ←/→ · F
             </span>
           </div>
@@ -347,7 +350,7 @@ export function RunnerPanel({
             <div className="flex items-center justify-between gap-3">
               <label
                 htmlFor="interval-seconds"
-                className="text-xs font-medium text-[#434655]"
+                className="text-xs font-medium text-[#434655] dark:text-[#b6c2d9]"
               >
                 Thời gian giữ mỗi mã
               </label>
@@ -355,6 +358,7 @@ export function RunnerPanel({
                 <input
                   id="interval-seconds"
                   type="number"
+                  inputMode="decimal"
                   step={0.1}
                   min={0.2}
                   max={30}
@@ -368,9 +372,9 @@ export function RunnerPanel({
                       onUpdateConfig({ intervalMs: clampedMs });
                     }
                   }}
-                  className="w-18 h-8 px-2 text-right font-mono text-xs font-semibold tabular-nums bg-[#f2f3ff] border border-[#c3c6d7] rounded-lg text-[#131b2e] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563eb]/20 focus:border-[#004ac6]"
+                  className="w-20 sm:w-18 h-10 sm:h-8 px-2 text-right font-mono text-base sm:text-xs font-semibold tabular-nums bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg text-[#131b2e] dark:text-[#f1f5f9] focus:bg-white dark:focus:bg-[#1c2740] focus:outline-none focus:ring-2 focus:ring-[#2563eb]/20 focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                 />
-                <span className="text-xs text-[#737686] font-mono">giây</span>
+                <span className="text-xs text-[#737686] dark:text-[#8494b2] font-mono">giây</span>
               </div>
             </div>
 
@@ -385,18 +389,18 @@ export function RunnerPanel({
                   onUpdateConfig({ intervalMs: Number(e.target.value) })
                 }
                 aria-label="Thanh trượt tốc độ chuyển QR"
-                className="precision-slider flex-1 min-w-[120px]"
+                className="precision-slider flex-1 min-w-[140px]"
               />
-              <div className="flex items-center gap-0.5 p-0.5 bg-[#eaedff] rounded-lg">
+              <div className="w-full sm:w-auto grid grid-cols-5 sm:flex items-center gap-0.5 p-0.5 bg-[#eaedff] dark:bg-[#172033] rounded-lg">
                 {SPEED_PRESETS.map((ms) => (
                   <button
                     key={ms}
                     type="button"
                     onClick={() => onUpdateConfig({ intervalMs: ms })}
-                    className={`px-2 py-1 text-[11px] font-mono tabular-nums rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`min-h-[34px] sm:min-h-0 px-2 py-1 text-[11px] font-mono tabular-nums rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       config.intervalMs === ms
-                        ? 'bg-white text-[#004ac6] font-semibold shadow-xs'
-                        : 'text-[#434655] hover:text-[#131b2e]'
+                        ? 'bg-white dark:bg-[#2563eb] text-[#004ac6] dark:text-white font-semibold shadow-xs'
+                        : 'text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
                     }`}
                   >
                     {ms / 1000}s
@@ -407,17 +411,17 @@ export function RunnerPanel({
           </div>
 
           {/* Step Jumps */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3.5 border-t border-[#c3c6d7]/60">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3.5 border-t border-[#c3c6d7]/60 dark:border-[#1f2a40]">
             {/* Row Step */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="row-step-input"
-                  className="text-xs font-medium text-[#434655]"
+                  className="text-xs font-medium text-[#434655] dark:text-[#b6c2d9]"
                 >
                   Bước nhảy dòng
                 </label>
-                <span className="text-[11px] text-[#004ac6] font-mono font-semibold tabular-nums">
+                <span className="text-[11px] text-[#004ac6] dark:text-[#60a5fa] font-mono font-semibold tabular-nums">
                   +{config.rowStep}
                 </span>
               </div>
@@ -425,6 +429,7 @@ export function RunnerPanel({
                 <input
                   id="row-step-input"
                   type="number"
+                  inputMode="numeric"
                   min={1}
                   max={500}
                   value={config.rowStep}
@@ -435,18 +440,18 @@ export function RunnerPanel({
                         Number.isNaN(val) || val < 1 ? 1 : Math.min(500, val),
                     });
                   }}
-                  className="w-14 h-8 px-2 text-right font-mono text-xs font-semibold tabular-nums bg-[#f2f3ff] border border-[#c3c6d7] rounded-lg text-[#131b2e] focus:bg-white focus:outline-none focus:border-[#004ac6]"
+                  className="w-16 sm:w-14 h-10 sm:h-8 px-2 text-right font-mono text-base sm:text-xs font-semibold tabular-nums bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg text-[#131b2e] dark:text-[#f1f5f9] focus:bg-white dark:focus:bg-[#1c2740] focus:outline-none focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                 />
-                <div className="flex items-center gap-0.5 p-0.5 bg-[#eaedff] rounded-lg">
+                <div className="flex-1 sm:flex-initial grid grid-cols-4 sm:flex items-center gap-0.5 p-0.5 bg-[#eaedff] dark:bg-[#172033] rounded-lg">
                   {ROW_STEP_PRESETS.map((step) => (
                     <button
                       key={step}
                       type="button"
                       onClick={() => onUpdateConfig({ rowStep: step })}
-                      className={`px-1.5 py-1 text-[11px] font-mono tabular-nums rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`min-h-[34px] sm:min-h-0 px-1.5 py-1 text-[11px] font-mono tabular-nums rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         config.rowStep === step
-                          ? 'bg-white text-[#004ac6] font-semibold shadow-xs'
-                          : 'text-[#434655] hover:text-[#131b2e]'
+                          ? 'bg-white dark:bg-[#2563eb] text-[#004ac6] dark:text-white font-semibold shadow-xs'
+                          : 'text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
                       }`}
                     >
                       +{step}
@@ -459,17 +464,17 @@ export function RunnerPanel({
             {/* Quantity Repeat & Step */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-[#434655]">
+                <span className="text-xs font-medium text-[#434655] dark:text-[#b6c2d9]">
                   Chế độ SL
                 </span>
-                <div className="inline-flex items-center gap-0.5 p-0.5 bg-[#eaedff] rounded-lg">
+                <div className="inline-flex items-center gap-0.5 p-0.5 bg-[#eaedff] dark:bg-[#172033] rounded-lg">
                   <button
                     type="button"
                     onClick={() => onUpdateConfig({ repeatByQuantity: true })}
-                    className={`px-2 py-0.5 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`min-h-[30px] sm:min-h-0 px-2.5 sm:px-2 py-0.5 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       config.repeatByQuantity
-                        ? 'bg-white text-[#004ac6] font-semibold shadow-xs'
-                        : 'text-[#434655] hover:text-[#131b2e]'
+                        ? 'bg-white dark:bg-[#2563eb] text-[#004ac6] dark:text-white font-semibold shadow-xs'
+                        : 'text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
                     }`}
                   >
                     Lặp SL
@@ -477,10 +482,10 @@ export function RunnerPanel({
                   <button
                     type="button"
                     onClick={() => onUpdateConfig({ repeatByQuantity: false })}
-                    className={`px-2 py-0.5 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`min-h-[30px] sm:min-h-0 px-2.5 sm:px-2 py-0.5 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       !config.repeatByQuantity
-                        ? 'bg-white text-[#004ac6] font-semibold shadow-xs'
-                        : 'text-[#434655] hover:text-[#131b2e]'
+                        ? 'bg-white dark:bg-[#2563eb] text-[#004ac6] dark:text-white font-semibold shadow-xs'
+                        : 'text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
                     }`}
                   >
                     1 lần
@@ -492,6 +497,7 @@ export function RunnerPanel({
                 <div className="flex items-center gap-1.5">
                   <input
                     type="number"
+                    inputMode="numeric"
                     min={1}
                     max={1000}
                     value={config.qtyStep}
@@ -505,18 +511,18 @@ export function RunnerPanel({
                       });
                     }}
                     aria-label="Bước nhảy số lượng"
-                    className="w-14 h-8 px-2 text-right font-mono text-xs font-semibold tabular-nums bg-[#f2f3ff] border border-[#c3c6d7] rounded-lg text-[#131b2e] focus:bg-white focus:outline-none focus:border-[#004ac6]"
+                    className="w-16 sm:w-14 h-10 sm:h-8 px-2 text-right font-mono text-base sm:text-xs font-semibold tabular-nums bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg text-[#131b2e] dark:text-[#f1f5f9] focus:bg-white dark:focus:bg-[#1c2740] focus:outline-none focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                   />
-                  <div className="flex items-center gap-0.5 p-0.5 bg-[#eaedff] rounded-lg">
+                  <div className="flex-1 sm:flex-initial grid grid-cols-4 sm:flex items-center gap-0.5 p-0.5 bg-[#eaedff] dark:bg-[#172033] rounded-lg">
                     {QTY_STEP_PRESETS.map((step) => (
                       <button
                         key={step}
                         type="button"
                         onClick={() => onUpdateConfig({ qtyStep: step })}
-                        className={`px-1.5 py-1 text-[11px] font-mono tabular-nums rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        className={`min-h-[34px] sm:min-h-0 px-1.5 py-1 text-[11px] font-mono tabular-nums rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           config.qtyStep === step
-                            ? 'bg-white text-[#004ac6] font-semibold shadow-xs'
-                            : 'text-[#434655] hover:text-[#131b2e]'
+                            ? 'bg-white dark:bg-[#2563eb] text-[#004ac6] dark:text-white font-semibold shadow-xs'
+                            : 'text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
                         }`}
                       >
                         +{step}
@@ -525,7 +531,7 @@ export function RunnerPanel({
                   </div>
                 </div>
               ) : (
-                <p className="text-[11px] text-[#737686] leading-snug pt-1">
+                <p className="text-[11px] text-[#737686] dark:text-[#8494b2] leading-snug pt-1">
                   Phát mỗi mã SP 1 lần duy nhất.
                 </p>
               )}
@@ -533,12 +539,12 @@ export function RunnerPanel({
           </div>
 
           {/* QR Format & Blank Flash */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3.5 border-t border-[#c3c6d7]/60">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3.5 border-t border-[#c3c6d7]/60 dark:border-[#1f2a40]">
             <div className="space-y-1.5">
-              <span className="block text-xs font-medium text-[#434655]">
+              <span className="block text-xs font-medium text-[#434655] dark:text-[#b6c2d9]">
                 Định dạng chuỗi QR
               </span>
-              <div className="flex flex-wrap items-center gap-0.5 p-0.5 bg-[#eaedff] rounded-lg w-fit">
+              <div className="grid grid-cols-3 sm:flex items-center gap-0.5 p-0.5 bg-[#eaedff] dark:bg-[#172033] rounded-lg w-full sm:w-fit">
                 {(
                   [
                     { id: 'code_only', label: 'Chỉ mã' },
@@ -550,10 +556,10 @@ export function RunnerPanel({
                     key={mode.id}
                     type="button"
                     onClick={() => onUpdateConfig({ formatMode: mode.id })}
-                    className={`px-2 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`min-h-[34px] sm:min-h-0 px-2 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       config.formatMode === mode.id
-                        ? 'bg-white text-[#004ac6] font-semibold shadow-xs'
-                        : 'text-[#434655] hover:text-[#131b2e]'
+                        ? 'bg-white dark:bg-[#2563eb] text-[#004ac6] dark:text-white font-semibold shadow-xs'
+                        : 'text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
                     }`}
                   >
                     {mode.label}
@@ -564,7 +570,7 @@ export function RunnerPanel({
                 <div className="flex items-center gap-2 pt-0.5">
                   <label
                     htmlFor="qr-delimiter"
-                    className="text-[11px] text-[#737686]"
+                    className="text-[11px] text-[#737686] dark:text-[#8494b2]"
                   >
                     Phân cách:
                   </label>
@@ -576,17 +582,17 @@ export function RunnerPanel({
                     onChange={(e) =>
                       onUpdateConfig({ delimiter: e.target.value })
                     }
-                    className="w-11 h-7 px-2 text-center font-mono text-xs bg-[#f2f3ff] border border-[#c3c6d7] rounded-md focus:bg-white focus:outline-none focus:border-[#004ac6]"
+                    className="w-12 h-9 sm:h-7 px-2 text-center font-mono text-base sm:text-xs bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] text-[#131b2e] dark:text-[#f1f5f9] rounded-md focus:bg-white dark:focus:bg-[#1c2740] focus:outline-none focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                   />
                 </div>
               )}
             </div>
 
             <div className="space-y-1.5">
-              <span className="block text-xs font-medium text-[#434655]">
+              <span className="block text-xs font-medium text-[#434655] dark:text-[#b6c2d9]">
                 Nháy trắng tách lượt
               </span>
-              <div className="flex items-center gap-0.5 p-0.5 bg-[#eaedff] rounded-lg w-fit">
+              <div className="grid grid-cols-3 sm:flex items-center gap-0.5 p-0.5 bg-[#eaedff] dark:bg-[#172033] rounded-lg w-full sm:w-fit">
                 {FLASH_PRESETS.map((preset) => (
                   <button
                     key={preset.value}
@@ -594,10 +600,10 @@ export function RunnerPanel({
                     onClick={() =>
                       onUpdateConfig({ blankFlashMs: preset.value })
                     }
-                    className={`px-2 py-1 text-[11px] font-mono rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`min-h-[34px] sm:min-h-0 px-2 py-1 text-[11px] font-mono rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       config.blankFlashMs === preset.value
-                        ? 'bg-white text-[#004ac6] font-semibold shadow-xs'
-                        : 'text-[#434655] hover:text-[#131b2e]'
+                        ? 'bg-white dark:bg-[#2563eb] text-[#004ac6] dark:text-white font-semibold shadow-xs'
+                        : 'text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
                     }`}
                   >
                     {preset.label}
@@ -608,13 +614,13 @@ export function RunnerPanel({
           </div>
 
           {/* QR Size & ECC */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3.5 border-t border-[#c3c6d7]/60">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3.5 border-t border-[#c3c6d7]/60 dark:border-[#1f2a40]">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-[#434655]">
+                <span className="text-xs font-medium text-[#434655] dark:text-[#b6c2d9]">
                   Cỡ QR
                 </span>
-                <span className="text-[11px] font-mono tabular-nums text-[#004ac6] font-semibold">
+                <span className="text-[11px] font-mono tabular-nums text-[#004ac6] dark:text-[#60a5fa] font-semibold">
                   {config.qrSize}px
                 </span>
               </div>
@@ -633,19 +639,19 @@ export function RunnerPanel({
             </div>
 
             <div className="space-y-1.5">
-              <span className="block text-xs font-medium text-[#434655]">
+              <span className="block text-xs font-medium text-[#434655] dark:text-[#b6c2d9]">
                 Sửa lỗi (ECC)
               </span>
-              <div className="flex items-center gap-0.5 p-0.5 bg-[#eaedff] rounded-lg w-fit">
+              <div className="grid grid-cols-4 sm:flex items-center gap-0.5 p-0.5 bg-[#eaedff] dark:bg-[#172033] rounded-lg w-full sm:w-fit">
                 {(['L', 'M', 'Q', 'H'] as ErrorCorrectionLevel[]).map((lvl) => (
                   <button
                     key={lvl}
                     type="button"
                     onClick={() => onUpdateConfig({ errorCorrection: lvl })}
-                    className={`px-2.5 py-1 text-[11px] font-mono font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`min-h-[34px] sm:min-h-0 px-2.5 py-1 text-[11px] font-mono font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       config.errorCorrection === lvl
-                        ? 'bg-white text-[#004ac6] font-semibold shadow-xs'
-                        : 'text-[#434655] hover:text-[#131b2e]'
+                        ? 'bg-white dark:bg-[#2563eb] text-[#004ac6] dark:text-white font-semibold shadow-xs'
+                        : 'text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
                     }`}
                   >
                     {lvl}

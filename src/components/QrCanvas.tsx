@@ -56,8 +56,8 @@ export function QrCanvas({
 
   return (
     <div
-      className="relative inline-flex items-center justify-center bg-white p-4 rounded-xl border border-slate-200 select-none"
-      style={{ width: size + 32, height: size + 32 }}
+      className="relative inline-flex items-center justify-center bg-white p-3 sm:p-4 rounded-xl border border-slate-200 select-none max-w-full aspect-square"
+      style={{ width: size + 32, maxWidth: '100%' }}
     >
       {showFrameGuides && (
         <>
@@ -85,10 +85,10 @@ export function QrCanvas({
       ) : (
         <canvas
           ref={canvasRef}
-          className="block transition-opacity duration-75"
+          className="block w-full h-full max-w-full aspect-square transition-opacity duration-75"
           style={{
-            width: size,
-            height: size,
+            maxWidth: size,
+            maxHeight: size,
             opacity: isBlankFlash ? 0 : 1,
           }}
           aria-label={`Mã QR cho ${value}`}

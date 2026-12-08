@@ -11,7 +11,7 @@ const __dirname = path.dirname(__filename);
 const PORT = 3000;
 const SESSION_COOKIE_NAME = 'qrbatch_gh_session';
 const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_PUSH_FILES = 80;
 const MAX_TOTAL_BYTES = 2 * 1024 * 1024;
 const GITHUB_API_BASE = 'https://api.github.com';
@@ -58,6 +58,10 @@ function cleanupExpiredStores(): void {
   }
 }
 
+function getServerGithubToken(): string {
+  return (process.env.GITHUB_TOKEN || '').trim();
+}
+
 function getGithubOAuthConfig(): {
   clientId: string;
   clientSecret: string;
@@ -68,7 +72,7 @@ function getGithubOAuthConfig(): {
   return {
     clientId,
     clientSecret,
-    configured: Boolean(clientId && clientSecret),
+    configured: Boolean((clientId && clientSecret) || getServerGithubToken()),
   };
 }
 
@@ -130,14 +134,36 @@ function extractSessionId(req: Request): string | null {
 function getActiveSession(req: Request): { sid: string; session: GithubSession } | null {
   cleanupExpiredStores();
   const sid = extractSessionId(req);
-  if (!sid) return null;
-  const session = githubSessions.get(sid);
-  if (!session) return null;
-  if (Date.now() > session.expiresAt) {
-    githubSessions.delete(sid);
-    return null;
+  if (sid) {
+    const session = githubSessions.get(sid);
+    if (session) {
+      if (Date.now() > session.expiresAt) {
+        githubSessions.delete(sid);
+      } else {
+        return { sid, session };
+      }
+    }
   }
-  return { sid, session };
+  const serverToken = getServerGithubToken();
+  if (serverToken) {
+    const now = Date.now();
+    return {
+      sid: 'server_env_token',
+      session: {
+        accessToken: serverToken,
+        user: {
+          login: 'github-auto',
+          name: 'GitHub Auto',
+          avatarUrl: '',
+          htmlUrl: 'https://github.com',
+        },
+        scopes: ['repo', 'workflow'],
+        createdAt: now,
+        expiresAt: now + SESSION_TTL_MS,
+      },
+    };
+  }
+  return null;
 }
 
 function setSessionCookie(res: Response, sid: string): void {
@@ -367,7 +393,7 @@ async function createServer(): Promise<void> {
   app.get('/api/github/auth-url', (_req: Request, res: Response) => {
     cleanupExpiredStores();
     const cfg = getGithubOAuthConfig();
-    if (!cfg.configured) {
+    if (!cfg.clientId || !cfg.clientSecret) {
       res.status(503).json({
         error:
           'Chưa cấu hình GITHUB_CLIENT_ID và GITHUB_CLIENT_SECRET trong biến môi trường.',
@@ -435,7 +461,7 @@ async function createServer(): Promise<void> {
     }
 
     const cfg = getGithubOAuthConfig();
-    if (!cfg.configured) {
+    if (!cfg.clientId || !cfg.clientSecret) {
       res.status(503).send(
         renderOAuthCallbackHtml({
           ok: false,
@@ -876,6 +902,90 @@ async function createServer(): Promise<void> {
       });
     } catch {
       res.status(502).json({ error: 'Không thể kết nối GitHub Actions.' });
+    }
+  });
+
+  // 7. Read live versionName/versionCode + active workflow status directly from GitHub repo
+  app.get('/api/github/repo-version', async (req: Request, res: Response) => {
+    const active = getActiveSession(req);
+    if (!active) {
+      res.status(401).json({ error: 'Chưa kết nối tài khoản GitHub.' });
+      return;
+    }
+
+    const repoInfo = parseGithubRepoSlug(req.query.repo);
+    if (!repoInfo) {
+      res.status(400).json({ error: 'Tên kho GitHub không hợp lệ.' });
+      return;
+    }
+
+    const { owner, repo } = repoInfo;
+    const repoPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+    const token = active.session.accessToken;
+
+    try {
+      const [gradleRes, workflowRes, runsRes] = await Promise.all([
+        githubApiFetch(token, `${repoPath}/contents/app/build.gradle.kts`),
+        githubApiFetch(token, `${repoPath}/contents/.github/workflows/build-apk.yml`),
+        githubApiFetch(token, `${repoPath}/actions/runs?per_page=3`),
+      ]);
+
+      let repoVersionName = '';
+      let repoVersionCode = 0;
+      if (gradleRes.ok && typeof gradleRes.data.content === 'string') {
+        const decoded = Buffer.from(
+          gradleRes.data.content.replace(/\s+/g, ''),
+          'base64'
+        ).toString('utf8');
+        const nameMatch = decoded.match(/versionName\s*=\s*"([^"]+)"/);
+        const codeMatch = decoded.match(/versionCode\s*=\s*(\d+)/);
+        if (nameMatch?.[1]) {
+          repoVersionName = nameMatch[1].trim().replace(/^v/i, '');
+        }
+        if (codeMatch?.[1]) {
+          repoVersionCode = Number.parseInt(codeMatch[1], 10) || 0;
+        }
+      }
+
+      let workflowOutdated = false;
+      if (workflowRes.ok && typeof workflowRes.data.content === 'string') {
+        const wfText = Buffer.from(
+          workflowRes.data.content.replace(/\s+/g, ''),
+          'base64'
+        ).toString('utf8');
+        const hasReleaseStep = wfText.includes('gh release create');
+        const hasStableSigning =
+          wfText.includes('qrbatch-debug') || wfText.includes('debug.keystore');
+        workflowOutdated = !hasReleaseStep || !hasStableSigning;
+      } else if (workflowRes.status === 404) {
+        workflowOutdated = true;
+      }
+
+      let latestRun: Record<string, unknown> | null = null;
+      if (runsRes.ok && Array.isArray(runsRes.data.workflow_runs)) {
+        const first = (runsRes.data.workflow_runs as Array<Record<string, unknown>>)[0];
+        if (first) {
+          latestRun = {
+            found: true,
+            id: first.id,
+            status: typeof first.status === 'string' ? first.status : 'queued',
+            conclusion: typeof first.conclusion === 'string' ? first.conclusion : null,
+            htmlUrl: typeof first.html_url === 'string' ? first.html_url : '',
+            name: typeof first.name === 'string' ? first.name : 'Build APK',
+            updatedAt: typeof first.updated_at === 'string' ? first.updated_at : '',
+          };
+        }
+      }
+
+      res.json({
+        repo: repoInfo.fullName,
+        repoVersionName,
+        repoVersionCode,
+        workflowOutdated,
+        latestRun,
+      });
+    } catch {
+      res.status(502).json({ error: 'Không thể kiểm tra phiên bản hiện tại trên GitHub.' });
     }
   });
 

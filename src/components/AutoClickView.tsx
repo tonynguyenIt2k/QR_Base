@@ -1,18 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
-  ArrowUpCircle,
-  Check,
   Cloud,
-  Code2,
-  Copy,
   Download,
   ExternalLink,
-  FileJson,
-  GitBranch,
   Loader2,
-  LogOut,
-  Package,
   Pause,
   Play,
   Plus,
@@ -20,25 +12,19 @@ import {
   RotateCcw,
   Smartphone,
   Trash2,
-  UploadCloud,
 } from 'lucide-react';
 import type { AutoClickProfile, RunnerConfig, TapPoint } from '../types';
-import { copyTextToClipboard } from '../utils/compat';
 import {
-  downloadAndroidProjectZip,
-  downloadAutoClickConfigJson,
-  getAndroidProjectFiles,
-} from '../utils/androidProjectGenerator';
-import {
-  disconnectGithubSession,
   fetchGithubAuthUrl,
   fetchGithubStatus,
-  fetchGithubWorkflowStatus,
-  pushAndroidSourceToGithub,
-  type GithubPushResult,
+  getAutoPushSnapshot,
+  getSharedGithubSessionToken,
+  setSharedGithubSessionToken,
+  subscribeAutoPushState,
+  tryAutoPushLatestApk,
+  type AutoPushSnapshot,
   type GithubStatusResponse,
   type GithubUserProfile,
-  type GithubWorkflowRunStatus,
 } from '../utils/githubPush';
 import {
   APK_TEMPLATE_VERSION_NAME,
@@ -131,40 +117,47 @@ export function AutoClickView({
   const [releaseStatusMsg, setReleaseStatusMsg] = useState<string | null>(null);
   const [workflowOutdated, setWorkflowOutdated] = useState(false);
 
-  const [isDownloadingZip, setIsDownloadingZip] = useState(false);
-  const [copiedWorkflow, setCopiedWorkflow] = useState(false);
-  const [showCodePreview, setShowCodePreview] = useState(false);
-  const [activeCodeFile, setActiveCodeFile] = useState(
-    'app/src/main/java/com/qrbatch/autoclick/MainActivity.kt'
+  // Silent background GitHub auto-push state (session token kept strictly in memory)
+  const [ghSessionToken, setGhSessionToken] = useState<string | null>(() =>
+    getSharedGithubSessionToken()
   );
-  const [copiedCode, setCopiedCode] = useState(false);
-
-  // GitHub OAuth & 1-click Auto-Push state (session token kept strictly in React memory)
-  const [ghSessionToken, setGhSessionToken] = useState<string | null>(null);
   const [ghStatus, setGhStatus] = useState<GithubStatusResponse | null>(null);
   const [ghConnecting, setGhConnecting] = useState(false);
-  const [ghPushing, setGhPushing] = useState(false);
-  const [ghPushError, setGhPushError] = useState<string | null>(null);
-  const [ghPushResult, setGhPushResult] = useState<GithubPushResult | null>(null);
-  const [ghWorkflowRun, setGhWorkflowRun] = useState<GithubWorkflowRunStatus | null>(null);
-  const [copiedCallbackUrl, setCopiedCallbackUrl] = useState(false);
+  const [ghConnectError, setGhConnectError] = useState<string | null>(null);
+  const [autoPushState, setAutoPushState] = useState<AutoPushSnapshot>(() =>
+    getAutoPushSnapshot(apkRepo)
+  );
 
   const screenRef = useRef<HTMLDivElement | null>(null);
   const simTimersRef = useRef<number[]>([]);
 
   useEffect(() => {
     setRepoInput(apkRepo);
+    setAutoPushState(getAutoPushSnapshot(apkRepo));
   }, [apkRepo]);
 
-  const refreshGithubStatus = useCallback(async (tokenOverride?: string | null) => {
-    try {
-      const tokenToUse = tokenOverride !== undefined ? tokenOverride : ghSessionToken;
-      const status = await fetchGithubStatus(tokenToUse);
-      setGhStatus(status);
-    } catch {
-      setGhStatus(null);
-    }
-  }, [ghSessionToken]);
+  useEffect(() => {
+    const normalized = normalizeGithubRepo(apkRepo);
+    return subscribeAutoPushState((snapshot) => {
+      if (!normalized || snapshot.repo === normalized) {
+        setAutoPushState(snapshot);
+      }
+    });
+  }, [apkRepo]);
+
+  const refreshGithubStatus = useCallback(
+    async (tokenOverride?: string | null) => {
+      try {
+        const tokenToUse =
+          tokenOverride !== undefined ? tokenOverride : ghSessionToken;
+        const status = await fetchGithubStatus(tokenToUse);
+        setGhStatus(status);
+      } catch {
+        setGhStatus(null);
+      }
+    },
+    [ghSessionToken]
+  );
 
   useEffect(() => {
     void refreshGithubStatus();
@@ -190,10 +183,13 @@ export function AutoClickView({
 
       if (payload.type === 'GITHUB_OAUTH_SUCCESS') {
         const token =
-          typeof payload.sessionToken === 'string' ? payload.sessionToken : null;
+          typeof payload.sessionToken === 'string'
+            ? payload.sessionToken
+            : null;
+        setSharedGithubSessionToken(token);
         setGhSessionToken(token);
         setGhConnecting(false);
-        setGhPushError(null);
+        setGhConnectError(null);
         if (payload.user) {
           setGhStatus((prev) => ({
             configured: true,
@@ -201,13 +197,16 @@ export function AutoClickView({
             user: payload.user ?? null,
             scopes: prev?.scopes ?? ['repo', 'workflow'],
             callbackUrl:
-              prev?.callbackUrl ?? `${window.location.origin}/api/github/callback`,
+              prev?.callbackUrl ??
+              `${window.location.origin}/api/github/callback`,
           }));
         }
         void refreshGithubStatus(token);
       } else if (payload.type === 'GITHUB_OAUTH_ERROR') {
         setGhConnecting(false);
-        setGhPushError(payload.error || 'Không thể hoàn tất đăng nhập GitHub.');
+        setGhConnectError(
+          payload.error || 'Không thể hoàn tất đăng nhập GitHub.'
+        );
       }
     };
 
@@ -265,60 +264,65 @@ export function AutoClickView({
     latestRelease !== null &&
     compareSemver(APK_TEMPLATE_VERSION_NAME, latestRelease.versionName) > 0;
 
-  const sourceFiles = useMemo(
-    () =>
-      getAndroidProjectFiles(
+  const triggerSilentAutoPush = useCallback(
+    (forceRetry = false) => {
+      const targetRepo = normalizeGithubRepo(apkRepo);
+      if (!targetRepo) return;
+      void tryAutoPushLatestApk({
+        repo: targetRepo,
         profile,
         effectiveIntervalMs,
         effectiveTotalClicks,
-        userEmail || qrSessionLabel ? syncChannelId : '',
-        apkRepo
-      ),
+        syncChannelId: userEmail || qrSessionLabel ? syncChannelId : '',
+        sessionToken: ghSessionToken,
+        forceRetry,
+      });
+    },
     [
+      apkRepo,
       profile,
       effectiveIntervalMs,
       effectiveTotalClicks,
       userEmail,
       qrSessionLabel,
       syncChannelId,
-      apkRepo,
+      ghSessionToken,
     ]
   );
 
-  const currentCodeFile = useMemo(
-    () =>
-      sourceFiles.find((f) => f.path === activeCodeFile) ?? sourceFiles[0],
-    [sourceFiles, activeCodeFile]
-  );
-
-  const workflowFileContent = useMemo(
-    () =>
-      sourceFiles.find((f) => f.path === '.github/workflows/build-apk.yml')
-        ?.content ?? '',
-    [sourceFiles]
-  );
-
-  const handleCopyWorkflowYaml = async () => {
-    if (!workflowFileContent) return;
-    const ok = await copyTextToClipboard(workflowFileContent);
-    if (ok) {
-      setCopiedWorkflow(true);
-      window.setTimeout(() => setCopiedWorkflow(false), 2000);
+  // Automatically push to GitHub whenever connected and a newer APK template version exists
+  useEffect(() => {
+    if (!ghStatus?.connected || !apkRepo) return;
+    if (releaseLoading) return;
+    if (
+      latestRelease !== null &&
+      !hasNewerTemplateThanRelease &&
+      !workflowOutdated
+    ) {
+      return;
     }
-  };
+    triggerSilentAutoPush(false);
+  }, [
+    ghStatus?.connected,
+    apkRepo,
+    releaseLoading,
+    latestRelease,
+    hasNewerTemplateThanRelease,
+    workflowOutdated,
+    triggerSilentAutoPush,
+  ]);
 
-  const handleCopyCallbackUrl = async () => {
-    const url =
-      ghStatus?.callbackUrl || `${window.location.origin}/api/github/callback`;
-    const ok = await copyTextToClipboard(url);
-    if (ok) {
-      setCopiedCallbackUrl(true);
-      window.setTimeout(() => setCopiedCallbackUrl(false), 2000);
-    }
-  };
+  // Auto-refresh APK release card once background GitHub Actions finishes building
+  useEffect(() => {
+    if (autoPushState.phase !== 'succeeded' || !autoPushState.repo) return;
+    const timer = window.setTimeout(() => {
+      void checkGithubRelease(autoPushState.repo, true);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [autoPushState.phase, autoPushState.repo, checkGithubRelease]);
 
   const handleConnectGithub = async () => {
-    setGhPushError(null);
+    setGhConnectError(null);
     setGhConnecting(true);
     try {
       const { url } = await fetchGithubAuthUrl();
@@ -329,112 +333,19 @@ export function AutoClickView({
       );
       if (!popup) {
         setGhConnecting(false);
-        setGhPushError(
-          'Trình duyệt đang chặn cửa sổ bật lên (popup). Hãy cho phép popup cho trang này rồi bấm kết nối lại.'
+        setGhConnectError(
+          'Trình duyệt đang chặn cửa sổ bật lên (popup). Hãy cho phép popup rồi thử lại.'
         );
       }
     } catch (err) {
       setGhConnecting(false);
-      setGhPushError(
+      setGhConnectError(
         err instanceof Error
           ? err.message
           : 'Không thể mở cửa sổ đăng nhập GitHub.'
       );
     }
   };
-
-  const handleDisconnectGithub = async () => {
-    try {
-      await disconnectGithubSession(ghSessionToken);
-    } finally {
-      setGhSessionToken(null);
-      setGhPushResult(null);
-      setGhWorkflowRun(null);
-      setGhPushError(null);
-      setGhStatus((prev) =>
-        prev ? { ...prev, connected: false, user: null, scopes: [] } : prev
-      );
-    }
-  };
-
-  const handlePushToGithub = async () => {
-    const targetRepo = normalizeGithubRepo(repoInput || apkRepo);
-    if (!targetRepo) {
-      setGhPushError(
-        'Nhập đúng dạng ten-tai-khoan/ten-repo (ví dụ: tonynguyenit2k/autoclick) trước khi đẩy code.'
-      );
-      return;
-    }
-    if (targetRepo !== apkRepo) {
-      onChangeApkRepo(targetRepo);
-    }
-
-    setGhPushing(true);
-    setGhPushError(null);
-    setGhWorkflowRun(null);
-    try {
-      const result = await pushAndroidSourceToGithub({
-        sessionToken: ghSessionToken,
-        repo: targetRepo,
-        versionName: APK_TEMPLATE_VERSION_NAME,
-        files: sourceFiles.map((f) => ({
-          path: f.path,
-          content: f.content,
-        })),
-      });
-      setGhPushResult(result);
-    } catch (err) {
-      setGhPushError(
-        err instanceof Error ? err.message : 'Đẩy mã nguồn lên GitHub thất bại.'
-      );
-    } finally {
-      setGhPushing(false);
-    }
-  };
-
-  // Poll GitHub Actions run automatically after pushing a new commit
-  useEffect(() => {
-    if (!ghPushResult || !ghStatus?.connected) return;
-    let cancelled = false;
-    let timerId: number | null = null;
-    let attempts = 0;
-
-    const poll = async () => {
-      if (cancelled || attempts >= 45) return;
-      attempts += 1;
-      const run = await fetchGithubWorkflowStatus({
-        sessionToken: ghSessionToken,
-        repo: ghPushResult.repo,
-        sha: ghPushResult.commitSha,
-      });
-      if (cancelled) return;
-      if (run.found) {
-        setGhWorkflowRun(run);
-        if (run.status === 'completed') {
-          if (run.conclusion === 'success') {
-            window.setTimeout(() => {
-              if (!cancelled) {
-                void checkGithubRelease(ghPushResult.repo, true);
-              }
-            }, 3500);
-          }
-          return;
-        }
-      }
-      timerId = window.setTimeout(() => {
-        void poll();
-      }, 8000);
-    };
-
-    timerId = window.setTimeout(() => {
-      void poll();
-    }, 3000);
-
-    return () => {
-      cancelled = true;
-      if (timerId !== null) window.clearTimeout(timerId);
-    };
-  }, [ghPushResult, ghStatus?.connected, ghSessionToken, checkGithubRelease]);
 
   const clearSimTimers = () => {
     simTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -584,30 +495,6 @@ export function AutoClickView({
     }
   };
 
-  const handleDownloadZip = async () => {
-    setIsDownloadingZip(true);
-    try {
-      await downloadAndroidProjectZip(
-        profile,
-        effectiveIntervalMs,
-        effectiveTotalClicks,
-        userEmail || qrSessionLabel ? syncChannelId : '',
-        apkRepo
-      );
-    } finally {
-      setIsDownloadingZip(false);
-    }
-  };
-
-  const handleCopyCode = async () => {
-    if (!currentCodeFile) return;
-    const ok = await copyTextToClipboard(currentCodeFile.content);
-    if (ok) {
-      setCopiedCode(true);
-      window.setTimeout(() => setCopiedCode(false), 1800);
-    }
-  };
-
   const toggleSimulation = () => {
     if (isSimulating) {
       setIsSimulating(false);
@@ -620,26 +507,26 @@ export function AutoClickView({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       {/* Stitch Workspace Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-xl font-bold tracking-tight text-[#131b2e]">
+      <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h1 className="font-display text-lg sm:text-xl font-bold tracking-tight text-[#131b2e] dark:text-[#f1f5f9]">
             Auto Click APK
           </h1>
-          <p className="text-xs text-[#434655] mt-0.5">
+          <p className="text-xs text-[#434655] dark:text-[#b6c2d9] mt-0.5 leading-relaxed">
             Đặt tọa độ điểm chạm trên màn hình Android, đồng bộ nhịp với bảng QR và tải trực tiếp file .APK v{APK_TEMPLATE_VERSION_NAME}.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => {
               setIsSimulating(false);
               setSimCycle(0);
             }}
-            className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium text-[#434655] bg-white border border-[#c3c6d7] rounded-lg hover:bg-[#f2f3ff] hover:text-[#131b2e] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-10 sm:h-9 px-3.5 sm:px-3 text-xs font-medium text-[#434655] dark:text-[#b6c2d9] bg-white dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg hover:bg-[#f2f3ff] dark:hover:bg-[#1f2a40] hover:text-[#131b2e] dark:hover:text-[#f1f5f9] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Đặt lại</span>
@@ -648,10 +535,10 @@ export function AutoClickView({
           <button
             type="button"
             onClick={toggleSimulation}
-            className={`inline-flex items-center gap-1.5 h-9 px-4 text-xs font-semibold text-white rounded-lg transition-colors whitespace-nowrap shrink-0 shadow-xs cursor-pointer ${
+            className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 h-10 sm:h-9 px-4 text-xs font-semibold text-white rounded-lg transition-colors whitespace-nowrap shrink-0 shadow-xs cursor-pointer ${
               isSimulating
-                ? 'bg-[#996100] hover:bg-[#784b00]'
-                : 'bg-[#2563eb] hover:bg-[#004ac6]'
+                ? 'bg-[#996100] hover:bg-[#784b00] dark:bg-[#b45309] dark:hover:bg-[#92400e]'
+                : 'bg-[#2563eb] hover:bg-[#004ac6] dark:bg-[#3b82f6] dark:hover:bg-[#2563eb]'
             }`}
           >
             {isSimulating ? (
@@ -672,17 +559,17 @@ export function AutoClickView({
       </div>
 
       {/* Main 2-Column Layout (5 cols Phone Preview | 7 cols Tap Table + Timing + APK) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
         {/* Left Column: Interactive Android Screen Coordinate Mapper */}
-        <section className="lg:col-span-5 bg-white rounded-xl border border-[#c3c6d7] shadow-[0_1px_2px_rgba(19,27,46,0.04)] overflow-hidden lg:sticky lg:top-[76px]">
-          <div className="px-5 py-3.5 border-b border-[#c3c6d7] flex flex-wrap items-center justify-between gap-2">
+        <section className="lg:col-span-5 bg-white dark:bg-[#111827] rounded-xl border border-[#c3c6d7] dark:border-[#2a364f] shadow-[0_1px_2px_rgba(19,27,46,0.04)] dark:shadow-none overflow-hidden lg:sticky lg:top-[76px]">
+          <div className="px-3.5 sm:px-5 py-3 sm:py-3.5 border-b border-[#c3c6d7] dark:border-[#2a364f] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Smartphone className="w-4 h-4 text-[#004ac6]" />
+              <Smartphone className="w-4 h-4 text-[#004ac6] dark:text-[#60a5fa]" />
               <div>
-                <h2 className="font-display text-sm font-bold text-[#131b2e]">
+                <h2 className="font-display text-sm font-bold text-[#131b2e] dark:text-[#f1f5f9]">
                   Màn hình giả lập Android
                 </h2>
-                <p className="text-[11px] font-mono tabular-nums text-[#737686]">
+                <p className="text-[11px] font-mono tabular-nums text-[#737686] dark:text-[#8494b2]">
                   {profile.screenWidth} × {profile.screenHeight} px
                 </p>
               </div>
@@ -698,7 +585,7 @@ export function AutoClickView({
                   onUpdateProfile({ screenWidth: w, screenHeight: h });
                 }
               }}
-              className="h-8 px-2.5 text-xs font-mono bg-[#f2f3ff] border border-[#c3c6d7] rounded-lg text-[#131b2e] focus:bg-white focus:outline-none focus:border-[#004ac6]"
+              className="h-9 sm:h-8 px-2.5 text-xs font-mono bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg text-[#131b2e] dark:text-[#f1f5f9] focus:bg-white dark:focus:bg-[#1c2740] focus:outline-none focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
             >
               {SCREEN_PRESETS.map((res) => (
                 <option key={res.label} value={`${res.w}x${res.h}`}>
@@ -709,41 +596,41 @@ export function AutoClickView({
           </div>
 
           {/* Interactive Stitch Coordinate Phone Frame */}
-          <div className="p-6 bg-[#f2f3ff]/60 flex flex-col items-center">
+          <div className="p-4 sm:p-6 bg-[#f2f3ff]/60 dark:bg-[#0b1120]/70 flex flex-col items-center">
             <div
               ref={screenRef}
               onClick={handleScreenClick}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerLeave={handlePointerUp}
-              className="relative w-[248px] h-[492px] rounded-[34px] border-[8px] border-[#131b2e] shadow-[0_18px_36px_-14px_rgba(19,27,46,0.28)] overflow-hidden select-none cursor-crosshair touch-none coord-grid"
+              className="relative w-[232px] sm:w-[248px] h-[448px] sm:h-[492px] max-w-full rounded-[32px] sm:rounded-[34px] border-[8px] border-[#131b2e] dark:border-[#334155] shadow-[0_18px_36px_-14px_rgba(19,27,46,0.28)] dark:shadow-[0_18px_36px_-12px_rgba(0,0,0,0.65)] overflow-hidden select-none cursor-crosshair touch-none coord-grid"
             >
               {/* Top Phone Status Bar + Notch */}
-              <div className="relative px-4 pt-2 pb-1.5 flex items-center justify-between text-[10px] font-mono font-semibold text-[#434655] bg-white/75 border-b border-[#c3c6d7]/70 pointer-events-none">
+              <div className="relative px-4 pt-2 pb-1.5 flex items-center justify-between text-[10px] font-mono font-semibold text-[#434655] dark:text-[#b6c2d9] bg-white/75 dark:bg-[#111827]/85 border-b border-[#c3c6d7]/70 dark:border-[#2a364f] pointer-events-none">
                 <span>QRBatch</span>
-                <span className="absolute left-1/2 -translate-x-1/2 top-0 w-16 h-3.5 bg-[#131b2e] rounded-b-xl" />
-                <span className="tabular-nums text-[#004ac6]">
+                <span className="absolute left-1/2 -translate-x-1/2 top-0 w-16 h-3.5 bg-[#131b2e] dark:bg-[#334155] rounded-b-xl" />
+                <span className="tabular-nums text-[#004ac6] dark:text-[#60a5fa]">
                   {simCycle}/{effectiveTotalClicks}
                 </span>
               </div>
 
               {/* Camera Scanner Reference Zone */}
-              <div className="mx-5 mt-8 h-40 rounded-xl border border-dashed border-[#737686]/50 bg-white/65 flex flex-col items-center justify-center text-center px-4 pointer-events-none">
-                <span className="text-[11px] font-medium text-[#434655]">
+              <div className="mx-5 mt-8 h-36 sm:h-40 rounded-xl border border-dashed border-[#737686]/50 dark:border-[#64748b]/60 bg-white/65 dark:bg-[#172033]/75 flex flex-col items-center justify-center text-center px-4 pointer-events-none">
+                <span className="text-[11px] font-medium text-[#434655] dark:text-[#cbd5e1]">
                   Vùng camera quét mã QR
                 </span>
-                <span className="text-[10px] text-[#737686] mt-0.5">
+                <span className="text-[10px] text-[#737686] dark:text-[#94a3b8] mt-0.5">
                   Hướng vào màn hình máy tính
                 </span>
               </div>
 
               {/* Target Confirm Button Reference Zone */}
-              <div className="absolute bottom-9 left-5 right-5 h-11 rounded-xl border border-[#c3c6d7] bg-white/80 flex items-center justify-center text-[11px] font-medium text-[#434655] pointer-events-none">
+              <div className="absolute bottom-9 left-5 right-5 h-11 rounded-xl border border-[#c3c6d7] dark:border-[#334155] bg-white/80 dark:bg-[#172033]/85 flex items-center justify-center text-[11px] font-medium text-[#434655] dark:text-[#cbd5e1] pointer-events-none">
                 Vùng nút Xác nhận / Quét tiếp
               </div>
 
               {/* Bottom Android Gesture Pill */}
-              <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-20 h-1 rounded-full bg-[#131b2e]/25 pointer-events-none" />
+              <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-20 h-1 rounded-full bg-[#131b2e]/25 dark:bg-white/30 pointer-events-none" />
 
               {/* Draggable Tap Target Pins */}
               {profile.points.map((pt, idx) => {
@@ -760,7 +647,7 @@ export function AutoClickView({
                     className="absolute -translate-x-1/2 -translate-y-1/2 z-10"
                   >
                     {isSelected && (
-                      <div className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-[#131b2e] text-white font-mono text-[10px] whitespace-nowrap shadow-xs tabular-nums">
+                      <div className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-[#131b2e] dark:bg-[#2563eb] text-white font-mono text-[10px] whitespace-nowrap shadow-xs tabular-nums">
                         {pt.xPercent}%, {pt.yPercent}%
                       </div>
                     )}
@@ -778,7 +665,7 @@ export function AutoClickView({
                         setSelectedPointId(pt.id);
                         setDraggingId(pt.id);
                       }}
-                      className={`w-9 h-9 rounded-full flex items-center justify-center font-mono text-xs font-bold text-white border-2 transition-transform cursor-grab active:cursor-grabbing shadow-md ${
+                      className={`w-10 h-10 sm:w-9 sm:h-9 rounded-full flex items-center justify-center font-mono text-xs font-bold text-white border-2 transition-transform cursor-grab active:cursor-grabbing shadow-md touch-none ${
                         isFiring
                           ? 'bg-[#006c49] border-white scale-125'
                           : isSelected
@@ -794,22 +681,22 @@ export function AutoClickView({
               })}
             </div>
 
-            <p className="text-[11px] text-[#434655] text-center mt-4 max-w-xs leading-relaxed">
-              Kéo thả trực tiếp chấm số hoặc nhấp vào màn hình để dời điểm chạm đang chọn. Tọa độ lưu theo phần trăm (%) nên tương thích mọi kích thước màn hình.
+            <p className="text-[11px] text-[#434655] dark:text-[#b6c2d9] text-center mt-3.5 sm:mt-4 max-w-xs leading-relaxed">
+              Kéo thả trực tiếp chấm số hoặc chạm vào màn hình để dời điểm chạm đang chọn. Tọa độ lưu theo phần trăm (%) nên tương thích mọi kích thước màn hình.
             </p>
           </div>
         </section>
 
         {/* Right Column: Tap Points Table, Timing Sync & APK Releases */}
-        <div className="lg:col-span-7 space-y-5">
+        <div className="lg:col-span-7 space-y-4 sm:space-y-5">
           {/* Card 1: Tabular Tap Points Editor */}
-          <section className="bg-white rounded-xl border border-[#c3c6d7] shadow-[0_1px_2px_rgba(19,27,46,0.04)] overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-[#c3c6d7] flex flex-wrap items-center justify-between gap-2">
+          <section className="bg-white dark:bg-[#111827] rounded-xl border border-[#c3c6d7] dark:border-[#2a364f] shadow-[0_1px_2px_rgba(19,27,46,0.04)] overflow-hidden">
+            <div className="px-3.5 sm:px-5 py-3 sm:py-3.5 border-b border-[#c3c6d7] dark:border-[#2a364f] flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="font-display text-sm font-bold text-[#131b2e]">
+                <h2 className="font-display text-sm font-bold text-[#131b2e] dark:text-[#f1f5f9]">
                   Danh sách điểm chạm ({profile.points.length})
                 </h2>
-                <p className="text-[11px] text-[#434655]">
+                <p className="text-[11px] text-[#434655] dark:text-[#b6c2d9]">
                   Thứ tự chạm tự động lặp lại trong mỗi nhịp QR
                 </p>
               </div>
@@ -817,7 +704,7 @@ export function AutoClickView({
                 type="button"
                 disabled={profile.points.length >= 20}
                 onClick={handleAddPoint}
-                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#003ea8] bg-[#dbe1ff]/65 hover:bg-[#dbe1ff] disabled:opacity-40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 h-9 sm:h-8 px-3 text-xs font-semibold text-[#003ea8] dark:text-[#93c5fd] bg-[#dbe1ff]/65 dark:bg-[#1e3258] hover:bg-[#dbe1ff] dark:hover:bg-[#274070] disabled:opacity-40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Thêm điểm</span>
@@ -825,8 +712,8 @@ export function AutoClickView({
             </div>
 
             <div className="overflow-x-auto table-scroll">
-              <table className="w-full text-left border-collapse">
-                <thead className="bg-[#f2f3ff] border-b border-[#c3c6d7] text-[11px] font-semibold uppercase tracking-wider text-[#434655]">
+              <table className="w-full min-w-[540px] text-left border-collapse">
+                <thead className="bg-[#f2f3ff] dark:bg-[#172033] border-b border-[#c3c6d7] dark:border-[#2a364f] text-[11px] font-semibold uppercase tracking-wider text-[#434655] dark:text-[#b6c2d9]">
                   <tr>
                     <th className="w-10 py-2.5 text-center">#</th>
                     <th className="py-2.5 px-3">Nhãn thao tác</th>
@@ -837,7 +724,7 @@ export function AutoClickView({
                     <th className="w-10 py-2.5" aria-label="Xóa" />
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#c3c6d7]/60 text-xs">
+                <tbody className="divide-y divide-[#c3c6d7]/60 dark:divide-[#1f2a40] text-xs">
                   {profile.points.map((pt, idx) => {
                     const isSelected = pt.id === selectedPointId;
                     const xPx = Math.round(
@@ -853,8 +740,8 @@ export function AutoClickView({
                         onClick={() => setSelectedPointId(pt.id)}
                         className={`cursor-pointer transition-colors ${
                           isSelected
-                            ? 'bg-[#dbe1ff]/40'
-                            : 'bg-white hover:bg-[#f2f3ff]/60'
+                            ? 'bg-[#dbe1ff]/40 dark:bg-[#1e3258]/60'
+                            : 'bg-white dark:bg-[#111827] hover:bg-[#f2f3ff]/60 dark:hover:bg-[#172033]'
                         }`}
                       >
                         <td className="py-2 text-center">
@@ -862,7 +749,7 @@ export function AutoClickView({
                             className={`w-6 h-6 rounded-full font-mono text-[11px] font-bold inline-flex items-center justify-center ${
                               isSelected
                                 ? 'bg-[#2563eb] text-white'
-                                : 'bg-[#eaedff] text-[#003ea8]'
+                                : 'bg-[#eaedff] dark:bg-[#1e3258] text-[#003ea8] dark:text-[#93c5fd]'
                             }`}
                           >
                             {idx + 1}
@@ -878,9 +765,9 @@ export function AutoClickView({
                               })
                             }
                             aria-label={`Nhãn điểm chạm ${idx + 1}`}
-                            className="w-full min-w-[110px] h-7 px-2 text-xs font-medium text-[#131b2e] bg-transparent border border-transparent hover:border-[#c3c6d7] focus:bg-white focus:border-[#004ac6] focus:outline-none rounded-md"
+                            className="w-full min-w-[110px] h-7 px-2 text-xs font-medium text-[#131b2e] dark:text-[#f1f5f9] bg-transparent border border-transparent hover:border-[#c3c6d7] dark:hover:border-[#2a364f] focus:bg-white dark:focus:bg-[#0b1120] focus:border-[#004ac6] dark:focus:border-[#60a5fa] focus:outline-none rounded-md"
                           />
-                          <div className="px-2 text-[10px] font-mono tabular-nums text-[#737686]">
+                          <div className="px-2 text-[10px] font-mono tabular-nums text-[#737686] dark:text-[#8494b2]">
                             {xPx}px, {yPx}px
                           </div>
                         </td>
@@ -900,7 +787,7 @@ export function AutoClickView({
                               }
                             }}
                             aria-label={`X phần trăm điểm ${idx + 1}`}
-                            className="w-full h-8 px-2 text-right font-mono text-xs tabular-nums bg-[#f2f3ff] border border-[#c3c6d7] rounded-md text-[#131b2e] focus:bg-white focus:outline-none focus:border-[#004ac6]"
+                            className="w-full h-8 px-2 text-right font-mono text-xs tabular-nums bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-md text-[#131b2e] dark:text-[#f1f5f9] focus:bg-white dark:focus:bg-[#0b1120] focus:outline-none focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                           />
                         </td>
                         <td className="py-2 px-2">
@@ -919,7 +806,7 @@ export function AutoClickView({
                               }
                             }}
                             aria-label={`Y phần trăm điểm ${idx + 1}`}
-                            className="w-full h-8 px-2 text-right font-mono text-xs tabular-nums bg-[#f2f3ff] border border-[#c3c6d7] rounded-md text-[#131b2e] focus:bg-white focus:outline-none focus:border-[#004ac6]"
+                            className="w-full h-8 px-2 text-right font-mono text-xs tabular-nums bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-md text-[#131b2e] dark:text-[#f1f5f9] focus:bg-white dark:focus:bg-[#0b1120] focus:outline-none focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                           />
                         </td>
                         <td className="py-2 px-2">
@@ -937,7 +824,7 @@ export function AutoClickView({
                               })
                             }
                             aria-label={`Giữ ms điểm ${idx + 1}`}
-                            className="w-full h-8 px-2 text-right font-mono text-xs tabular-nums bg-[#f2f3ff] border border-[#c3c6d7] rounded-md text-[#131b2e] focus:bg-white focus:outline-none focus:border-[#004ac6]"
+                            className="w-full h-8 px-2 text-right font-mono text-xs tabular-nums bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-md text-[#131b2e] dark:text-[#f1f5f9] focus:bg-white dark:focus:bg-[#0b1120] focus:outline-none focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                           />
                         </td>
                         <td className="py-2 px-2">
@@ -955,7 +842,7 @@ export function AutoClickView({
                               })
                             }
                             aria-label={`Trễ sau ms điểm ${idx + 1}`}
-                            className="w-full h-8 px-2 text-right font-mono text-xs tabular-nums bg-[#f2f3ff] border border-[#c3c6d7] rounded-md text-[#131b2e] focus:bg-white focus:outline-none focus:border-[#004ac6]"
+                            className="w-full h-8 px-2 text-right font-mono text-xs tabular-nums bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-md text-[#131b2e] dark:text-[#f1f5f9] focus:bg-white dark:focus:bg-[#0b1120] focus:outline-none focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                           />
                         </td>
                         <td className="py-2 text-center">
@@ -966,7 +853,7 @@ export function AutoClickView({
                                 e.stopPropagation();
                                 handleDeletePoint(pt.id);
                               }}
-                              className="p-1.5 text-[#737686] hover:text-[#ba1a1a] hover:bg-[#ffdad6]/40 rounded-md transition-colors cursor-pointer"
+                              className="p-1.5 text-[#737686] dark:text-[#8494b2] hover:text-[#ba1a1a] dark:hover:text-[#fca5a5] hover:bg-[#ffdad6]/40 dark:hover:bg-[#3b1518] rounded-md transition-colors cursor-pointer"
                               aria-label={`Xóa ${pt.label}`}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -982,50 +869,50 @@ export function AutoClickView({
           </section>
 
           {/* Card 2: Timing Sync & QR Cycle */}
-          <section className="bg-white rounded-xl border border-[#c3c6d7] shadow-[0_1px_2px_rgba(19,27,46,0.04)] p-5 space-y-4">
+          <section className="bg-white dark:bg-[#111827] rounded-xl border border-[#c3c6d7] dark:border-[#2a364f] shadow-[0_1px_2px_rgba(19,27,46,0.04)] p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="font-display text-sm font-bold text-[#131b2e]">
+                <h2 className="font-display text-sm font-bold text-[#131b2e] dark:text-[#f1f5f9]">
                   Đồng bộ thời gian & Chu kỳ QR
                 </h2>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-[#434655] mt-0.5 tabular-nums">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[#434655] dark:text-[#b6c2d9] mt-0.5 tabular-nums">
                   <span>
                     Chu kỳ:{' '}
-                    <strong className="font-mono text-[#131b2e]">
+                    <strong className="font-mono text-[#131b2e] dark:text-[#f1f5f9]">
                       {effectiveIntervalMs}ms
                     </strong>
                   </span>
-                  <span aria-hidden="true" className="text-[#c3c6d7]">·</span>
+                  <span aria-hidden="true" className="text-[#c3c6d7] dark:text-[#2a364f]">·</span>
                   <span>
                     Tổng lượt:{' '}
-                    <strong className="font-mono text-[#004ac6]">
+                    <strong className="font-mono text-[#004ac6] dark:text-[#60a5fa]">
                       {effectiveTotalClicks} chạm
                     </strong>
                   </span>
-                  <span aria-hidden="true" className="text-[#c3c6d7]">·</span>
+                  <span aria-hidden="true" className="text-[#c3c6d7] dark:text-[#2a364f]">·</span>
                   <span className="font-mono">~{estimatedTotalSec}s</span>
                 </div>
               </div>
 
-              <div className="inline-flex items-center gap-1 p-1 bg-[#eaedff] rounded-lg">
+              <div className="w-full sm:w-auto grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 bg-[#eaedff] dark:bg-[#172033] rounded-lg">
                 <button
                   type="button"
                   onClick={() => onUpdateProfile({ syncWithQr: true })}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`min-h-[36px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     profile.syncWithQr
-                      ? 'bg-white text-[#004ac6] font-semibold shadow-xs'
-                      : 'text-[#434655] hover:text-[#131b2e]'
+                      ? 'bg-white dark:bg-[#2563eb] text-[#004ac6] dark:text-white font-semibold shadow-xs'
+                      : 'text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
                   }`}
                 >
-                  Khớp bảng QR ({qrBatchProductCount} mã)
+                  Khớp QR ({qrBatchProductCount})
                 </button>
                 <button
                   type="button"
                   onClick={() => onUpdateProfile({ syncWithQr: false })}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`min-h-[36px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     !profile.syncWithQr
-                      ? 'bg-white text-[#004ac6] font-semibold shadow-xs'
-                      : 'text-[#434655] hover:text-[#131b2e]'
+                      ? 'bg-white dark:bg-[#2563eb] text-[#004ac6] dark:text-white font-semibold shadow-xs'
+                      : 'text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
                   }`}
                 >
                   Tùy chỉnh tay
@@ -1037,7 +924,7 @@ export function AutoClickView({
               {!profile.syncWithQr && (
                 <>
                   <div>
-                    <label className="block text-xs font-medium text-[#434655] mb-1">
+                    <label className="block text-xs font-medium text-[#434655] dark:text-[#b6c2d9] mb-1">
                       Chu kỳ chạm (ms)
                     </label>
                     <input
@@ -1054,11 +941,11 @@ export function AutoClickView({
                           ),
                         })
                       }
-                      className="w-full h-9 px-3 text-right font-mono text-sm tabular-nums bg-[#f2f3ff] border border-[#c3c6d7] rounded-lg text-[#131b2e] focus:bg-white focus:outline-none focus:border-[#004ac6]"
+                      className="w-full h-9 px-3 text-right font-mono text-sm tabular-nums bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg text-[#131b2e] dark:text-[#f1f5f9] focus:bg-white dark:focus:bg-[#0b1120] focus:outline-none focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#434655] mb-1">
+                    <label className="block text-xs font-medium text-[#434655] dark:text-[#b6c2d9] mb-1">
                       Tổng số lượt chạm
                     </label>
                     <input
@@ -1074,14 +961,14 @@ export function AutoClickView({
                           ),
                         })
                       }
-                      className="w-full h-9 px-3 text-right font-mono text-sm tabular-nums bg-[#f2f3ff] border border-[#c3c6d7] rounded-lg text-[#131b2e] focus:bg-white focus:outline-none focus:border-[#004ac6]"
+                      className="w-full h-9 px-3 text-right font-mono text-sm tabular-nums bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg text-[#131b2e] dark:text-[#f1f5f9] focus:bg-white dark:focus:bg-[#0b1120] focus:outline-none focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                     />
                   </div>
                 </>
               )}
 
               <div>
-                <label className="block text-xs font-medium text-[#434655] mb-1">
+                <label className="block text-xs font-medium text-[#434655] dark:text-[#b6c2d9] mb-1">
                   Độ trễ khởi động (ms)
                 </label>
                 <input
@@ -1098,15 +985,15 @@ export function AutoClickView({
                       ),
                     })
                   }
-                  className="w-full h-9 px-3 text-right font-mono text-sm tabular-nums bg-[#f2f3ff] border border-[#c3c6d7] rounded-lg text-[#131b2e] focus:bg-white focus:outline-none focus:border-[#004ac6]"
+                  className="w-full h-9 px-3 text-right font-mono text-sm tabular-nums bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg text-[#131b2e] dark:text-[#f1f5f9] focus:bg-white dark:focus:bg-[#0b1120] focus:outline-none focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                 />
-                <p className="text-[11px] text-[#737686] mt-1">
+                <p className="text-[11px] text-[#737686] dark:text-[#8494b2] mt-1">
                   Đếm ngược sau khi bấm Chạy trên điện thoại.
                 </p>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#434655] mb-1">
+                <label className="block text-xs font-medium text-[#434655] dark:text-[#b6c2d9] mb-1">
                   Độ lệch sau đổi QR (ms)
                 </label>
                 <input
@@ -1123,15 +1010,15 @@ export function AutoClickView({
                       ),
                     })
                   }
-                  className="w-full h-9 px-3 text-right font-mono text-sm tabular-nums bg-[#f2f3ff] border border-[#c3c6d7] rounded-lg text-[#131b2e] focus:bg-white focus:outline-none focus:border-[#004ac6]"
+                  className="w-full h-9 px-3 text-right font-mono text-sm tabular-nums bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg text-[#131b2e] dark:text-[#f1f5f9] focus:bg-white dark:focus:bg-[#0b1120] focus:outline-none focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                 />
-                <p className="text-[11px] text-[#737686] mt-1">
+                <p className="text-[11px] text-[#737686] dark:text-[#8494b2] mt-1">
                   Chờ camera nhận diện QR trước khi chạm.
                 </p>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#434655] mb-1">
+                <label className="block text-xs font-medium text-[#434655] dark:text-[#b6c2d9] mb-1">
                   Rung tọa độ (±px)
                 </label>
                 <input
@@ -1147,9 +1034,9 @@ export function AutoClickView({
                       ),
                     })
                   }
-                  className="w-full h-9 px-3 text-right font-mono text-sm tabular-nums bg-[#f2f3ff] border border-[#c3c6d7] rounded-lg text-[#131b2e] focus:bg-white focus:outline-none focus:border-[#004ac6]"
+                  className="w-full h-9 px-3 text-right font-mono text-sm tabular-nums bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg text-[#131b2e] dark:text-[#f1f5f9] focus:bg-white dark:focus:bg-[#0b1120] focus:outline-none focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                 />
-                <p className="text-[11px] text-[#737686] mt-1">
+                <p className="text-[11px] text-[#737686] dark:text-[#8494b2] mt-1">
                   Dao động nhẹ quanh tâm điểm chạm.
                 </p>
               </div>
@@ -1157,22 +1044,22 @@ export function AutoClickView({
           </section>
 
           {/* Card 3: APK Release Download, GitHub Repo & Firebase Link */}
-          <section className="bg-white rounded-xl border border-[#c3c6d7] shadow-[0_1px_2px_rgba(19,27,46,0.04)] divide-y divide-[#c3c6d7]/80 overflow-hidden">
-            <div className="p-5 space-y-4">
+          <section className="bg-white dark:bg-[#111827] rounded-xl border border-[#c3c6d7] dark:border-[#2a364f] shadow-[0_1px_2px_rgba(19,27,46,0.04)] divide-y divide-[#c3c6d7]/80 dark:divide-[#2a364f] overflow-hidden">
+            <div className="p-4 sm:p-5 space-y-4">
               <div>
-                <h2 className="font-display text-sm font-bold text-[#131b2e]">
+                <h2 className="font-display text-sm font-bold text-[#131b2e] dark:text-[#f1f5f9]">
                   Cập nhật & Tải ứng dụng Android .APK (v{APK_TEMPLATE_VERSION_NAME})
                 </h2>
-                <p className="text-xs text-[#434655] mt-0.5 leading-relaxed">
+                <p className="text-xs text-[#434655] dark:text-[#b6c2d9] mt-0.5 leading-relaxed">
                   Kết nối kho GitHub để tải thẳng file{' '}
                   <span className="font-mono">.apk</span>. Khi có bản mới, ứng dụng trên Android sẽ tự động báo và cài cập nhật ngay trong app.
                 </p>
               </div>
 
               {/* GitHub Repo Input */}
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex-1 min-w-[210px] flex items-center bg-[#f2f3ff] border border-[#c3c6d7] rounded-lg px-3 focus-within:border-[#004ac6] focus-within:bg-white">
-                  <span className="text-xs text-[#737686] font-mono select-none">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <div className="flex-1 min-w-0 flex items-center bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg px-3 focus-within:border-[#004ac6] dark:focus-within:border-[#60a5fa] focus-within:bg-white dark:focus-within:bg-[#0b1120]">
+                  <span className="text-xs text-[#737686] dark:text-[#8494b2] font-mono select-none shrink-0">
                     github.com/
                   </span>
                   <input
@@ -1183,7 +1070,7 @@ export function AutoClickView({
                       if (e.key === 'Enter') handleSaveAndCheckRepo();
                     }}
                     placeholder="tonynguyenit2k/autoclick"
-                    className="w-full h-9 text-xs font-mono text-[#131b2e] bg-transparent focus:outline-none"
+                    className="w-full h-10 sm:h-9 text-sm sm:text-xs font-mono text-[#131b2e] dark:text-[#f1f5f9] bg-transparent focus:outline-none min-w-0"
                   />
                 </div>
 
@@ -1191,10 +1078,10 @@ export function AutoClickView({
                   type="button"
                   disabled={releaseLoading}
                   onClick={handleSaveAndCheckRepo}
-                  className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-[#131b2e] bg-white border border-[#c3c6d7] rounded-lg hover:bg-[#f2f3ff] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 h-10 sm:h-9 px-3.5 text-xs font-semibold text-[#131b2e] dark:text-[#f1f5f9] bg-white dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg hover:bg-[#f2f3ff] dark:hover:bg-[#1f2a40] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <RefreshCw
-                    className={`w-3.5 h-3.5 text-[#004ac6] ${releaseLoading ? 'animate-spin' : ''}`}
+                    className={`w-3.5 h-3.5 text-[#004ac6] dark:text-[#60a5fa] ${releaseLoading ? 'animate-spin' : ''}`}
                   />
                   <span>Kiểm tra bản APK</span>
                 </button>
@@ -1202,8 +1089,8 @@ export function AutoClickView({
 
               {/* Live Release Card */}
               {latestRelease ? (
-                <div className="p-4 bg-[#f2f3ff]/70 border border-[#c3c6d7] rounded-xl flex flex-col sm:flex-row items-start sm:items-center gap-4">
-                  <div className="shrink-0 bg-white p-1.5 rounded-lg border border-[#c3c6d7]">
+                <div className="p-3.5 sm:p-4 bg-[#f2f3ff]/70 dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-xl flex flex-col sm:flex-row items-center sm:items-center gap-4">
+                  <div className="shrink-0 bg-white p-1.5 rounded-lg border border-[#c3c6d7] dark:border-[#334155]">
                     <QrCanvas
                       value={latestRelease.downloadUrl}
                       size={92}
@@ -1212,128 +1099,31 @@ export function AutoClickView({
                     />
                   </div>
 
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                      <span className="font-bold text-[#131b2e]">
+                  <div className="min-w-0 w-full flex-1 space-y-2 text-center sm:text-left">
+                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 gap-y-1 text-xs">
+                      <span className="font-bold text-[#131b2e] dark:text-[#f1f5f9] break-all">
                         {latestRelease.assetName}
                       </span>
-                      <span className="font-mono font-bold text-[#004ac6]">
+                      <span className="font-mono font-bold text-[#004ac6] dark:text-[#60a5fa]">
                         {latestRelease.tagName}
                       </span>
                       {latestRelease.assetSizeBytes > 0 && (
-                        <span className="text-[#434655] font-mono tabular-nums">
+                        <span className="text-[#434655] dark:text-[#b6c2d9] font-mono tabular-nums">
                           · {formatBytes(latestRelease.assetSizeBytes)}
                         </span>
                       )}
                       {latestRelease.publishedAt && (
-                        <span className="text-[#737686] tabular-nums">
+                        <span className="text-[#737686] dark:text-[#8494b2] tabular-nums">
                           · {formatReleaseDate(latestRelease.publishedAt)}
                         </span>
                       )}
                     </div>
 
-                    {(workflowOutdated || hasNewerTemplateThanRelease) && (
-                      <div className="p-3 bg-[#ffddb8]/50 border border-[#996100]/30 rounded-lg space-y-2">
-                        <div className="flex items-start gap-1.5 text-xs font-medium text-[#2a1700]">
-                          <ArrowUpCircle className="w-3.5 h-3.5 shrink-0 text-[#784b00] mt-0.5" />
-                          <span>
-                            {workflowOutdated ? (
-                              <>
-                                Tệp{' '}
-                                <code className="font-mono font-semibold">
-                                  .github/workflows/build-apk.yml
-                                </code>{' '}
-                                trên GitHub đang là bản cũ nên Actions chưa tạo Release mới. Bấm chép nội dung mới và cập nhật thẳng trên GitHub.
-                              </>
-                            ) : (
-                              <>
-                                Bản mã nguồn mới v{APK_TEMPLATE_VERSION_NAME} đã sẵn sàng — bấm đẩy thẳng lên GitHub hoặc tải gói .zip bên dưới để tự phát hành cập nhật.
-                              </>
-                            )}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          {ghStatus?.connected ? (
-                            <button
-                              type="button"
-                              disabled={ghPushing}
-                              onClick={() => void handlePushToGithub()}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
-                            >
-                              {ghPushing ? (
-                                <>
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  <span>Đang đẩy v{APK_TEMPLATE_VERSION_NAME}...</span>
-                                </>
-                              ) : (
-                                <>
-                                  <UploadCloud className="w-3.5 h-3.5" />
-                                  <span>Đẩy v{APK_TEMPLATE_VERSION_NAME} lên GitHub ngay</span>
-                                </>
-                              )}
-                            </button>
-                          ) : ghStatus?.configured ? (
-                            <button
-                              type="button"
-                              disabled={ghConnecting}
-                              onClick={() => void handleConnectGithub()}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#131b2e] hover:bg-[#283044] disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                            >
-                              {ghConnecting ? (
-                                <>
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  <span>Đang mở GitHub...</span>
-                                </>
-                              ) : (
-                                <>
-                                  <GitBranch className="w-3.5 h-3.5" />
-                                  <span>Kết nối GitHub để tự đẩy</span>
-                                </>
-                              )}
-                            </button>
-                          ) : null}
-
-                          {workflowOutdated && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => void handleCopyWorkflowYaml()}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#784b00] hover:bg-[#653e00] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                              >
-                                {copiedWorkflow ? (
-                                  <>
-                                    <Check className="w-3.5 h-3.5" />
-                                    <span>Đã chép build-apk.yml</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy className="w-3.5 h-3.5" />
-                                    <span>Chép build-apk.yml mới</span>
-                                  </>
-                                )}
-                              </button>
-                              {apkRepo && (
-                                <a
-                                  href={`https://github.com/${apkRepo}/edit/main/.github/workflows/build-apk.yml`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#2a1700] bg-white border border-[#996100]/40 hover:bg-[#ffddb8]/40 rounded-md transition-colors whitespace-nowrap shrink-0"
-                                >
-                                  <ExternalLink className="w-3.5 h-3.5" />
-                                  <span>Mở sửa trên GitHub</span>
-                                </a>
-                              )}
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 pt-0.5">
                       <a
                         href={latestRelease.downloadUrl}
                         download={latestRelease.assetName}
-                        className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] rounded-lg transition-colors whitespace-nowrap shrink-0 shadow-xs"
+                        className="inline-flex items-center justify-center gap-2 h-10 sm:h-auto px-4 py-2 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] dark:hover:bg-[#3b82f6] rounded-lg transition-colors whitespace-nowrap shrink-0 shadow-xs"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>Tải trực tiếp file .APK</span>
@@ -1342,336 +1132,113 @@ export function AutoClickView({
                         href={latestRelease.htmlUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#131b2e] bg-white border border-[#c3c6d7] rounded-lg hover:bg-[#eaedff] transition-colors whitespace-nowrap shrink-0"
+                        className="inline-flex items-center justify-center gap-1.5 h-10 sm:h-auto px-3 py-2 text-xs font-medium text-[#131b2e] dark:text-[#f1f5f9] bg-white dark:bg-[#111827] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg hover:bg-[#eaedff] dark:hover:bg-[#1f2a40] transition-colors whitespace-nowrap shrink-0"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                         <span>Xem trên GitHub</span>
                       </a>
                     </div>
-                    <p className="text-[11px] text-[#737686]">
-                      Quét mã QR bên cạnh bằng điện thoại để tải và cài đặt trực tiếp tệp .apk.
+                    <p className="text-[11px] text-[#737686] dark:text-[#8494b2]">
+                      Quét mã QR hoặc bấm nút Tải trực tiếp file .APK trên điện thoại Android.
                     </p>
                   </div>
                 </div>
               ) : (
-                <div className="p-4 bg-[#f2f3ff]/70 border border-[#c3c6d7] rounded-xl space-y-2.5">
-                  <p className="text-xs text-[#131b2e] font-medium leading-relaxed">
+                <div className="p-4 bg-[#f2f3ff]/70 dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-xl">
+                  <p className="text-xs text-[#131b2e] dark:text-[#f1f5f9] font-medium leading-relaxed">
                     {releaseLoading
                       ? `Đang kiểm tra bản phát hành APK trên ${apkRepo}...`
                       : releaseStatusMsg ||
                         `Chưa có bản phát hành APK trên ${apkRepo}.`}
                   </p>
-                  <p className="text-[11px] text-[#434655] leading-relaxed">
-                    Nếu đã đẩy code lên GitHub và Actions chạy xanh nhưng chưa thấy Release, hãy dán đè tệp{' '}
-                    <code className="font-mono text-[#131b2e]">
-                      .github/workflows/build-apk.yml
-                    </code>{' '}
-                    mới trên GitHub rồi bấm <strong>Commit changes</strong>:
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyWorkflowYaml()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      {copiedWorkflow ? (
-                        <>
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Đã chép build-apk.yml</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          <span>Chép build-apk.yml mới</span>
-                        </>
-                      )}
-                    </button>
-                    {apkRepo && (
-                      <a
-                        href={`https://github.com/${apkRepo}/edit/main/.github/workflows/build-apk.yml`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#131b2e] bg-white border border-[#c3c6d7] hover:bg-[#eaedff] rounded-lg transition-colors whitespace-nowrap shrink-0"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>Mở sửa trên GitHub</span>
-                      </a>
-                    )}
-                  </div>
                 </div>
               )}
 
-              {/* 1-Click Auto Push to GitHub Bar */}
-              <div className="p-3.5 bg-[#faf8ff] border border-[#c3c6d7] rounded-xl space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="min-w-0 flex items-center gap-2.5">
-                    {ghStatus?.connected && ghStatus.user?.avatarUrl ? (
-                      <img
-                        src={ghStatus.user.avatarUrl}
-                        alt=""
-                        referrerPolicy="no-referrer"
-                        className="w-7 h-7 rounded-full border border-[#c3c6d7] shrink-0"
-                      />
-                    ) : (
-                      <span className="w-7 h-7 rounded-lg bg-[#dbe1ff] text-[#003ea8] flex items-center justify-center shrink-0">
-                        <UploadCloud className="w-4 h-4" />
-                      </span>
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-[#131b2e] truncate">
-                        {ghStatus?.connected && ghStatus.user
-                          ? `GitHub đã kết nối: @${ghStatus.user.login}`
-                          : 'Tự động đẩy mã nguồn lên GitHub & Build APK'}
-                      </p>
-                      <p className="text-[11px] text-[#434655] truncate">
-                        {ghStatus?.connected
-                          ? `Bấm 1 nút để commit ${sourceFiles.length} tệp v${APK_TEMPLATE_VERSION_NAME} thẳng vào ${normalizeGithubRepo(repoInput || apkRepo) || 'kho GitHub'}.`
-                          : ghStatus?.configured
-                            ? 'Đăng nhập GitHub OAuth 1 lần để đẩy thẳng code mà không cần tải .zip thủ công.'
-                            : 'Cần cấu hình GITHUB_CLIENT_ID & GITHUB_CLIENT_SECRET trong Secrets của AI Studio.'}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {ghStatus?.connected ? (
-                      <>
-                        <button
-                          type="button"
-                          disabled={ghPushing}
-                          onClick={() => void handlePushToGithub()}
-                          className="inline-flex items-center gap-1.5 h-8 px-3.5 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
-                        >
-                          {ghPushing ? (
-                            <>
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              <span>Đang đẩy code...</span>
-                            </>
-                          ) : (
-                            <>
-                              <UploadCloud className="w-3.5 h-3.5" />
-                              <span>Đẩy v{APK_TEMPLATE_VERSION_NAME} lên GitHub</span>
-                            </>
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={ghPushing}
-                          onClick={() => void handleDisconnectGithub()}
-                          title="Ngắt kết nối GitHub"
-                          className="inline-flex items-center gap-1 h-8 px-2.5 text-xs font-medium text-[#434655] hover:text-[#ba1a1a] bg-white border border-[#c3c6d7] hover:border-[#ba1a1a]/40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                        >
-                          <LogOut className="w-3.5 h-3.5" />
-                          <span>Ngắt</span>
-                        </button>
-                      </>
-                    ) : ghStatus?.configured ? (
-                      <button
-                        type="button"
-                        disabled={ghConnecting}
-                        onClick={() => void handleConnectGithub()}
-                        className="inline-flex items-center gap-1.5 h-8 px-3.5 text-xs font-semibold text-white bg-[#131b2e] hover:bg-[#283044] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        {ghConnecting ? (
-                          <>
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            <span>Đang mở GitHub...</span>
-                          </>
-                        ) : (
-                          <>
-                            <GitBranch className="w-3.5 h-3.5" />
-                            <span>Kết nối GitHub</span>
-                          </>
-                        )}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyCallbackUrl()}
-                        className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-[#003ea8] bg-[#dbe1ff]/70 hover:bg-[#dbe1ff] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        {copiedCallbackUrl ? (
-                          <>
-                            <Check className="w-3.5 h-3.5" />
-                            <span>Đã chép Callback URL</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" />
-                            <span>Chép Callback URL</span>
-                          </>
-                        )}
-                      </button>
-                    )}
-                  </div>
+              {/* Minimal discreet background auto-update status line (GitHub push UI hidden) */}
+              {autoPushState.phase === 'pushing' && (
+                <div className="flex items-center gap-2 text-xs text-[#003ea8] dark:text-[#93c5fd] bg-[#dbe1ff]/45 dark:bg-[#1e3258]/70 border border-[#004ac6]/20 dark:border-[#60a5fa]/30 rounded-lg px-3 py-2">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  <span>
+                    Đang tự động đẩy bản mới v{APK_TEMPLATE_VERSION_NAME} lên GitHub...
+                  </span>
                 </div>
+              )}
 
-                {ghStatus && !ghStatus.configured && (
-                  <div className="text-[11px] text-[#434655] bg-[#f2f3ff] border border-[#c3c6d7]/80 rounded-lg px-3 py-2 leading-relaxed">
-                    Tạo GitHub OAuth App tại{' '}
+              {autoPushState.phase === 'building' && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#005236] dark:text-[#6ee7b7] bg-[#6cf8bb]/25 dark:bg-[#0d2b22] border border-[#006c49]/25 dark:border-[#1b5e46] rounded-lg px-3 py-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    <span className="truncate">
+                      Đã tự động cập nhật v{APK_TEMPLATE_VERSION_NAME} — đang biên dịch file .APK mới...
+                    </span>
+                  </div>
+                  {(autoPushState.workflowRun?.htmlUrl ||
+                    autoPushState.pushResult?.actionsUrl) && (
                     <a
-                      href="https://github.com/settings/developers"
+                      href={
+                        autoPushState.workflowRun?.htmlUrl ||
+                        autoPushState.pushResult?.actionsUrl
+                      }
                       target="_blank"
                       rel="noreferrer"
-                      className="text-[#004ac6] font-medium hover:underline"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#004ac6] dark:text-[#60a5fa] hover:underline whitespace-nowrap shrink-0"
                     >
-                      github.com/settings/developers
-                    </a>{' '}
-                    với Callback URL:{' '}
-                    <code className="font-mono text-[#131b2e] break-all">
-                      {ghStatus.callbackUrl}
-                    </code>
-                    , rồi gắn <code className="font-mono text-[#131b2e]">GITHUB_CLIENT_ID</code> và{' '}
-                    <code className="font-mono text-[#131b2e]">GITHUB_CLIENT_SECRET</code> vào Secrets của AI Studio.
-                  </div>
-                )}
+                      <span>Xem tiến trình</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+              )}
 
-                {ghStatus && ghStatus.configured && !ghStatus.connected && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#434655] bg-[#f2f3ff] border border-[#c3c6d7]/80 rounded-lg px-3 py-2">
-                    <div className="min-w-0 flex-1">
-                      <span className="font-medium text-[#131b2e]">Callback URL: </span>
-                      <code className="font-mono text-[#003ea8] break-all">
-                        {ghStatus.callbackUrl}
-                      </code>
-                    </div>
+              {(autoPushState.phase === 'error' || ghConnectError) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#93000a] dark:text-[#fca5a5] bg-[#ffdad6]/60 dark:bg-[#3b1518] border border-[#ba1a1a]/30 dark:border-[#f87171]/35 rounded-lg px-3 py-2">
+                  <span className="min-w-0 flex-1">
+                    {ghConnectError || autoPushState.error}
+                  </span>
+                  {ghStatus?.connected && (
                     <button
                       type="button"
-                      onClick={() => void handleCopyCallbackUrl()}
-                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#003ea8] bg-white border border-[#c3c6d7] hover:bg-[#dbe1ff]/50 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      onClick={() => triggerSilentAutoPush(true)}
+                      className="text-[11px] font-semibold text-[#93000a] dark:text-[#fca5a5] underline hover:no-underline whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                      {copiedCallbackUrl ? (
-                        <>
-                          <Check className="w-3 h-3 text-[#006c49]" />
-                          <span>Đã chép</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3 h-3" />
-                          <span>Chép URL</span>
-                        </>
+                      Thử lại
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {(hasNewerTemplateThanRelease || workflowOutdated) &&
+                autoPushState.phase === 'idle' &&
+                ghStatus?.configured &&
+                !ghStatus.connected && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#434655] dark:text-[#b6c2d9] px-1">
+                    <span>
+                      Có bản v{APK_TEMPLATE_VERSION_NAME} mới sẵn sàng tự cập nhật lên GitHub.
+                    </span>
+                    <button
+                      type="button"
+                      disabled={ghConnecting}
+                      onClick={() => void handleConnectGithub()}
+                      className="inline-flex items-center gap-1 font-semibold text-[#004ac6] dark:text-[#60a5fa] hover:underline disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      {ghConnecting && (
+                        <Loader2 className="w-3 h-3 animate-spin" />
                       )}
+                      <span>
+                        {ghConnecting
+                          ? 'Đang kết nối GitHub...'
+                          : 'Kết nối GitHub để tự đẩy'}
+                      </span>
                     </button>
                   </div>
                 )}
-
-                {ghPushError && (
-                  <div className="text-xs text-[#93000a] bg-[#ffdad6]/60 border border-[#ba1a1a]/30 rounded-lg px-3 py-2">
-                    {ghPushError}
-                  </div>
-                )}
-
-                {ghPushResult && (
-                  <div className="text-xs bg-[#6cf8bb]/25 border border-[#006c49]/30 rounded-lg px-3 py-2.5 space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[#002113] font-medium">
-                      <span>
-                        Đã đẩy {ghPushResult.filesCount} tệp lên nhánh{' '}
-                        <code className="font-mono font-bold">{ghPushResult.branch}</code> (
-                        <a
-                          href={ghPushResult.commitUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="font-mono underline text-[#004ac6]"
-                        >
-                          {ghPushResult.shortSha}
-                        </a>
-                        )
-                      </span>
-                      <a
-                        href={ghWorkflowRun?.htmlUrl || ghPushResult.actionsUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[#004ac6] hover:underline font-semibold"
-                      >
-                        <span>Xem Actions</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-[11px] text-[#005236]">
-                      {ghWorkflowRun?.status === 'completed' ? (
-                        ghWorkflowRun.conclusion === 'success' ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 shrink-0" />
-                            <span>
-                              GitHub Actions đã build xong bản phát hành APK mới! Đang tự động cập nhật liên kết tải.
-                            </span>
-                          </>
-                        ) : (
-                          <span className="text-[#93000a]">
-                            GitHub Actions kết thúc với trạng thái: {ghWorkflowRun.conclusion || 'error'}. Hãy mở Xem Actions để kiểm tra log.
-                          </span>
-                        )
-                      ) : (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                          <span>
-                            {ghWorkflowRun?.status === 'in_progress'
-                              ? 'GitHub Actions đang biên dịch file .APK (~2–3 phút)...'
-                              : 'Đã kích hoạt GitHub Actions — đang chờ máy chủ build file .APK...'}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Source ZIP / JSON / Kotlin Inspector */}
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={isDownloadingZip}
-                  onClick={handleDownloadZip}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    (latestRelease && !hasNewerTemplateThanRelease) || ghStatus?.connected
-                      ? 'text-[#131b2e] bg-white border border-[#c3c6d7] hover:bg-[#f2f3ff]'
-                      : 'text-white bg-[#131b2e] hover:bg-[#283044]'
-                  }`}
-                >
-                  <Package className="w-3.5 h-3.5" />
-                  <span>
-                    {isDownloadingZip
-                      ? 'Đang đóng gói...'
-                      : `Tải mã nguồn v${APK_TEMPLATE_VERSION_NAME} (.zip)`}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    downloadAutoClickConfigJson(
-                      profile,
-                      effectiveIntervalMs,
-                      effectiveTotalClicks
-                    )
-                  }
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#131b2e] bg-white border border-[#c3c6d7] rounded-lg hover:bg-[#f2f3ff] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <FileJson className="w-3.5 h-3.5 text-[#434655]" />
-                  <span>Tải JSON</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowCodePreview((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    showCodePreview
-                      ? 'bg-[#131b2e] border-[#131b2e] text-white'
-                      : 'bg-white border-[#c3c6d7] text-[#131b2e] hover:bg-[#f2f3ff]'
-                  }`}
-                >
-                  <Code2 className="w-3.5 h-3.5" />
-                  <span>
-                    {showCodePreview ? 'Ẩn mã nguồn' : 'Xem mã nguồn Kotlin'}
-                  </span>
-                </button>
-              </div>
             </div>
 
             {/* Bottom Sync Link Row */}
-            <div className="px-5 py-3.5 bg-[#f2f3ff]/55 flex flex-wrap items-center justify-between gap-3">
+            <div className="px-5 py-3.5 bg-[#f2f3ff]/55 dark:bg-[#172033]/75 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 space-y-0.5">
-                <div className="text-xs font-semibold text-[#131b2e] flex items-center gap-1.5">
-                  <Cloud className="w-3.5 h-3.5 text-[#004ac6] shrink-0" />
+                <div className="text-xs font-semibold text-[#131b2e] dark:text-[#f1f5f9] flex items-center gap-1.5">
+                  <Cloud className="w-3.5 h-3.5 text-[#004ac6] dark:text-[#60a5fa] shrink-0" />
                   <span className="truncate">
                     {userEmail
                       ? `Đang đồng bộ: ${userEmail}`
@@ -1680,7 +1247,7 @@ export function AutoClickView({
                         : 'Chưa đăng nhập đồng bộ Firebase'}
                   </span>
                 </div>
-                <p className="text-[11px] text-[#434655] font-mono tabular-nums truncate">
+                <p className="text-[11px] text-[#434655] dark:text-[#b6c2d9] font-mono tabular-nums truncate">
                   {cloudSyncStatus === 'error'
                     ? cloudSyncError || 'Lỗi đồng bộ Firebase'
                     : cloudSyncStatus === 'syncing'
@@ -1694,7 +1261,7 @@ export function AutoClickView({
               <button
                 type="button"
                 onClick={onOpenAccountSync}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#003ea8] bg-[#dbe1ff]/65 hover:bg-[#dbe1ff] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#003ea8] dark:text-[#93c5fd] bg-[#dbe1ff]/65 dark:bg-[#1e3258] hover:bg-[#dbe1ff] dark:hover:bg-[#274070] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <span>Tài khoản & Đồng bộ</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -1703,62 +1270,6 @@ export function AutoClickView({
           </section>
         </div>
       </div>
-
-      {/* Expandable Kotlin Source Inspector */}
-      {showCodePreview && currentCodeFile && (
-        <section className="bg-white rounded-xl border border-[#c3c6d7] overflow-hidden shadow-[0_1px_2px_rgba(19,27,46,0.04)]">
-          <div className="px-5 py-3 border-b border-[#c3c6d7] flex flex-wrap items-center justify-between gap-3 bg-[#f2f3ff]">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {sourceFiles.slice(0, 8).map((file) => (
-                <button
-                  key={file.path}
-                  type="button"
-                  onClick={() => setActiveCodeFile(file.path)}
-                  className={`px-2.5 py-1.5 text-xs font-mono rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    file.path === currentCodeFile.path
-                      ? 'bg-[#131b2e] text-white font-semibold'
-                      : 'text-[#434655] hover:bg-[#dae2fd]'
-                  }`}
-                >
-                  {file.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleCopyCode}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#131b2e] bg-white border border-[#c3c6d7] rounded-lg hover:bg-[#eaedff] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {copiedCode ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-[#006c49]" />
-                    <span>Đã chép</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Sao chép file</span>
-                  </>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={handleDownloadZip}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Tải cả dự án (.zip)</span>
-              </button>
-            </div>
-          </div>
-
-          <pre className="p-5 text-xs font-mono text-[#eef0ff] bg-[#131b2e] overflow-x-auto max-h-[420px] leading-relaxed">
-            <code>{currentCodeFile.content}</code>
-          </pre>
-        </section>
-      )}
     </div>
   );
 }

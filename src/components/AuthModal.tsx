@@ -301,18 +301,23 @@ export function AuthModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#131b2e]/55 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#131b2e]/55 dark:bg-black/70 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
     >
-      <div className="bg-white border border-[#c3c6d7] rounded-2xl w-full max-w-lg overflow-hidden shadow-xl">
+      <div className="bg-white dark:bg-[#111827] border-t sm:border border-[#c3c6d7] dark:border-[#2a364f] rounded-t-3xl sm:rounded-2xl w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden shadow-xl">
+        {/* Mobile bottom-sheet grab handle */}
+        <div className="sm:hidden pt-2.5 pb-1 flex justify-center shrink-0">
+          <span className="w-10 h-1 rounded-full bg-[#c3c6d7] dark:bg-[#334155]" />
+        </div>
+
         {/* Header */}
-        <div className="px-6 py-4 border-b border-[#c3c6d7] flex items-center justify-between gap-4">
-          <div>
+        <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-[#c3c6d7] dark:border-[#2a364f] flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
             <h2
               id="auth-modal-title"
-              className="font-display text-base font-bold text-[#131b2e]"
+              className="font-display text-base font-bold text-[#131b2e] dark:text-[#f1f5f9]"
             >
               {authUser
                 ? 'Tài khoản đồng bộ QRBatch'
@@ -320,7 +325,7 @@ export function AuthModal({
                   ? 'Đang đăng nhập qua App Mobile'
                   : 'Đăng nhập Web QRBatch'}
             </h2>
-            <p className="text-xs text-[#434655] mt-0.5">
+            <p className="text-xs text-[#434655] dark:text-[#b6c2d9] mt-0.5">
               {authUser
                 ? 'Dữ liệu bảng QR và cấu hình Auto Click đang đồng bộ trực tiếp trên Firebase.'
                 : 'Chọn đăng nhập bằng Mật khẩu, Google hoặc quét mã QR từ App Mobile.'}
@@ -329,7 +334,7 @@ export function AuthModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-[#737686] hover:text-[#131b2e] hover:bg-[#f2f3ff] rounded-lg transition-colors cursor-pointer"
+            className="w-10 h-10 sm:w-8 sm:h-8 inline-flex items-center justify-center text-[#737686] dark:text-[#8494b2] hover:text-[#131b2e] dark:hover:text-[#f1f5f9] hover:bg-[#f2f3ff] dark:hover:bg-[#172033] rounded-lg transition-colors shrink-0 cursor-pointer"
             aria-label="Đóng cửa sổ đăng nhập"
           >
             <X className="w-4 h-4" />
@@ -337,17 +342,17 @@ export function AuthModal({
         </div>
 
         {/* Body */}
-        <div className="p-6 space-y-4 max-h-[80vh] overflow-y-auto table-scroll">
+        <div className="p-4 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6 space-y-4 overflow-y-auto table-scroll">
           {authUser ? (
             /* Signed-in Account View (Email/Password or Google) */
             <div className="space-y-4">
-              <div className="p-4 bg-[#f2f3ff] border border-[#c3c6d7] rounded-xl space-y-3">
+              <div className="p-4 bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-xl space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-[#131b2e] truncate">
+                    <p className="text-sm font-bold text-[#131b2e] dark:text-[#f1f5f9] truncate">
                       {authUser.displayName || authUser.email || 'Tài khoản QRBatch'}
                     </p>
-                    <p className="text-xs font-mono text-[#434655] truncate">
+                    <p className="text-xs font-mono text-[#434655] dark:text-[#b6c2d9] truncate">
                       {authUser.email}
                     </p>
                   </div>
@@ -357,36 +362,36 @@ export function AuthModal({
                       await onSignOutGoogle();
                       onClose();
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#ba1a1a] bg-white border border-[#ba1a1a]/30 hover:bg-[#ffdad6]/40 rounded-lg transition-colors shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#ba1a1a] dark:text-[#fca5a5] bg-white dark:bg-[#111827] border border-[#ba1a1a]/30 dark:border-[#f87171]/35 hover:bg-[#ffdad6]/40 dark:hover:bg-[#3b1518] rounded-lg transition-colors shrink-0 cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Đăng xuất</span>
                   </button>
                 </div>
 
-                <div className="pt-2 border-t border-[#c3c6d7] space-y-2">
-                  <p className="text-xs text-[#434655] leading-relaxed">
+                <div className="pt-2 border-t border-[#c3c6d7] dark:border-[#2a364f] space-y-2">
+                  <p className="text-xs text-[#434655] dark:text-[#b6c2d9] leading-relaxed">
                     Trên điện thoại Android, mở app{' '}
-                    <strong className="text-[#131b2e]">QRBatch Auto Click</strong>{' '}
+                    <strong className="text-[#131b2e] dark:text-[#f1f5f9]">QRBatch Auto Click</strong>{' '}
                     và đăng nhập bằng{' '}
-                    <strong className="text-[#131b2e]">
+                    <strong className="text-[#131b2e] dark:text-[#f1f5f9]">
                       cùng tài khoản Email/Mật khẩu hoặc Google
                     </strong>{' '}
                     này để tự động đồng bộ.
                   </p>
-                  <div className="flex items-center justify-between gap-2 px-3 py-2 bg-white border border-[#c3c6d7] rounded-lg">
-                    <code className="text-xs font-mono text-[#131b2e] truncate">
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 bg-white dark:bg-[#0b1120] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg">
+                    <code className="text-xs font-mono text-[#131b2e] dark:text-[#f1f5f9] truncate">
                       {syncChannelId}
                     </code>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={handleCopyChannel}
-                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-[#131b2e] hover:bg-[#f2f3ff] rounded cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-[#131b2e] dark:text-[#f1f5f9] hover:bg-[#f2f3ff] dark:hover:bg-[#172033] rounded cursor-pointer"
                       >
                         {copiedChannel ? (
                           <>
-                            <Check className="w-3 h-3 text-[#006c49]" />
+                            <Check className="w-3 h-3 text-[#006c49] dark:text-[#6ee7b7]" />
                             <span>Đã chép</span>
                           </>
                         ) : (
@@ -399,7 +404,7 @@ export function AuthModal({
                       <button
                         type="button"
                         onClick={() => void onRotateSyncChannel()}
-                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#434655] hover:text-[#131b2e] hover:bg-[#f2f3ff] rounded cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9] hover:bg-[#f2f3ff] dark:hover:bg-[#172033] rounded cursor-pointer"
                         title="Tạo mã kênh đồng bộ mới"
                       >
                         <RefreshCw className="w-3 h-3" />
@@ -412,12 +417,12 @@ export function AuthModal({
           ) : qrSession ? (
             /* Signed-in via Mobile QR View */
             <div className="space-y-4">
-              <div className="p-4 bg-[#6cf8bb]/20 border border-[#006c49]/30 rounded-xl flex items-center justify-between gap-3">
+              <div className="p-4 bg-[#6cf8bb]/20 dark:bg-[#0d2b22] border border-[#006c49]/30 dark:border-[#1b5e46] rounded-xl flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-[#002113] truncate">
+                  <p className="text-sm font-bold text-[#002113] dark:text-[#ecfdf5] truncate">
                     {qrSession.accountLabel}
                   </p>
-                  <p className="text-xs font-mono text-[#005236] truncate mt-0.5">
+                  <p className="text-xs font-mono text-[#005236] dark:text-[#6ee7b7] truncate mt-0.5">
                     Kênh đồng bộ: {qrSession.channelId}
                   </p>
                 </div>
@@ -427,22 +432,22 @@ export function AuthModal({
                     onSignOutQrSession();
                     handleRefreshLoginQr();
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#002113] bg-white border border-[#006c49]/30 hover:bg-[#6cf8bb]/30 rounded-lg shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#002113] dark:text-[#6ee7b7] bg-white dark:bg-[#111827] border border-[#006c49]/30 dark:border-[#1b5e46] hover:bg-[#6cf8bb]/30 dark:hover:bg-[#134232] rounded-lg shrink-0 cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Đăng xuất</span>
                 </button>
               </div>
-              <p className="text-xs text-[#434655] leading-relaxed">
+              <p className="text-xs text-[#434655] dark:text-[#b6c2d9] leading-relaxed">
                 Phiên làm việc Web đã được xác thực từ ứng dụng{' '}
-                <strong className="text-[#131b2e]">QRBatch Auto Click</strong>{' '}
+                <strong className="text-[#131b2e] dark:text-[#f1f5f9]">QRBatch Auto Click</strong>{' '}
                 trên điện thoại và đang đồng bộ thời gian thực qua Firebase.
               </p>
             </div>
           ) : (
             /* Unauthenticated on Web: 3 Login Methods (Password | Google | Mobile QR) */
             <>
-              <div className="grid grid-cols-3 gap-1 p-1 bg-[#eaedff] rounded-xl">
+              <div className="grid grid-cols-3 gap-1 p-1 bg-[#eaedff] dark:bg-[#172033] rounded-xl">
                 <button
                   type="button"
                   onClick={() => {
@@ -451,8 +456,8 @@ export function AuthModal({
                   }}
                   className={`inline-flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                     activeTab === 'password'
-                      ? 'bg-white text-[#004ac6] shadow-xs'
-                      : 'text-[#434655] hover:text-[#131b2e]'
+                      ? 'bg-white dark:bg-[#2563eb] text-[#004ac6] dark:text-white shadow-xs'
+                      : 'text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
                   }`}
                 >
                   <KeyRound className="w-3.5 h-3.5 shrink-0" />
@@ -466,8 +471,8 @@ export function AuthModal({
                   }}
                   className={`inline-flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                     activeTab === 'google'
-                      ? 'bg-white text-[#004ac6] shadow-xs'
-                      : 'text-[#434655] hover:text-[#131b2e]'
+                      ? 'bg-white dark:bg-[#2563eb] text-[#004ac6] dark:text-white shadow-xs'
+                      : 'text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
                   }`}
                 >
                   <Cloud className="w-3.5 h-3.5 shrink-0" />
@@ -481,8 +486,8 @@ export function AuthModal({
                   }}
                   className={`inline-flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                     activeTab === 'qr'
-                      ? 'bg-white text-[#004ac6] shadow-xs'
-                      : 'text-[#434655] hover:text-[#131b2e]'
+                      ? 'bg-white dark:bg-[#2563eb] text-[#004ac6] dark:text-white shadow-xs'
+                      : 'text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
                   }`}
                 >
                   <QrCode className="w-3.5 h-3.5 shrink-0" />
@@ -494,10 +499,10 @@ export function AuthModal({
               {activeTab === 'password' && (
                 <form
                   onSubmit={(e) => void handlePasswordSubmit(e)}
-                  className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3.5"
+                  className="p-4 bg-[#f2f3ff]/70 dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-xl space-y-3.5"
                 >
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-bold text-slate-900">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-[#131b2e] dark:text-[#f1f5f9]">
                       {passwordMode === 'login'
                         ? 'Đăng nhập bằng Email & Mật khẩu'
                         : 'Tạo tài khoản mới'}
@@ -510,7 +515,7 @@ export function AuthModal({
                         );
                         setErrorMsg(null);
                       }}
-                      className="text-xs font-semibold text-blue-700 hover:text-blue-800 cursor-pointer"
+                      className="text-xs font-semibold text-[#004ac6] dark:text-[#60a5fa] hover:text-[#00174b] dark:hover:text-[#93c5fd] cursor-pointer"
                     >
                       {passwordMode === 'login'
                         ? 'Chưa có tài khoản? Đăng ký'
@@ -521,12 +526,12 @@ export function AuthModal({
                   <div className="space-y-1">
                     <label
                       htmlFor="auth-email"
-                      className="block text-xs font-medium text-slate-700"
+                      className="block text-xs font-medium text-[#434655] dark:text-[#b6c2d9]"
                     >
                       Email
                     </label>
                     <div className="relative">
-                      <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Mail className="w-4 h-4 text-[#737686] dark:text-[#8494b2] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         id="auth-email"
                         type="email"
@@ -535,7 +540,7 @@ export function AuthModal({
                         value={emailInput}
                         onChange={(e) => setEmailInput(e.target.value)}
                         placeholder="ten@example.com"
-                        className="w-full h-10 pl-9 pr-3 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                        className="w-full h-11 sm:h-10 pl-9 pr-3 text-base sm:text-sm bg-white dark:bg-[#0b1120] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg text-[#131b2e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                       />
                     </div>
                   </div>
@@ -543,7 +548,7 @@ export function AuthModal({
                   <div className="space-y-1">
                     <label
                       htmlFor="auth-password"
-                      className="block text-xs font-medium text-slate-700"
+                      className="block text-xs font-medium text-[#434655] dark:text-[#b6c2d9]"
                     >
                       Mật khẩu
                     </label>
@@ -560,7 +565,7 @@ export function AuthModal({
                       value={passwordInput}
                       onChange={(e) => setPasswordInput(e.target.value)}
                       placeholder="Ít nhất 6 ký tự"
-                      className="w-full h-10 px-3 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                      className="w-full h-11 sm:h-10 px-3 text-base sm:text-sm bg-white dark:bg-[#0b1120] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg text-[#131b2e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                     />
                   </div>
 
@@ -568,7 +573,7 @@ export function AuthModal({
                     <div className="space-y-1">
                       <label
                         htmlFor="auth-password-confirm"
-                        className="block text-xs font-medium text-slate-700"
+                        className="block text-xs font-medium text-[#434655] dark:text-[#b6c2d9]"
                       >
                         Nhập lại mật khẩu
                       </label>
@@ -581,7 +586,7 @@ export function AuthModal({
                         value={confirmPasswordInput}
                         onChange={(e) => setConfirmPasswordInput(e.target.value)}
                         placeholder="Nhập lại mật khẩu"
-                        className="w-full h-10 px-3 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                        className="w-full h-11 sm:h-10 px-3 text-base sm:text-sm bg-white dark:bg-[#0b1120] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg text-[#131b2e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                       />
                     </div>
                   )}
@@ -589,7 +594,7 @@ export function AuthModal({
                   <button
                     type="submit"
                     disabled={submittingPassword}
-                    className="w-full h-10 inline-flex items-center justify-center gap-2 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-xl transition-colors cursor-pointer"
+                    className="w-full h-11 sm:h-10 inline-flex items-center justify-center gap-2 text-sm font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] dark:hover:bg-[#3b82f6] disabled:opacity-50 rounded-xl transition-colors cursor-pointer"
                   >
                     {submittingPassword ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -609,12 +614,12 @@ export function AuthModal({
 
               {/* TAB 2: GOOGLE */}
               {activeTab === 'google' && (
-                <div className="p-5 bg-slate-50 border border-slate-200 rounded-xl space-y-4 text-center">
+                <div className="p-5 bg-[#f2f3ff]/70 dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-xl space-y-4 text-center">
                   <div className="space-y-1.5">
-                    <h3 className="text-sm font-bold text-slate-900">
+                    <h3 className="text-sm font-bold text-[#131b2e] dark:text-[#f1f5f9]">
                       Đăng nhập nhanh bằng tài khoản Google
                     </h3>
-                    <p className="text-xs text-slate-600 leading-relaxed">
+                    <p className="text-xs text-[#434655] dark:text-[#b6c2d9] leading-relaxed">
                       Dùng cùng tài khoản Google trên Web và ứng dụng Android để
                       tự động đồng bộ bảng sản phẩm và cấu hình Auto Click.
                     </p>
@@ -626,7 +631,7 @@ export function AuthModal({
                       await onSignInGoogle();
                       onClose();
                     }}
-                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-xl transition-colors cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 text-sm font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] dark:hover:bg-[#3b82f6] rounded-xl transition-colors cursor-pointer"
                   >
                     <LogIn className="w-4 h-4" />
                     <span>Tiếp tục với Google</span>
@@ -637,8 +642,8 @@ export function AuthModal({
               {/* TAB 3: MOBILE APP QR */}
               {activeTab === 'qr' && (
                 <div className="space-y-4">
-                  <div className="p-5 bg-slate-50 border border-slate-200 rounded-xl flex flex-col items-center text-center gap-4">
-                    <div className="relative p-3 bg-white border border-slate-200 rounded-2xl shadow-xs">
+                  <div className="p-5 bg-[#f2f3ff]/70 dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-xl flex flex-col items-center text-center gap-4">
+                    <div className="relative p-3 bg-white border border-[#c3c6d7] dark:border-[#334155] rounded-2xl shadow-xs">
                       <div
                         className={
                           secondsLeft === 0 ? 'opacity-20 blur-[2px]' : ''
@@ -653,13 +658,13 @@ export function AuthModal({
 
                       {secondsLeft === 0 && (
                         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-3">
-                          <span className="text-xs font-bold text-slate-900 bg-white/95 px-2.5 py-1 rounded-md border border-slate-200">
+                          <span className="text-xs font-bold text-[#131b2e] bg-white/95 px-2.5 py-1 rounded-md border border-[#c3c6d7]">
                             Mã QR đã hết hạn
                           </span>
                           <button
                             type="button"
                             onClick={handleRefreshLoginQr}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] rounded-lg cursor-pointer"
                           >
                             <RefreshCw className="w-3.5 h-3.5" />
                             <span>Tạo mã QR mới</span>
@@ -668,34 +673,34 @@ export function AuthModal({
                       )}
                     </div>
 
-                    <div className="flex items-center justify-center gap-3 text-xs text-slate-600">
-                      <span className="inline-flex items-center gap-1 font-mono tabular-nums text-slate-700 font-semibold">
-                        <Clock className="w-3.5 h-3.5 text-blue-700" />
+                    <div className="flex items-center justify-center gap-3 text-xs text-[#434655] dark:text-[#b6c2d9]">
+                      <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#131b2e] dark:text-[#f1f5f9] font-semibold">
+                        <Clock className="w-3.5 h-3.5 text-[#004ac6] dark:text-[#60a5fa]" />
                         {secondsLeft > 0
                           ? `Hiệu lực ${formatCountdown(secondsLeft)}`
                           : 'Đã hết hạn'}
                       </span>
-                      <span aria-hidden="true" className="text-slate-300">
+                      <span aria-hidden="true" className="text-[#c3c6d7] dark:text-[#2a364f]">
                         |
                       </span>
                       <button
                         type="button"
                         onClick={handleRefreshLoginQr}
-                        className="inline-flex items-center gap-1 text-blue-700 hover:text-blue-800 font-semibold cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[#004ac6] dark:text-[#60a5fa] hover:text-[#00174b] dark:hover:text-[#93c5fd] font-semibold cursor-pointer"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
                         <span>Làm mới mã</span>
                       </button>
                     </div>
 
-                    <ol className="w-full text-left space-y-2 text-xs text-slate-600 bg-white border border-slate-200 rounded-xl p-3.5">
+                    <ol className="w-full text-left space-y-2 text-xs text-[#434655] dark:text-[#b6c2d9] bg-white dark:bg-[#111827] border border-[#c3c6d7] dark:border-[#2a364f] rounded-xl p-3.5">
                       <li className="flex items-baseline gap-2">
-                        <span className="font-mono font-bold text-blue-700 shrink-0">
+                        <span className="font-mono font-bold text-[#004ac6] dark:text-[#60a5fa] shrink-0">
                           1.
                         </span>
                         <span>
                           Mở ứng dụng{' '}
-                          <strong className="text-slate-900">
+                          <strong className="text-[#131b2e] dark:text-[#f1f5f9]">
                             QRBatch Auto Click
                           </strong>{' '}
                           đã đăng nhập (bằng Mật khẩu hoặc Google) trên điện
@@ -703,24 +708,24 @@ export function AuthModal({
                         </span>
                       </li>
                       <li className="flex items-baseline gap-2">
-                        <span className="font-mono font-bold text-blue-700 shrink-0">
+                        <span className="font-mono font-bold text-[#004ac6] dark:text-[#60a5fa] shrink-0">
                           2.
                         </span>
                         <span>
                           Bấm{' '}
-                          <strong className="text-slate-900">
+                          <strong className="text-[#131b2e] dark:text-[#f1f5f9]">
                             Quét QR đăng nhập Web
                           </strong>{' '}
                           và đưa khung hình vuông vào mã QR ở trên.
                         </span>
                       </li>
                       <li className="flex items-baseline gap-2">
-                        <span className="font-mono font-bold text-blue-700 shrink-0">
+                        <span className="font-mono font-bold text-[#004ac6] dark:text-[#60a5fa] shrink-0">
                           3.
                         </span>
                         <span>
                           Bấm{' '}
-                          <strong className="text-slate-900">
+                          <strong className="text-[#131b2e] dark:text-[#f1f5f9]">
                             Xác nhận đăng nhập
                           </strong>{' '}
                           — trình duyệt Web sẽ tự động đăng nhập ngay lập tức.
@@ -729,11 +734,11 @@ export function AuthModal({
                     </ol>
                   </div>
 
-                  <div className="border-t border-slate-100 pt-3">
+                  <div className="border-t border-[#c3c6d7]/60 dark:border-[#2a364f] pt-3">
                     <button
                       type="button"
                       onClick={() => setShowManualFallback((v) => !v)}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9] cursor-pointer"
                     >
                       {showManualFallback ? (
                         <ChevronUp className="w-3.5 h-3.5" />
@@ -750,13 +755,13 @@ export function AuthModal({
                           value={manualInput}
                           onChange={(e) => setManualInput(e.target.value)}
                           placeholder="qrb_..."
-                          className="flex-1 h-9 px-3 text-xs font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                          className="flex-1 h-9 px-3 text-xs font-mono bg-white dark:bg-[#0b1120] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg text-[#131b2e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                         />
                         <button
                           type="button"
                           disabled={verifying || !manualInput.trim()}
                           onClick={() => void verifyManualChannel(manualInput)}
-                          className="px-3.5 h-9 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                          className="px-3.5 h-9 text-xs font-semibold text-white bg-[#131b2e] dark:bg-[#2563eb] hover:bg-[#283044] dark:hover:bg-[#3b82f6] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                         >
                           {verifying ? 'Đang kiểm tra...' : 'Kết nối'}
                         </button>
@@ -769,12 +774,12 @@ export function AuthModal({
           )}
 
           {errorMsg && (
-            <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2.5 leading-relaxed">
+            <p className="text-xs text-[#93000a] dark:text-[#fca5a5] bg-[#ffdad6]/70 dark:bg-[#3b1518] border border-[#ba1a1a]/30 dark:border-[#f87171]/35 rounded-lg px-3 py-2.5 leading-relaxed">
               {errorMsg}
             </p>
           )}
           {statusMsg && !errorMsg && (
-            <p className="text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2.5">
+            <p className="text-xs text-[#003ea8] dark:text-[#93c5fd] bg-[#dbe1ff]/65 dark:bg-[#1e3258]/70 border border-[#004ac6]/25 dark:border-[#60a5fa]/30 rounded-lg px-3 py-2.5">
               {statusMsg}
             </p>
           )}

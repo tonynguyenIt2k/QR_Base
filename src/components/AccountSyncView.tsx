@@ -384,31 +384,31 @@ export function AccountSyncView({
           : 'Chưa đồng bộ';
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
+    <div className="max-w-5xl mx-auto space-y-4 sm:space-y-6">
       {/* Stitch Centered Page Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-[#131b2e]">
+          <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[#131b2e] dark:text-[#f1f5f9]">
             Tài khoản & Đồng bộ
           </h1>
-          <p className="text-xs text-[#434655] mt-1">
+          <p className="text-xs text-[#434655] dark:text-[#b6c2d9] mt-1">
             Đăng nhập bằng Google, Email/Mật khẩu hoặc quét mã QR từ ứng dụng Android v{APK_TEMPLATE_VERSION_NAME} để đồng bộ dữ liệu hai chiều qua Firebase.
           </p>
         </div>
 
-        <div className="flex items-center gap-4 text-xs">
+        <div className="flex items-center gap-3 sm:gap-4 text-xs">
           <button
             type="button"
             onClick={onShowWelcome}
-            className="font-medium text-[#434655] hover:text-[#131b2e] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[36px] inline-flex items-center font-medium text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Xem lại giới thiệu
           </button>
-          <span aria-hidden="true" className="text-[#c3c6d7]">·</span>
+          <span aria-hidden="true" className="text-[#c3c6d7] dark:text-[#2a364f]">·</span>
           <button
             type="button"
             onClick={onGoToAutoClick}
-            className="inline-flex items-center gap-1 font-semibold text-[#004ac6] hover:text-[#00174b] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[36px] inline-flex items-center gap-1 font-semibold text-[#004ac6] dark:text-[#60a5fa] hover:text-[#00174b] dark:hover:text-[#93c5fd] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span>Auto Click APK</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -417,25 +417,25 @@ export function AccountSyncView({
       </div>
 
       {/* Stitch Balanced 2-Column Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
         {/* Left Column (6 cols): Authentication / Active Session Card */}
-        <section className="lg:col-span-6 bg-white rounded-xl border border-[#c3c6d7] shadow-[0_1px_2px_rgba(19,27,46,0.04)] overflow-hidden">
-          <div className="px-6 py-4 border-b border-[#c3c6d7]">
-            <h2 className="font-display text-[15px] font-bold text-[#131b2e]">
+        <section className="lg:col-span-6 bg-white dark:bg-[#111827] rounded-xl border border-[#c3c6d7] dark:border-[#2a364f] shadow-[0_1px_2px_rgba(19,27,46,0.04)] overflow-hidden">
+          <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#c3c6d7] dark:border-[#2a364f]">
+            <h2 className="font-display text-[15px] font-bold text-[#131b2e] dark:text-[#f1f5f9]">
               {authUser
                 ? 'Phiên tài khoản Firebase'
                 : qrSession
                   ? 'Phiên đăng nhập qua QR Mobile'
                   : 'Đăng nhập QRBatch'}
             </h2>
-            <p className="text-xs text-[#434655] mt-0.5">
+            <p className="text-xs text-[#434655] dark:text-[#b6c2d9] mt-0.5">
               Phương thức hiện tại:{' '}
-              <strong className="text-[#131b2e]">{authProviderLabel}</strong>
+              <strong className="text-[#131b2e] dark:text-[#f1f5f9]">{authProviderLabel}</strong>
             </p>
           </div>
 
           {authUser ? (
-            <div className="p-6 space-y-5">
+            <div className="p-4 sm:p-6 space-y-4 sm:space-y-5">
               {/* Real Profile Identity */}
               <div className="flex items-center gap-3.5">
                 {authUser.photoURL ? (
@@ -443,19 +443,19 @@ export function AccountSyncView({
                     src={authUser.photoURL}
                     alt=""
                     referrerPolicy="no-referrer"
-                    className="w-12 h-12 rounded-full object-cover border border-[#c3c6d7] shrink-0"
+                    className="w-12 h-12 rounded-full object-cover border border-[#c3c6d7] dark:border-[#2a364f] shrink-0"
                   />
                 ) : (
-                  <span className="w-12 h-12 rounded-full bg-[#dbe1ff] text-[#003ea8] font-display text-lg font-bold flex items-center justify-center uppercase shrink-0">
+                  <span className="w-12 h-12 rounded-full bg-[#dbe1ff] dark:bg-[#1e3258] text-[#003ea8] dark:text-[#93c5fd] font-display text-lg font-bold flex items-center justify-center uppercase shrink-0">
                     {(authUser.displayName || authUser.email || 'U').slice(0, 1)}
                   </span>
                 )}
                 <div className="min-w-0">
-                  <p className="font-display text-base font-bold text-[#131b2e] truncate">
+                  <p className="font-display text-base font-bold text-[#131b2e] dark:text-[#f1f5f9] truncate">
                     {authUser.displayName || authUser.email || 'Tài khoản QRBatch'}
                   </p>
                   {authUser.email && (
-                    <p className="text-xs font-mono text-[#434655] truncate">
+                    <p className="text-xs font-mono text-[#434655] dark:text-[#b6c2d9] truncate">
                       {authUser.email}
                     </p>
                   )}
@@ -463,30 +463,30 @@ export function AccountSyncView({
               </div>
 
               {/* 3-Column Workspace Data Summary */}
-              <div className="grid grid-cols-3 gap-2.5">
-                <div className="p-3 bg-[#f2f3ff] border border-[#c3c6d7]/80 rounded-xl">
-                  <div className="text-[11px] text-[#434655]">Sản phẩm</div>
-                  <div className="text-sm font-bold font-mono tabular-nums text-[#131b2e] mt-0.5">
+              <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+                <div className="p-2.5 sm:p-3 bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7]/80 dark:border-[#2a364f] rounded-xl">
+                  <div className="text-[11px] text-[#434655] dark:text-[#b6c2d9]">Sản phẩm</div>
+                  <div className="text-sm font-bold font-mono tabular-nums text-[#131b2e] dark:text-[#f1f5f9] mt-0.5">
                     {productCount} mã
                   </div>
                 </div>
-                <div className="p-3 bg-[#f2f3ff] border border-[#c3c6d7]/80 rounded-xl">
-                  <div className="text-[11px] text-[#434655]">Tổng chạm</div>
-                  <div className="text-sm font-bold font-mono tabular-nums text-[#004ac6] mt-0.5">
+                <div className="p-2.5 sm:p-3 bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7]/80 dark:border-[#2a364f] rounded-xl">
+                  <div className="text-[11px] text-[#434655] dark:text-[#b6c2d9]">Tổng chạm</div>
+                  <div className="text-sm font-bold font-mono tabular-nums text-[#004ac6] dark:text-[#60a5fa] mt-0.5">
                     {effectiveTotalClicks} lượt
                   </div>
                 </div>
-                <div className="p-3 bg-[#f2f3ff] border border-[#c3c6d7]/80 rounded-xl">
-                  <div className="text-[11px] text-[#434655]">Chu kỳ QR</div>
-                  <div className="text-sm font-bold font-mono tabular-nums text-[#131b2e] mt-0.5">
+                <div className="p-2.5 sm:p-3 bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7]/80 dark:border-[#2a364f] rounded-xl">
+                  <div className="text-[11px] text-[#434655] dark:text-[#b6c2d9]">Chu kỳ QR</div>
+                  <div className="text-sm font-bold font-mono tabular-nums text-[#131b2e] dark:text-[#f1f5f9] mt-0.5">
                     {(effectiveIntervalMs / 1000).toFixed(1)}s
                   </div>
                 </div>
               </div>
 
-              <div className="p-4 bg-[#faf8ff] border border-[#c3c6d7]/80 rounded-xl text-xs text-[#434655] leading-relaxed">
+              <div className="p-3.5 sm:p-4 bg-[#faf8ff] dark:bg-[#172033]/75 border border-[#c3c6d7]/80 dark:border-[#2a364f] rounded-xl text-xs text-[#434655] dark:text-[#b6c2d9] leading-relaxed">
                 Trên điện thoại Android, mở ứng dụng{' '}
-                <strong className="text-[#131b2e]">QRBatch Auto Click</strong>{' '}
+                <strong className="text-[#131b2e] dark:text-[#f1f5f9]">QRBatch Auto Click</strong>{' '}
                 và đăng nhập cùng tài khoản này để tự động đồng bộ danh sách sản phẩm và tọa độ điểm chạm.
               </div>
 
@@ -494,7 +494,7 @@ export function AccountSyncView({
                 <button
                   type="button"
                   onClick={onGoToRunner}
-                  className="inline-flex items-center gap-1.5 h-9 px-4 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-10 sm:h-9 px-4 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] dark:hover:bg-[#3b82f6] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
                 >
                   <span>Mở Trình chạy QR</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -502,7 +502,7 @@ export function AccountSyncView({
                 <button
                   type="button"
                   onClick={() => void onSignOutGoogle()}
-                  className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-[#ba1a1a] bg-white border border-[#ba1a1a]/30 hover:bg-[#ffdad6]/40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 h-10 sm:h-9 px-3.5 text-xs font-semibold text-[#ba1a1a] dark:text-[#fca5a5] bg-white dark:bg-[#172033] border border-[#ba1a1a]/30 dark:border-[#f87171]/35 hover:bg-[#ffdad6]/40 dark:hover:bg-[#3b1518] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Đăng xuất</span>
@@ -510,50 +510,50 @@ export function AccountSyncView({
               </div>
             </div>
           ) : qrSession ? (
-            <div className="p-6 space-y-5">
+            <div className="p-4 sm:p-6 space-y-4 sm:space-y-5">
               <div className="flex items-center gap-3.5">
-                <span className="w-12 h-12 rounded-full bg-[#dbe1ff] text-[#003ea8] font-display text-lg font-bold flex items-center justify-center uppercase shrink-0">
+                <span className="w-12 h-12 rounded-full bg-[#dbe1ff] dark:bg-[#1e3258] text-[#003ea8] dark:text-[#93c5fd] font-display text-lg font-bold flex items-center justify-center uppercase shrink-0">
                   {(qrSession.accountLabel || 'Q').slice(0, 1)}
                 </span>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <p className="font-display text-base font-bold text-[#131b2e] truncate">
+                    <p className="font-display text-base font-bold text-[#131b2e] dark:text-[#f1f5f9] truncate">
                       {qrSession.accountLabel}
                     </p>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold bg-[#6cf8bb]/35 text-[#005236] rounded-full shrink-0">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold bg-[#6cf8bb]/35 dark:bg-[#0d2b22] text-[#005236] dark:text-[#6ee7b7] rounded-full shrink-0">
                       <QrCode className="w-3 h-3" />
                       QR
                     </span>
                   </div>
-                  <p className="text-xs font-mono text-[#434655] truncate mt-0.5">
+                  <p className="text-xs font-mono text-[#434655] dark:text-[#b6c2d9] truncate mt-0.5">
                     Kênh: {qrSession.channelId}
                   </p>
                 </div>
               </div>
 
               {/* 3-Column Workspace Data Summary (identical to Email/Google login) */}
-              <div className="grid grid-cols-3 gap-2.5">
-                <div className="p-3 bg-[#f2f3ff] border border-[#c3c6d7]/80 rounded-xl">
-                  <div className="text-[11px] text-[#434655]">Sản phẩm</div>
-                  <div className="text-sm font-bold font-mono tabular-nums text-[#131b2e] mt-0.5">
+              <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+                <div className="p-2.5 sm:p-3 bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7]/80 dark:border-[#2a364f] rounded-xl">
+                  <div className="text-[11px] text-[#434655] dark:text-[#b6c2d9]">Sản phẩm</div>
+                  <div className="text-sm font-bold font-mono tabular-nums text-[#131b2e] dark:text-[#f1f5f9] mt-0.5">
                     {productCount} mã
                   </div>
                 </div>
-                <div className="p-3 bg-[#f2f3ff] border border-[#c3c6d7]/80 rounded-xl">
-                  <div className="text-[11px] text-[#434655]">Tổng chạm</div>
-                  <div className="text-sm font-bold font-mono tabular-nums text-[#004ac6] mt-0.5">
+                <div className="p-2.5 sm:p-3 bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7]/80 dark:border-[#2a364f] rounded-xl">
+                  <div className="text-[11px] text-[#434655] dark:text-[#b6c2d9]">Tổng chạm</div>
+                  <div className="text-sm font-bold font-mono tabular-nums text-[#004ac6] dark:text-[#60a5fa] mt-0.5">
                     {effectiveTotalClicks} lượt
                   </div>
                 </div>
-                <div className="p-3 bg-[#f2f3ff] border border-[#c3c6d7]/80 rounded-xl">
-                  <div className="text-[11px] text-[#434655]">Chu kỳ QR</div>
-                  <div className="text-sm font-bold font-mono tabular-nums text-[#131b2e] mt-0.5">
+                <div className="p-2.5 sm:p-3 bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7]/80 dark:border-[#2a364f] rounded-xl">
+                  <div className="text-[11px] text-[#434655] dark:text-[#b6c2d9]">Chu kỳ QR</div>
+                  <div className="text-sm font-bold font-mono tabular-nums text-[#131b2e] dark:text-[#f1f5f9] mt-0.5">
                     {(effectiveIntervalMs / 1000).toFixed(1)}s
                   </div>
                 </div>
               </div>
 
-              <div className="p-4 bg-[#faf8ff] border border-[#c3c6d7]/80 rounded-xl text-xs text-[#434655] leading-relaxed">
+              <div className="p-3.5 sm:p-4 bg-[#faf8ff] dark:bg-[#172033]/75 border border-[#c3c6d7]/80 dark:border-[#2a364f] rounded-xl text-xs text-[#434655] dark:text-[#b6c2d9] leading-relaxed">
                 Phiên đăng nhập QR tương đương đầy đủ với đăng nhập tài khoản &amp; mật khẩu: mọi thay đổi danh sách sản phẩm, nhịp chạy QR, điểm chạm và cấu hình APK đều được đồng bộ hai chiều thời gian thực qua Firebase.
               </div>
 
@@ -561,7 +561,7 @@ export function AccountSyncView({
                 <button
                   type="button"
                   onClick={onGoToRunner}
-                  className="inline-flex items-center gap-1.5 h-9 px-4 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-10 sm:h-9 px-4 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] dark:hover:bg-[#3b82f6] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
                 >
                   <span>Mở Trình chạy QR</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -574,7 +574,7 @@ export function AccountSyncView({
                       handleRefreshLoginQr();
                     })();
                   }}
-                  className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-[#ba1a1a] bg-white border border-[#ba1a1a]/30 hover:bg-[#ffdad6]/40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 h-10 sm:h-9 px-3.5 text-xs font-semibold text-[#ba1a1a] dark:text-[#fca5a5] bg-white dark:bg-[#172033] border border-[#ba1a1a]/30 dark:border-[#f87171]/35 hover:bg-[#ffdad6]/40 dark:hover:bg-[#3b1518] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Đăng xuất</span>
@@ -582,12 +582,12 @@ export function AccountSyncView({
               </div>
             </div>
           ) : (
-            <div className="p-6 space-y-5">
+            <div className="p-4 sm:p-6 space-y-4 sm:space-y-5">
               {/* Primary Google OAuth Button (Stitch Style) */}
               <button
                 type="button"
                 onClick={() => void onSignInGoogle()}
-                className="w-full h-10 inline-flex items-center justify-center gap-2.5 px-4 text-sm font-semibold text-[#131b2e] bg-white hover:bg-[#f2f3ff] border border-[#c3c6d7] rounded-lg transition-colors shadow-xs cursor-pointer"
+                className="w-full h-11 sm:h-10 inline-flex items-center justify-center gap-2.5 px-4 text-sm font-semibold text-[#131b2e] dark:text-[#f1f5f9] bg-white dark:bg-[#172033] hover:bg-[#f2f3ff] dark:hover:bg-[#1f2a40] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg transition-colors shadow-xs cursor-pointer"
               >
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -611,29 +611,30 @@ export function AccountSyncView({
               </button>
 
               <div className="relative flex items-center">
-                <div className="flex-1 border-t border-[#c3c6d7]" />
-                <span className="px-3 text-[11px] font-medium text-[#737686] uppercase tracking-wider">
+                <div className="flex-1 border-t border-[#c3c6d7] dark:border-[#2a364f]" />
+                <span className="px-3 text-[11px] font-medium text-[#737686] dark:text-[#8494b2] uppercase tracking-wider">
                   Hoặc chọn phương thức khác
                 </span>
-                <div className="flex-1 border-t border-[#c3c6d7]" />
+                <div className="flex-1 border-t border-[#c3c6d7] dark:border-[#2a364f]" />
               </div>
 
               {/* Clean 2-Tab Switcher: Mobile QR vs Email/Password */}
-              <div className="grid grid-cols-2 gap-1 p-1 bg-[#eaedff] rounded-lg">
+              <div className="grid grid-cols-2 gap-1 p-1 bg-[#eaedff] dark:bg-[#172033] rounded-lg">
                 <button
                   type="button"
                   onClick={() => {
                     setActiveTab('qr');
                     setErrorMsg(null);
                   }}
-                  className={`inline-flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                     activeTab === 'qr'
-                      ? 'bg-white text-[#004ac6] shadow-xs'
-                      : 'text-[#434655] hover:text-[#131b2e]'
+                      ? 'bg-white dark:bg-[#2563eb] text-[#004ac6] dark:text-white shadow-xs'
+                      : 'text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
                   }`}
                 >
                   <QrCode className="w-3.5 h-3.5 shrink-0" />
-                  <span>Quét QR App Mobile</span>
+                  <span className="sm:hidden">Quét QR Mobile</span>
+                  <span className="hidden sm:inline">Quét QR App Mobile</span>
                 </button>
                 <button
                   type="button"
@@ -641,10 +642,10 @@ export function AccountSyncView({
                     setActiveTab('password');
                     setErrorMsg(null);
                   }}
-                  className={`inline-flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 py-2 px-2 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                     activeTab === 'password'
-                      ? 'bg-white text-[#004ac6] shadow-xs'
-                      : 'text-[#434655] hover:text-[#131b2e]'
+                      ? 'bg-white dark:bg-[#2563eb] text-[#004ac6] dark:text-white shadow-xs'
+                      : 'text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
                   }`}
                 >
                   <KeyRound className="w-3.5 h-3.5 shrink-0" />
@@ -655,8 +656,8 @@ export function AccountSyncView({
               {/* TAB 1: MOBILE APP QR */}
               {activeTab === 'qr' && (
                 <div className="space-y-4">
-                  <div className="p-4 bg-[#f2f3ff]/70 border border-[#c3c6d7] rounded-xl flex flex-col items-center text-center gap-3.5">
-                    <div className="relative p-3 bg-white border border-[#c3c6d7] rounded-xl shadow-xs">
+                  <div className="p-4 bg-[#f2f3ff]/70 dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-xl flex flex-col items-center text-center gap-3.5">
+                    <div className="relative p-3 bg-white border border-[#c3c6d7] dark:border-[#334155] rounded-xl shadow-xs">
                       <div
                         className={
                           secondsLeft === 0 ? 'opacity-20 blur-[2px]' : ''
@@ -686,47 +687,47 @@ export function AccountSyncView({
                       )}
                     </div>
 
-                    <div className="flex items-center justify-center gap-3 text-xs text-[#434655]">
-                      <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#131b2e] font-semibold">
-                        <Clock className="w-3.5 h-3.5 text-[#004ac6]" />
+                    <div className="flex items-center justify-center gap-3 text-xs text-[#434655] dark:text-[#b6c2d9]">
+                      <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#131b2e] dark:text-[#f1f5f9] font-semibold">
+                        <Clock className="w-3.5 h-3.5 text-[#004ac6] dark:text-[#60a5fa]" />
                         {secondsLeft > 0
                           ? `Hiệu lực ${formatCountdown(secondsLeft)}`
                           : 'Đã hết hạn'}
                       </span>
-                      <span aria-hidden="true" className="text-[#c3c6d7]">·</span>
+                      <span aria-hidden="true" className="text-[#c3c6d7] dark:text-[#2a364f]">·</span>
                       <button
                         type="button"
                         onClick={handleRefreshLoginQr}
-                        className="inline-flex items-center gap-1 text-[#004ac6] hover:text-[#00174b] font-semibold cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[#004ac6] dark:text-[#60a5fa] hover:text-[#00174b] dark:hover:text-[#93c5fd] font-semibold cursor-pointer"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
                         <span>Làm mới</span>
                       </button>
                     </div>
 
-                    <ol className="w-full text-left space-y-1.5 text-xs text-[#434655] bg-white border border-[#c3c6d7]/80 rounded-lg p-3">
+                    <ol className="w-full text-left space-y-1.5 text-xs text-[#434655] dark:text-[#b6c2d9] bg-white dark:bg-[#111827] border border-[#c3c6d7]/80 dark:border-[#2a364f] rounded-lg p-3">
                       <li className="flex items-baseline gap-2">
-                        <span className="font-mono font-bold text-[#004ac6] shrink-0">
+                        <span className="font-mono font-bold text-[#004ac6] dark:text-[#60a5fa] shrink-0">
                           1.
                         </span>
                         <span>
-                          Mở app <strong className="text-[#131b2e]">QRBatch Auto Click</strong> đã đăng nhập → mục <strong className="text-[#131b2e]">Tài khoản & Đồng bộ</strong>.
+                          Mở app <strong className="text-[#131b2e] dark:text-[#f1f5f9]">QRBatch Auto Click</strong> đã đăng nhập → mục <strong className="text-[#131b2e] dark:text-[#f1f5f9]">Tài khoản & Đồng bộ</strong>.
                         </span>
                       </li>
                       <li className="flex items-baseline gap-2">
-                        <span className="font-mono font-bold text-[#004ac6] shrink-0">
+                        <span className="font-mono font-bold text-[#004ac6] dark:text-[#60a5fa] shrink-0">
                           2.
                         </span>
                         <span>
-                          Chọn <strong className="text-[#131b2e]">Quét QR đăng nhập cho Web</strong> và quét mã trên.
+                          Chọn <strong className="text-[#131b2e] dark:text-[#f1f5f9]">Quét QR đăng nhập cho Web</strong> và quét mã trên.
                         </span>
                       </li>
                       <li className="flex items-baseline gap-2">
-                        <span className="font-mono font-bold text-[#004ac6] shrink-0">
+                        <span className="font-mono font-bold text-[#004ac6] dark:text-[#60a5fa] shrink-0">
                           3.
                         </span>
                         <span>
-                          Bấm <strong className="text-[#131b2e]">Xác nhận</strong> — Web tự đăng nhập và đồng bộ tức thì.
+                          Bấm <strong className="text-[#131b2e] dark:text-[#f1f5f9]">Xác nhận</strong> — Web tự đăng nhập và đồng bộ tức thì.
                         </span>
                       </li>
                     </ol>
@@ -737,7 +738,7 @@ export function AccountSyncView({
                     <button
                       type="button"
                       onClick={() => setShowManualFallback((v) => !v)}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[#434655] hover:text-[#131b2e] cursor-pointer"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9] cursor-pointer"
                     >
                       {showManualFallback ? (
                         <ChevronUp className="w-3.5 h-3.5" />
@@ -754,13 +755,13 @@ export function AccountSyncView({
                           value={manualInput}
                           onChange={(e) => setManualInput(e.target.value)}
                           placeholder="qrb_..."
-                          className="flex-1 h-9 px-3 text-xs font-mono bg-[#f2f3ff] border border-[#c3c6d7] rounded-lg text-[#131b2e] focus:bg-white focus:outline-none focus:border-[#004ac6]"
+                          className="flex-1 min-w-0 h-10 sm:h-9 px-3 text-base sm:text-xs font-mono bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg text-[#131b2e] dark:text-[#f1f5f9] focus:bg-white dark:focus:bg-[#0b1120] focus:outline-none focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                         />
                         <button
                           type="button"
                           disabled={verifying || !manualInput.trim()}
                           onClick={() => void verifyManualChannel(manualInput)}
-                          className="px-3.5 h-9 text-xs font-semibold text-white bg-[#131b2e] hover:bg-[#283044] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                          className="px-3.5 h-10 sm:h-9 text-xs font-semibold text-white bg-[#131b2e] dark:bg-[#2563eb] hover:bg-[#283044] dark:hover:bg-[#3b82f6] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                         >
                           {verifying ? 'Đang kiểm tra...' : 'Kết nối'}
                         </button>
@@ -777,7 +778,7 @@ export function AccountSyncView({
                   className="space-y-3.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-bold text-[#131b2e]">
+                    <h3 className="text-sm font-bold text-[#131b2e] dark:text-[#f1f5f9]">
                       {passwordMode === 'login'
                         ? 'Đăng nhập bằng Email'
                         : 'Tạo tài khoản mới'}
@@ -790,7 +791,7 @@ export function AccountSyncView({
                         );
                         setErrorMsg(null);
                       }}
-                      className="text-xs font-semibold text-[#004ac6] hover:text-[#00174b] whitespace-nowrap cursor-pointer"
+                      className="text-xs font-semibold text-[#004ac6] dark:text-[#60a5fa] hover:text-[#00174b] dark:hover:text-[#93c5fd] whitespace-nowrap cursor-pointer"
                     >
                       {passwordMode === 'login'
                         ? 'Chưa có tài khoản? Đăng ký'
@@ -801,12 +802,12 @@ export function AccountSyncView({
                   <div className="space-y-1">
                     <label
                       htmlFor="page-auth-email"
-                      className="block text-xs font-medium text-[#434655]"
+                      className="block text-xs font-medium text-[#434655] dark:text-[#b6c2d9]"
                     >
                       Email
                     </label>
                     <div className="relative">
-                      <Mail className="w-4 h-4 text-[#737686] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Mail className="w-4 h-4 text-[#737686] dark:text-[#8494b2] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         id="page-auth-email"
                         type="email"
@@ -815,7 +816,7 @@ export function AccountSyncView({
                         value={emailInput}
                         onChange={(e) => setEmailInput(e.target.value)}
                         placeholder="ten@example.com"
-                        className="w-full h-10 pl-9 pr-3 text-sm bg-[#f2f3ff] border border-[#c3c6d7] rounded-lg text-[#131b2e] focus:bg-white focus:outline-none focus:border-[#004ac6]"
+                        className="w-full h-11 sm:h-10 pl-9 pr-3 text-base sm:text-sm bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg text-[#131b2e] dark:text-[#f1f5f9] focus:bg-white dark:focus:bg-[#0b1120] focus:outline-none focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                       />
                     </div>
                   </div>
@@ -823,7 +824,7 @@ export function AccountSyncView({
                   <div className="space-y-1">
                     <label
                       htmlFor="page-auth-password"
-                      className="block text-xs font-medium text-[#434655]"
+                      className="block text-xs font-medium text-[#434655] dark:text-[#b6c2d9]"
                     >
                       Mật khẩu
                     </label>
@@ -840,7 +841,7 @@ export function AccountSyncView({
                       value={passwordInput}
                       onChange={(e) => setPasswordInput(e.target.value)}
                       placeholder="Ít nhất 6 ký tự"
-                      className="w-full h-10 px-3 text-sm bg-[#f2f3ff] border border-[#c3c6d7] rounded-lg text-[#131b2e] focus:bg-white focus:outline-none focus:border-[#004ac6]"
+                      className="w-full h-11 sm:h-10 px-3 text-base sm:text-sm bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg text-[#131b2e] dark:text-[#f1f5f9] focus:bg-white dark:focus:bg-[#0b1120] focus:outline-none focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                     />
                   </div>
 
@@ -848,7 +849,7 @@ export function AccountSyncView({
                     <div className="space-y-1">
                       <label
                         htmlFor="page-auth-password-confirm"
-                        className="block text-xs font-medium text-[#434655]"
+                        className="block text-xs font-medium text-[#434655] dark:text-[#b6c2d9]"
                       >
                         Nhập lại mật khẩu
                       </label>
@@ -861,7 +862,7 @@ export function AccountSyncView({
                         value={confirmPasswordInput}
                         onChange={(e) => setConfirmPasswordInput(e.target.value)}
                         placeholder="Nhập lại mật khẩu"
-                        className="w-full h-10 px-3 text-sm bg-[#f2f3ff] border border-[#c3c6d7] rounded-lg text-[#131b2e] focus:bg-white focus:outline-none focus:border-[#004ac6]"
+                        className="w-full h-11 sm:h-10 px-3 text-base sm:text-sm bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg text-[#131b2e] dark:text-[#f1f5f9] focus:bg-white dark:focus:bg-[#0b1120] focus:outline-none focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                       />
                     </div>
                   )}
@@ -869,7 +870,7 @@ export function AccountSyncView({
                   <button
                     type="submit"
                     disabled={submittingPassword}
-                    className="w-full h-10 inline-flex items-center justify-center gap-2 text-sm font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] disabled:opacity-50 rounded-lg transition-colors cursor-pointer shadow-xs"
+                    className="w-full h-11 sm:h-10 inline-flex items-center justify-center gap-2 text-sm font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] dark:hover:bg-[#3b82f6] disabled:opacity-50 rounded-lg transition-colors cursor-pointer shadow-xs"
                   >
                     {submittingPassword ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -888,12 +889,12 @@ export function AccountSyncView({
               )}
 
               {errorMsg && (
-                <p className="text-xs text-[#93000a] bg-[#ffdad6]/70 border border-[#ba1a1a]/30 rounded-lg px-3 py-2.5 leading-relaxed">
+                <p className="text-xs text-[#93000a] dark:text-[#fca5a5] bg-[#ffdad6]/70 dark:bg-[#3b1518] border border-[#ba1a1a]/30 dark:border-[#f87171]/35 rounded-lg px-3 py-2.5 leading-relaxed">
                   {errorMsg}
                 </p>
               )}
               {statusMsg && !errorMsg && (
-                <p className="text-xs text-[#003ea8] bg-[#dbe1ff]/65 border border-[#004ac6]/25 rounded-lg px-3 py-2.5">
+                <p className="text-xs text-[#003ea8] dark:text-[#93c5fd] bg-[#dbe1ff]/65 dark:bg-[#1e3258]/70 border border-[#004ac6]/25 dark:border-[#60a5fa]/30 rounded-lg px-3 py-2.5">
                   {statusMsg}
                 </p>
               )}
@@ -902,19 +903,19 @@ export function AccountSyncView({
         </section>
 
         {/* Right Column (6 cols): Sync Status, Channel ID & Offline Fallback */}
-        <section className="lg:col-span-6 bg-white rounded-xl border border-[#c3c6d7] shadow-[0_1px_2px_rgba(19,27,46,0.04)] divide-y divide-[#c3c6d7]/80 overflow-hidden">
+        <section className="lg:col-span-6 bg-white dark:bg-[#111827] rounded-xl border border-[#c3c6d7] dark:border-[#2a364f] shadow-[0_1px_2px_rgba(19,27,46,0.04)] divide-y divide-[#c3c6d7]/80 dark:divide-[#2a364f] overflow-hidden">
           {/* 1. Sync Status & Channel Box */}
-          <div className="p-6 space-y-5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <span className="w-9 h-9 rounded-lg bg-[#dbe1ff] text-[#003ea8] flex items-center justify-center shrink-0">
+          <div className="p-4 sm:p-6 space-y-4 sm:space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-2.5 sm:gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-9 h-9 rounded-lg bg-[#dbe1ff] dark:bg-[#1e3258] text-[#003ea8] dark:text-[#93c5fd] flex items-center justify-center shrink-0">
                   <Cloud className="w-4 h-4" />
                 </span>
-                <div>
-                  <h2 className="font-display text-[15px] font-bold text-[#131b2e]">
+                <div className="min-w-0">
+                  <h2 className="font-display text-[15px] font-bold text-[#131b2e] dark:text-[#f1f5f9]">
                     Trạng thái đồng bộ Firebase
                   </h2>
-                  <p className="text-xs text-[#434655]">
+                  <p className="text-xs text-[#434655] dark:text-[#b6c2d9]">
                     Tự động đồng bộ bảng sản phẩm & điểm chạm với App Android
                   </p>
                 </div>
@@ -923,12 +924,12 @@ export function AccountSyncView({
               <span
                 className={`text-xs font-semibold px-2.5 py-1 rounded-md whitespace-nowrap shrink-0 ${
                   cloudSyncStatus === 'error'
-                    ? 'bg-[#ffdad6] text-[#93000a]'
+                    ? 'bg-[#ffdad6] dark:bg-[#3b1518] text-[#93000a] dark:text-[#fca5a5]'
                     : cloudSyncStatus === 'syncing'
-                      ? 'bg-[#dbe1ff] text-[#003ea8]'
+                      ? 'bg-[#dbe1ff] dark:bg-[#1e3258] text-[#003ea8] dark:text-[#93c5fd]'
                       : lastSyncedAt
-                        ? 'bg-[#6cf8bb]/35 text-[#005236]'
-                        : 'bg-[#f2f3ff] text-[#434655]'
+                        ? 'bg-[#6cf8bb]/35 dark:bg-[#0d2b22] text-[#005236] dark:text-[#6ee7b7]'
+                        : 'bg-[#f2f3ff] dark:bg-[#172033] text-[#434655] dark:text-[#b6c2d9]'
                 }`}
               >
                 {syncStatusLabel}
@@ -936,35 +937,35 @@ export function AccountSyncView({
             </div>
 
             {cloudSyncError && (
-              <p className="text-xs text-[#93000a] bg-[#ffdad6]/70 border border-[#ba1a1a]/30 rounded-lg px-3 py-2">
+              <p className="text-xs text-[#93000a] dark:text-[#fca5a5] bg-[#ffdad6]/70 dark:bg-[#3b1518] border border-[#ba1a1a]/30 dark:border-[#f87171]/35 rounded-lg px-3 py-2">
                 {cloudSyncError}
               </p>
             )}
 
             {/* Sync Channel ID Panel */}
-            <div className="p-4 bg-[#f2f3ff] border border-[#c3c6d7] rounded-xl space-y-2.5">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-[#131b2e]">
+            <div className="p-3.5 sm:p-4 bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-xl space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
+                <span className="font-semibold text-[#131b2e] dark:text-[#f1f5f9]">
                   Mã kênh đồng bộ (Sync Channel ID)
                 </span>
-                <span className="text-[11px] font-mono text-[#737686]">
+                <span className="text-[11px] font-mono text-[#737686] dark:text-[#8494b2]">
                   Firestore Realtime
                 </span>
               </div>
 
               <div className="flex items-center gap-2">
-                <code className="flex-1 min-w-0 px-3 py-2 bg-white border border-[#c3c6d7] rounded-lg font-mono text-xs font-semibold text-[#131b2e] truncate">
+                <code className="flex-1 min-w-0 px-3 py-2.5 sm:py-2 bg-white dark:bg-[#0b1120] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg font-mono text-xs font-semibold text-[#131b2e] dark:text-[#f1f5f9] truncate">
                   {syncChannelId}
                 </code>
                 <button
                   type="button"
                   onClick={() => void handleCopyChannel()}
-                  className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-[#131b2e] bg-white border border-[#c3c6d7] rounded-lg hover:bg-[#eaedff] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 h-10 sm:h-9 px-3 text-xs font-semibold text-[#131b2e] dark:text-[#f1f5f9] bg-white dark:bg-[#111827] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg hover:bg-[#eaedff] dark:hover:bg-[#1f2a40] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   title="Sao chép mã kênh"
                 >
                   {copiedChannel ? (
                     <>
-                      <Check className="w-3.5 h-3.5 text-[#006c49]" />
+                      <Check className="w-3.5 h-3.5 text-[#006c49] dark:text-[#6ee7b7]" />
                       <span>Đã chép</span>
                     </>
                   ) : (
@@ -978,7 +979,7 @@ export function AccountSyncView({
                   <button
                     type="button"
                     onClick={() => void onRotateSyncChannel()}
-                    className="h-9 w-9 inline-flex items-center justify-center text-[#434655] bg-white border border-[#c3c6d7] rounded-lg hover:text-[#131b2e] hover:bg-[#eaedff] transition-colors shrink-0 cursor-pointer"
+                    className="h-10 w-10 sm:h-9 sm:w-9 inline-flex items-center justify-center text-[#434655] dark:text-[#b6c2d9] bg-white dark:bg-[#111827] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg hover:text-[#131b2e] dark:hover:text-[#f1f5f9] hover:bg-[#eaedff] dark:hover:bg-[#1f2a40] transition-colors shrink-0 cursor-pointer"
                     title="Tạo mã kênh mới để ngắt các thiết bị cũ"
                     aria-label="Đổi mã kênh đồng bộ"
                   >
@@ -989,20 +990,20 @@ export function AccountSyncView({
             </div>
 
             {/* 2-Column Real Metadata Tiles */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="p-3.5 bg-[#faf8ff] border border-[#c3c6d7]/80 rounded-xl">
-                <div className="text-[11px] text-[#434655]">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+              <div className="p-3 sm:p-3.5 bg-[#faf8ff] dark:bg-[#172033]/75 border border-[#c3c6d7]/80 dark:border-[#2a364f] rounded-xl">
+                <div className="text-[11px] text-[#434655] dark:text-[#b6c2d9]">
                   Lần đồng bộ gần nhất
                 </div>
-                <div className="font-mono text-sm font-bold text-[#131b2e] tabular-nums mt-1">
+                <div className="font-mono text-sm font-bold text-[#131b2e] dark:text-[#f1f5f9] tabular-nums mt-1">
                   {formatSyncTime(lastSyncedAt)}
                 </div>
               </div>
-              <div className="p-3.5 bg-[#faf8ff] border border-[#c3c6d7]/80 rounded-xl">
-                <div className="text-[11px] text-[#434655]">
+              <div className="p-3 sm:p-3.5 bg-[#faf8ff] dark:bg-[#172033]/75 border border-[#c3c6d7]/80 dark:border-[#2a364f] rounded-xl">
+                <div className="text-[11px] text-[#434655] dark:text-[#b6c2d9]">
                   Dữ liệu đang đồng bộ
                 </div>
-                <div className="font-mono text-sm font-bold text-[#004ac6] tabular-nums mt-1">
+                <div className="font-mono text-sm font-bold text-[#004ac6] dark:text-[#60a5fa] tabular-nums mt-1">
                   {productCount} mã · {effectiveTotalClicks} lượt
                 </div>
               </div>
@@ -1014,7 +1015,7 @@ export function AccountSyncView({
                   type="button"
                   disabled={cloudSyncStatus === 'syncing'}
                   onClick={onSyncNow}
-                  className="flex-1 h-9 inline-flex items-center justify-center gap-2 px-4 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer shadow-xs"
+                  className="flex-1 h-10 sm:h-9 inline-flex items-center justify-center gap-2 px-4 text-xs font-semibold text-white bg-[#2563eb] hover:bg-[#004ac6] dark:hover:bg-[#3b82f6] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer shadow-xs"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${
@@ -1028,8 +1029,8 @@ export function AccountSyncView({
           </div>
 
           {/* 2. Offline Fallback JSON Sync */}
-          <div className="p-6 flex flex-col sm:flex-row items-start sm:items-center gap-4">
-            <div className="shrink-0 p-2 bg-white border border-[#c3c6d7] rounded-xl">
+          <div className="p-4 sm:p-6 flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
+            <div className="shrink-0 p-2 bg-white border border-[#c3c6d7] dark:border-[#334155] rounded-xl">
               <QrCanvas
                 value={syncJsonString}
                 size={96}
@@ -1038,25 +1039,25 @@ export function AccountSyncView({
               />
             </div>
 
-            <div className="min-w-0 flex-1 space-y-2.5">
+            <div className="min-w-0 flex-1 space-y-2.5 w-full">
               <div>
-                <h3 className="font-display text-sm font-bold text-[#131b2e]">
+                <h3 className="font-display text-sm font-bold text-[#131b2e] dark:text-[#f1f5f9]">
                   Đồng bộ dự phòng (JSON ngoại tuyến)
                 </h3>
-                <p className="text-xs text-[#434655] mt-0.5 leading-relaxed">
+                <p className="text-xs text-[#434655] dark:text-[#b6c2d9] mt-0.5 leading-relaxed">
                   Sao chép hoặc tải file JSON cấu hình khi cần dán thủ công vào ứng dụng Android.
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                 <button
                   type="button"
                   onClick={() => void handleCopyJson()}
-                  className="inline-flex items-center gap-1.5 h-8.5 px-3 text-xs font-medium text-[#131b2e] bg-white border border-[#c3c6d7] rounded-lg hover:bg-[#f2f3ff] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 h-10 sm:h-8.5 px-3.5 sm:px-3 text-xs font-medium text-[#131b2e] dark:text-[#f1f5f9] bg-white dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg hover:bg-[#f2f3ff] dark:hover:bg-[#1f2a40] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {copiedJson ? (
                     <>
-                      <Check className="w-3.5 h-3.5 text-[#006c49]" />
+                      <Check className="w-3.5 h-3.5 text-[#006c49] dark:text-[#6ee7b7]" />
                       <span>Đã chép JSON</span>
                     </>
                   ) : (
@@ -1075,9 +1076,9 @@ export function AccountSyncView({
                       effectiveTotalClicks
                     )
                   }
-                  className="inline-flex items-center gap-1.5 h-8.5 px-3 text-xs font-medium text-[#131b2e] bg-white border border-[#c3c6d7] rounded-lg hover:bg-[#f2f3ff] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 h-10 sm:h-8.5 px-3.5 sm:px-3 text-xs font-medium text-[#131b2e] dark:text-[#f1f5f9] bg-white dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg hover:bg-[#f2f3ff] dark:hover:bg-[#1f2a40] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <FileJson className="w-3.5 h-3.5 text-[#434655]" />
+                  <FileJson className="w-3.5 h-3.5 text-[#434655] dark:text-[#b6c2d9]" />
                   <span>Tải JSON</span>
                 </button>
               </div>
@@ -1085,12 +1086,12 @@ export function AccountSyncView({
           </div>
 
           {/* 3. APK Release Channel Link */}
-          <div className="px-6 py-3.5 bg-[#f2f3ff]/55 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs text-[#434655] min-w-0">
-              <Smartphone className="w-4 h-4 text-[#004ac6] shrink-0" />
+          <div className="px-4 sm:px-6 py-3.5 bg-[#f2f3ff]/55 dark:bg-[#172033]/75 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+            <div className="flex items-center gap-2 text-xs text-[#434655] dark:text-[#b6c2d9] min-w-0">
+              <Smartphone className="w-4 h-4 text-[#004ac6] dark:text-[#60a5fa] shrink-0" />
               <span className="truncate">
                 Kho APK:{' '}
-                <code className="font-mono font-semibold text-[#131b2e]">
+                <code className="font-mono font-semibold text-[#131b2e] dark:text-[#f1f5f9]">
                   github.com/{apkRepo || 'chưa gắn repo'}
                 </code>
               </span>
@@ -1099,7 +1100,7 @@ export function AccountSyncView({
             <button
               type="button"
               onClick={onGoToAutoClick}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#003ea8] bg-[#dbe1ff]/65 hover:bg-[#dbe1ff] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 h-9 sm:h-auto px-3 py-1.5 text-xs font-semibold text-[#003ea8] dark:text-[#93c5fd] bg-[#dbe1ff]/65 dark:bg-[#1e3258] hover:bg-[#dbe1ff] dark:hover:bg-[#274070] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>Tải APK v{APK_TEMPLATE_VERSION_NAME}</span>
               <ArrowRight className="w-3.5 h-3.5" />

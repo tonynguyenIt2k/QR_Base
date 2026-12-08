@@ -70,25 +70,30 @@ export function ExcelMappingModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#131b2e]/55 dark:bg-black/70 backdrop-blur-[2px] p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="excel-mapping-title"
     >
-      <div className="w-full max-w-2xl bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="w-full max-w-2xl bg-white dark:bg-[#111827] rounded-t-3xl sm:rounded-xl border-t sm:border border-[#c3c6d7] dark:border-[#2a364f] shadow-xl overflow-hidden flex flex-col max-h-[92dvh]">
+        {/* Mobile grab handle */}
+        <div className="sm:hidden pt-2.5 pb-1 flex justify-center shrink-0">
+          <span className="w-10 h-1 rounded-full bg-[#c3c6d7] dark:bg-[#334155]" />
+        </div>
+
         {/* Header */}
-        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-slate-200">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b border-[#c3c6d7] dark:border-[#2a364f] shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <FileSpreadsheet className="w-5 h-5 text-blue-700 shrink-0" />
+            <FileSpreadsheet className="w-5 h-5 text-[#004ac6] dark:text-[#60a5fa] shrink-0" />
             <div className="min-w-0">
               <h2
                 id="excel-mapping-title"
-                className="text-base font-semibold text-slate-900 truncate"
+                className="text-base font-semibold text-[#131b2e] dark:text-[#f1f5f9] truncate"
               >
                 Cấu hình cột dữ liệu Excel
               </h2>
-              <p className="text-xs text-slate-500 truncate">
-                {workbook.fileName} · {previewItems.length} mã sản phẩm · Tổng{' '}
+              <p className="text-xs text-[#434655] dark:text-[#b6c2d9] truncate">
+                {workbook.fileName} · {previewItems.length} mã · Tổng{' '}
                 <span className="font-mono tabular-nums">{totalQty}</span> SL
               </p>
             </div>
@@ -96,7 +101,7 @@ export function ExcelMappingModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors"
+            className="w-10 h-10 sm:w-8 sm:h-8 inline-flex items-center justify-center text-[#737686] dark:text-[#8494b2] hover:text-[#131b2e] dark:hover:text-[#f1f5f9] rounded-lg hover:bg-[#f2f3ff] dark:hover:bg-[#172033] transition-colors shrink-0 cursor-pointer"
             aria-label="Đóng"
           >
             <X className="w-4 h-4" />
@@ -104,17 +109,17 @@ export function ExcelMappingModal({
         </div>
 
         {/* Controls */}
-        <div className="p-6 space-y-5 overflow-y-auto">
+        <div className="p-4 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto table-scroll">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {workbook.sheets.length > 1 && (
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                <label className="block text-xs font-medium text-[#434655] dark:text-[#b6c2d9] mb-1.5">
                   Chọn trang tính (Sheet)
                 </label>
                 <select
                   value={selectedSheetName}
                   onChange={(e) => handleSheetChange(e.target.value)}
-                  className="w-full h-10 px-3 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                  className="w-full h-10 px-3 text-sm bg-white dark:bg-[#172033] text-[#131b2e] dark:text-[#f1f5f9] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563eb]/20 focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
                 >
                   {workbook.sheets.map((s) => (
                     <option key={s.sheetName} value={s.sheetName}>
@@ -126,7 +131,7 @@ export function ExcelMappingModal({
             )}
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label className="block text-xs font-medium text-[#434655] dark:text-[#b6c2d9] mb-1.5">
                 Cột Mã sản phẩm (Bắt buộc)
               </label>
               <select
@@ -137,7 +142,7 @@ export function ExcelMappingModal({
                     codeCol: Number(e.target.value),
                   }))
                 }
-                className="w-full h-10 px-3 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full h-10 px-3 text-sm bg-white dark:bg-[#172033] text-[#131b2e] dark:text-[#f1f5f9] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563eb]/20 focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
               >
                 {columnOptions.map((opt) => (
                   <option key={opt.index} value={opt.index}>
@@ -148,7 +153,7 @@ export function ExcelMappingModal({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label className="block text-xs font-medium text-[#434655] dark:text-[#b6c2d9] mb-1.5">
                 Cột Số lượng
               </label>
               <select
@@ -159,7 +164,7 @@ export function ExcelMappingModal({
                     qtyCol: Number(e.target.value),
                   }))
                 }
-                className="w-full h-10 px-3 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full h-10 px-3 text-sm bg-white dark:bg-[#172033] text-[#131b2e] dark:text-[#f1f5f9] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563eb]/20 focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
               >
                 <option value={-1}>Mặc định số lượng = 1</option>
                 {columnOptions.map((opt) => (
@@ -171,7 +176,7 @@ export function ExcelMappingModal({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label className="block text-xs font-medium text-[#434655] dark:text-[#b6c2d9] mb-1.5">
                 Cột Tên sản phẩm / Ghi chú (Tùy chọn)
               </label>
               <select
@@ -182,7 +187,7 @@ export function ExcelMappingModal({
                     nameCol: Number(e.target.value),
                   }))
                 }
-                className="w-full h-10 px-3 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full h-10 px-3 text-sm bg-white dark:bg-[#172033] text-[#131b2e] dark:text-[#f1f5f9] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2563eb]/20 focus:border-[#004ac6] dark:focus:border-[#60a5fa]"
               >
                 <option value={-1}>Không sử dụng</option>
                 {columnOptions.map((opt) => (
@@ -194,8 +199,8 @@ export function ExcelMappingModal({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-4 pt-1 border-t border-slate-100">
-            <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer select-none">
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-[#c3c6d7]/60 dark:border-[#2a364f]">
+            <label className="inline-flex items-center gap-2 text-sm text-[#434655] dark:text-[#b6c2d9] cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={mapping.hasHeader}
@@ -205,19 +210,19 @@ export function ExcelMappingModal({
                     hasHeader: e.target.checked,
                   }))
                 }
-                className="w-4 h-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                className="w-4 h-4 rounded border-[#c3c6d7] dark:border-[#2a364f] text-[#2563eb] focus:ring-[#2563eb]"
               />
               <span>Dòng đầu tiên là tiêu đề cột</span>
             </label>
 
-            <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+            <div className="inline-flex items-center gap-1 p-1 bg-[#eaedff] dark:bg-[#172033] rounded-lg">
               <button
                 type="button"
                 onClick={() => setImportMode('replace')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   importMode === 'replace'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-[#2563eb] text-[#004ac6] dark:text-white font-semibold shadow-xs'
+                    : 'text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
                 }`}
               >
                 Thay thế danh sách
@@ -225,10 +230,10 @@ export function ExcelMappingModal({
               <button
                 type="button"
                 onClick={() => setImportMode('append')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   importMode === 'append'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-[#2563eb] text-[#004ac6] dark:text-white font-semibold shadow-xs'
+                    : 'text-[#434655] dark:text-[#b6c2d9] hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
                 }`}
               >
                 Thêm vào cuối
@@ -239,16 +244,16 @@ export function ExcelMappingModal({
           {/* Preview table */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-medium text-slate-600">
+              <span className="text-xs font-medium text-[#434655] dark:text-[#b6c2d9]">
                 Xem trước dữ liệu (tối đa 6 dòng đầu)
               </span>
-              <span className="text-xs text-slate-500 tabular-nums">
+              <span className="text-xs text-[#737686] dark:text-[#8494b2] tabular-nums">
                 Tìm thấy {previewItems.length} dòng hợp lệ
               </span>
             </div>
-            <div className="border border-slate-200 rounded-lg overflow-hidden">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-slate-50 border-b border-slate-200 text-xs font-medium text-slate-600">
+            <div className="border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg overflow-x-auto table-scroll">
+              <table className="w-full min-w-[340px] text-sm text-left">
+                <thead className="bg-[#f2f3ff] dark:bg-[#172033] border-b border-[#c3c6d7] dark:border-[#2a364f] text-xs font-medium text-[#434655] dark:text-[#b6c2d9]">
                   <tr>
                     <th className="py-2 px-3 w-10">#</th>
                     <th className="py-2 px-3">Mã sản phẩm</th>
@@ -258,21 +263,21 @@ export function ExcelMappingModal({
                     <th className="py-2 px-3 text-right w-24">Số lượng</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[#c3c6d7]/60 dark:divide-[#1f2a40]">
                   {previewItems.slice(0, 6).map((item, idx) => (
-                    <tr key={item.id} className="bg-white">
-                      <td className="py-2 px-3 text-xs text-slate-400 font-mono tabular-nums">
+                    <tr key={item.id} className="bg-white dark:bg-[#111827]">
+                      <td className="py-2 px-3 text-xs text-[#737686] dark:text-[#8494b2] font-mono tabular-nums">
                         {idx + 1}
                       </td>
-                      <td className="py-2 px-3 font-mono text-slate-900 font-medium">
+                      <td className="py-2 px-3 font-mono text-[#131b2e] dark:text-[#f1f5f9] font-medium">
                         {item.code}
                       </td>
                       {mapping.nameCol >= 0 && (
-                        <td className="py-2 px-3 text-slate-600 truncate max-w-[200px]">
+                        <td className="py-2 px-3 text-[#434655] dark:text-[#b6c2d9] truncate max-w-[200px]">
                           {item.name || '—'}
                         </td>
                       )}
-                      <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-900 font-medium">
+                      <td className="py-2 px-3 text-right font-mono tabular-nums text-[#131b2e] dark:text-[#f1f5f9] font-medium">
                         {item.quantity}
                       </td>
                     </tr>
@@ -281,7 +286,7 @@ export function ExcelMappingModal({
                     <tr>
                       <td
                         colSpan={mapping.nameCol >= 0 ? 4 : 3}
-                        className="py-6 text-center text-sm text-slate-500"
+                        className="py-6 text-center text-sm text-[#737686] dark:text-[#8494b2]"
                       >
                         Không tìm thấy dòng hợp lệ với cấu hình cột hiện tại.
                       </td>
@@ -294,11 +299,11 @@ export function ExcelMappingModal({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-slate-200 bg-slate-50/70">
+        <div className="flex items-center justify-end gap-2.5 sm:gap-3 px-4 sm:px-6 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom,0px))] sm:py-4 border-t border-[#c3c6d7] dark:border-[#2a364f] bg-[#f2f3ff]/60 dark:bg-[#172033]/75 shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+            className="h-11 sm:h-9 px-4 text-sm font-medium text-[#131b2e] dark:text-[#f1f5f9] bg-white dark:bg-[#111827] border border-[#c3c6d7] dark:border-[#2a364f] rounded-xl sm:rounded-lg hover:bg-[#f2f3ff] dark:hover:bg-[#1f2a40] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Hủy
           </button>
@@ -306,10 +311,10 @@ export function ExcelMappingModal({
             type="button"
             disabled={previewItems.length === 0}
             onClick={() => onConfirm(previewItems, importMode)}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 h-11 sm:h-9 px-4 text-sm font-medium text-white bg-[#2563eb] rounded-xl sm:rounded-lg hover:bg-[#004ac6] dark:hover:bg-[#3b82f6] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Check className="w-4 h-4" />
-            <span>Nhập {previewItems.length} mã sản phẩm</span>
+            <span>Nhập {previewItems.length} mã SP</span>
           </button>
         </div>
       </div>
