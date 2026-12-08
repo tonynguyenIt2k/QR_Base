@@ -265,6 +265,19 @@ dependencies {
                 android:value="Floating touch overlay for QRBatch Auto Clicker" />
         </service>
 
+        <service
+            android:name=".BarcodeImeService"
+            android:exported="true"
+            android:label="@string/barcode_ime_label"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/barcode_ime_method" />
+        </service>
+
     </application>
 </manifest>
 `;
@@ -287,11 +300,23 @@ dependencies {
     android:notificationTimeout="100" />
 `;
 
+  const barcodeImeMethodXml = `<?xml version="1.0" encoding="utf-8"?>
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:supportsSwitchingToNextInputMethod="true">
+    <subtype
+        android:label="@string/barcode_ime_subtype"
+        android:imeSubtypeLocale="vi_VN"
+        android:imeSubtypeMode="keyboard" />
+</input-method>
+`;
+
   const stringsXml = `<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">QRBatch Auto Click</string>
     <string name="accessibility_service_label">QRBatch Auto Click Service</string>
     <string name="accessibility_service_desc">Tự động chạm theo nhịp đồng bộ với trình chạy mã QR QRBatch.</string>
+    <string name="barcode_ime_label">QRBatch Máy bắn mã vạch</string>
+    <string name="barcode_ime_subtype">Bắn mã vạch tự động</string>
 </resources>
 `;
 
@@ -760,6 +785,849 @@ ${kotlinPointsLiteral}
             } catch (_: Exception) {
                 false
             }
+        }
+    }
+}
+`;
+
+  const barcodeQueueStoreKt = `package com.qrbatch.autoclick
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.ceil
+
+data class ProductBarcodeItem(
+    val code: String,
+    val quantity: Int = 1,
+    val name: String = ""
+)
+
+data class ScanStepEntry(
+    val code: String,
+    val rawCode: String,
+    val name: String,
+    val seq: Int,
+    val totalForProduct: Int
+)
+
+object BarcodeQueueStore {
+    private const val PREFS_NAME = "qrbatch_barcode_queue"
+    private const val KEY_ITEMS_JSON = "items_json"
+    private const val KEY_ROW_STEP = "row_step"
+    private const val KEY_QTY_STEP = "qty_step"
+    private const val KEY_REPEAT_BY_QTY = "repeat_by_qty"
+    private const val KEY_FORMAT_MODE = "format_mode"
+    private const val KEY_DELIMITER = "delimiter"
+    private const val KEY_SIGNATURE = "queue_signature"
+    private const val KEY_CURSOR = "cursor_index"
+    private const val KEY_FIRE_INTERVAL_MS = "fire_interval_ms"
+    private const val KEY_SUBMIT_MODE = "submit_mode"
+
+    const val SUBMIT_ENTER = "enter"
+    const val SUBMIT_ACTION = "action"
+    const val SUBMIT_NEWLINE = "newline"
+
+    fun saveSyncedItems(
+        context: Context,
+        items: List<ProductBarcodeItem>,
+        rowStep: Int = 1,
+        qtyStep: Int = 1,
+        repeatByQuantity: Boolean = true,
+        formatMode: String = "code_only",
+        delimiter: String = "|"
+    ) {
+        val arr = JSONArray()
+        items.forEach { item ->
+            val cleanCode = item.code.trim()
+            if (cleanCode.isNotEmpty()) {
+                arr.put(
+                    JSONObject().apply {
+                        put("c", cleanCode)
+                        put("q", item.quantity.coerceAtLeast(1))
+                        if (item.name.isNotBlank()) {
+                            put("n", item.name.trim())
+                        }
+                    }
+                )
+            }
+        }
+        val safeRowStep = rowStep.coerceAtLeast(1)
+        val safeQtyStep = qtyStep.coerceAtLeast(1)
+        val safeFormat = formatMode.ifBlank { "code_only" }
+        val safeDelimiter = delimiter.ifEmpty { "|" }
+        val jsonStr = arr.toString()
+        val newSig = "\$safeRowStep|\$safeQtyStep|\$repeatByQuantity|\$safeFormat|\$safeDelimiter|\$jsonStr".hashCode().toString()
+
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val prevSig = prefs.getString(KEY_SIGNATURE, "").orEmpty()
+        val editor = prefs.edit()
+            .putString(KEY_ITEMS_JSON, jsonStr)
+            .putInt(KEY_ROW_STEP, safeRowStep)
+            .putInt(KEY_QTY_STEP, safeQtyStep)
+            .putBoolean(KEY_REPEAT_BY_QTY, repeatByQuantity)
+            .putString(KEY_FORMAT_MODE, safeFormat)
+            .putString(KEY_DELIMITER, safeDelimiter)
+            .putString(KEY_SIGNATURE, newSig)
+
+        if (prevSig != newSig) {
+            editor.putInt(KEY_CURSOR, 0)
+        }
+        editor.apply()
+    }
+
+    fun hasSavedQueue(context: Context): Boolean {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_ITEMS_JSON, "").orEmpty()
+        return raw.startsWith("[") && raw.length > 2
+    }
+
+    fun getProductCount(context: Context): Int {
+        return loadRawItems(context).size
+    }
+
+    fun loadRawItems(context: Context): List<ProductBarcodeItem> {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_ITEMS_JSON, "").orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<ProductBarcodeItem>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val code = obj.optString("c", "").trim()
+                if (code.isEmpty()) continue
+                val qty = obj.optInt("q", 1).coerceAtLeast(1)
+                val name = obj.optString("n", "").trim()
+                list.add(ProductBarcodeItem(code = code, quantity = qty, name = name))
+            }
+            list
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun loadExpandedQueue(context: Context): List<ScanStepEntry> {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val items = loadRawItems(context)
+        if (items.isEmpty()) return emptyList()
+
+        val rowStep = prefs.getInt(KEY_ROW_STEP, 1).coerceAtLeast(1)
+        val qtyStep = prefs.getInt(KEY_QTY_STEP, 1).coerceAtLeast(1)
+        val repeatByQty = prefs.getBoolean(KEY_REPEAT_BY_QTY, true)
+        val formatMode = prefs.getString(KEY_FORMAT_MODE, "code_only").orEmpty().ifBlank { "code_only" }
+        val delimiter = prefs.getString(KEY_DELIMITER, "|").orEmpty().ifEmpty { "|" }
+
+        val out = mutableListOf<ScanStepEntry>()
+        var idx = 0
+        while (idx < items.size) {
+            val item = items[idx]
+            val ticks = if (repeatByQty) {
+                ceil(item.quantity.toDouble() / qtyStep.toDouble()).toInt().coerceAtLeast(1)
+            } else {
+                1
+            }
+            for (t in 0 until ticks) {
+                val seq = t + 1
+                val formatted = when (formatMode) {
+                    "code_qty" -> "\${item.code}\$delimiter\${item.quantity}"
+                    "code_seq" -> "\${item.code}\$delimiter\$seq/\$ticks"
+                    else -> item.code
+                }
+                out.add(
+                    ScanStepEntry(
+                        code = formatted,
+                        rawCode = item.code,
+                        name = item.name,
+                        seq = seq,
+                        totalForProduct = ticks
+                    )
+                )
+            }
+            idx += rowStep
+        }
+        return out
+    }
+
+    fun getCursor(context: Context): Int {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getInt(KEY_CURSOR, 0).coerceAtLeast(0)
+    }
+
+    fun setCursor(context: Context, index: Int) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_CURSOR, index.coerceAtLeast(0))
+            .apply()
+    }
+
+    fun getFireIntervalMs(context: Context): Long {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getLong(KEY_FIRE_INTERVAL_MS, 500L).coerceIn(150L, 10000L)
+    }
+
+    fun setFireIntervalMs(context: Context, ms: Long) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(KEY_FIRE_INTERVAL_MS, ms.coerceIn(150L, 10000L))
+            .apply()
+    }
+
+    fun getSubmitMode(context: Context): String {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return when (prefs.getString(KEY_SUBMIT_MODE, SUBMIT_ENTER)) {
+            SUBMIT_ACTION -> SUBMIT_ACTION
+            SUBMIT_NEWLINE -> SUBMIT_NEWLINE
+            else -> SUBMIT_ENTER
+        }
+    }
+
+    fun setSubmitMode(context: Context, mode: String) {
+        val safe = when (mode) {
+            SUBMIT_ACTION -> SUBMIT_ACTION
+            SUBMIT_NEWLINE -> SUBMIT_NEWLINE
+            else -> SUBMIT_ENTER
+        }
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_SUBMIT_MODE, safe)
+            .apply()
+    }
+
+    fun cycleSubmitMode(context: Context): String {
+        val next = when (getSubmitMode(context)) {
+            SUBMIT_ENTER -> SUBMIT_ACTION
+            SUBMIT_ACTION -> SUBMIT_NEWLINE
+            else -> SUBMIT_ENTER
+        }
+        setSubmitMode(context, next)
+        return next
+    }
+}
+`;
+
+  const barcodeImeServiceKt = `package com.qrbatch.autoclick
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.inputmethodservice.InputMethodService
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodManager
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+
+class BarcodeImeService : InputMethodService() {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var queue: List<ScanStepEntry> = emptyList()
+    private var cursorIndex: Int = 0
+    private var isAutoFiring: Boolean = false
+    private var isSyncing: Boolean = false
+    private var statusMessage: String = ""
+
+    private var statusDot: View? = null
+    private var counterText: TextView? = null
+    private var codePreviewText: TextView? = null
+    private var namePreviewText: TextView? = null
+    private var playPauseBtn: TextView? = null
+    private var submitModeBtn: TextView? = null
+    private val speedChipViews = mutableListOf<Pair<Long, TextView>>()
+
+    private val autoFireRunnable = object : Runnable {
+        override fun run() {
+            if (!isAutoFiring) return
+            fireNextEntry(fromAutoLoop = true)
+        }
+    }
+
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
+    override fun onCreateInputView(): View {
+        speedChipViews.clear()
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#0B1120"))
+            setPadding(dp(10f), dp(8f), dp(10f), dp(12f))
+        }
+
+        // Row 1: Status bar + Sync + Reset + Switch Keyboard
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8f) }
+        }
+
+        val dot = View(this).apply {
+            background = makeCircleBg("#64748B")
+            layoutParams = LinearLayout.LayoutParams(dp(8f), dp(8f)).apply {
+                rightMargin = dp(6f)
+            }
+        }
+        statusDot = dot
+
+        val counter = TextView(this).apply {
+            text = "0/0"
+            textSize = 13f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(Color.parseColor("#F8FAFC"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        counterText = counter
+
+        val syncBtn = makeSmallChip("↻ Đồng bộ", "#1E293B", "#93C5FD") {
+            triggerKeyboardSync()
+        }
+        val resetBtn = makeSmallChip("↺ 0", "#1E293B", "#CBD5E1") {
+            stopAutoFire()
+            cursorIndex = 0
+            BarcodeQueueStore.setCursor(this, 0)
+            statusMessage = "Đã đặt lại về mã đầu tiên"
+            refreshUi()
+        }
+        val switchBtn = makeSmallChip("🌐 Phím", "#1E293B", "#F8FAFC") {
+            switchToPreviousOrPicker()
+        }
+
+        topRow.addView(dot)
+        topRow.addView(counter)
+        topRow.addView(syncBtn)
+        topRow.addView(resetBtn)
+        topRow.addView(switchBtn)
+        root.addView(topRow)
+
+        // Row 2: Current SKU preview card
+        val previewCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = makeRoundedBg("#111827", 12f, "#2A364F")
+            setPadding(dp(12f), dp(8f), dp(12f), dp(8f))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8f) }
+        }
+
+        val codeTv = TextView(this).apply {
+            text = "Chưa có mã sản phẩm"
+            textSize = 14f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(Color.parseColor("#6EE7B7"))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+        }
+        codePreviewText = codeTv
+
+        val nameTv = TextView(this).apply {
+            text = "Bấm ↻ Đồng bộ để tải danh sách từ QRBatch Web"
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#94A3B8"))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(2f), 0, 0)
+        }
+        namePreviewText = nameTv
+
+        previewCard.addView(codeTv)
+        previewCard.addView(nameTv)
+        root.addView(previewCard)
+
+        // Row 3: Main transport controls (Prev | Auto-Fire | +1 Code | Next)
+        val actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8f) }
+        }
+
+        val prevBtn = TextView(this).apply {
+            text = "◀"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#E2E8F0"))
+            background = makeRoundedBg("#1E293B", 11f, "#334155")
+            layoutParams = LinearLayout.LayoutParams(dp(42f), dp(46f))
+            setOnClickListener {
+                stopAutoFire()
+                if (queue.isNotEmpty()) {
+                    cursorIndex = (cursorIndex - 1).coerceAtLeast(0)
+                    BarcodeQueueStore.setCursor(this@BarcodeImeService, cursorIndex)
+                    statusMessage = ""
+                    refreshUi()
+                }
+            }
+        }
+
+        val toggleBtn = TextView(this).apply {
+            text = "▶ Tự bắn"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = makeRoundedBg("#2563EB", 11f)
+            layoutParams = LinearLayout.LayoutParams(0, dp(46f), 1.55f).apply {
+                leftMargin = dp(6f)
+            }
+            setOnClickListener {
+                if (isAutoFiring) {
+                    stopAutoFire()
+                    statusMessage = "Đã tạm dừng ở lượt \$cursorIndex/\${queue.size}"
+                    refreshUi()
+                } else {
+                    startAutoFire()
+                }
+            }
+        }
+        playPauseBtn = toggleBtn
+
+        val stepOneBtn = TextView(this).apply {
+            text = "+1 Mã ↵"
+            textSize = 13.5f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = makeRoundedBg("#059669", 11f)
+            layoutParams = LinearLayout.LayoutParams(0, dp(46f), 1.05f).apply {
+                leftMargin = dp(6f)
+            }
+            setOnClickListener {
+                stopAutoFire()
+                if (queue.isEmpty()) {
+                    reloadQueueFromStore()
+                }
+                if (queue.isEmpty()) {
+                    statusMessage = "Chưa có danh sách mã — bấm ↻ Đồng bộ"
+                    refreshUi()
+                    return@setOnClickListener
+                }
+                if (cursorIndex >= queue.size) {
+                    cursorIndex = 0
+                }
+                fireNextEntry(fromAutoLoop = false)
+            }
+        }
+
+        val nextBtn = TextView(this).apply {
+            text = "▶"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#E2E8F0"))
+            background = makeRoundedBg("#1E293B", 11f, "#334155")
+            layoutParams = LinearLayout.LayoutParams(dp(42f), dp(46f)).apply {
+                leftMargin = dp(6f)
+            }
+            setOnClickListener {
+                stopAutoFire()
+                if (queue.isNotEmpty()) {
+                    cursorIndex = (cursorIndex + 1).coerceAtMost(queue.size)
+                    BarcodeQueueStore.setCursor(this@BarcodeImeService, cursorIndex)
+                    statusMessage = ""
+                    refreshUi()
+                }
+            }
+        }
+
+        actionRow.addView(prevBtn)
+        actionRow.addView(toggleBtn)
+        actionRow.addView(stepOneBtn)
+        actionRow.addView(nextBtn)
+        root.addView(actionRow)
+
+        // Row 4: Speed selector + Submit mode + Quick Clear/Enter
+        val bottomRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val speedPresets = listOf(250L to "0.25s", 400L to "0.4s", 600L to "0.6s", 1000L to "1s")
+        speedPresets.forEachIndexed { idx, (ms, label) ->
+            val chip = TextView(this).apply {
+                text = label
+                textSize = 11.5f
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(0, dp(34f), 1f).apply {
+                    if (idx > 0) leftMargin = dp(4f)
+                }
+                setOnClickListener {
+                    BarcodeQueueStore.setFireIntervalMs(this@BarcodeImeService, ms)
+                    refreshSpeedChipStyles()
+                }
+            }
+            speedChipViews.add(ms to chip)
+            bottomRow.addView(chip)
+        }
+
+        val modeBtn = TextView(this).apply {
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#93C5FD"))
+            background = makeRoundedBg("#1E3258", 8f, "#2563EB")
+            setPadding(dp(8f), 0, dp(8f), 0)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(34f)
+            ).apply { leftMargin = dp(5f) }
+            setOnClickListener {
+                val nextMode = BarcodeQueueStore.cycleSubmitMode(this@BarcodeImeService)
+                statusMessage = when (nextMode) {
+                    BarcodeQueueStore.SUBMIT_ACTION -> "Chế độ gửi: Phím Action của bàn phím"
+                    BarcodeQueueStore.SUBMIT_NEWLINE -> "Chế độ gửi: Ký tự xuống dòng"
+                    else -> "Chế độ gửi: Phím Enter (máy bắn mã vạch)"
+                }
+                refreshUi()
+            }
+        }
+        submitModeBtn = modeBtn
+
+        val clearBoxBtn = TextView(this).apply {
+            text = "⌫"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#FCA5A5"))
+            background = makeRoundedBg("#3B1518", 8f, "#7F1D1D")
+            layoutParams = LinearLayout.LayoutParams(dp(36f), dp(34f)).apply {
+                leftMargin = dp(4f)
+            }
+            setOnClickListener { clearCurrentInputText() }
+        }
+
+        val manualEnterBtn = TextView(this).apply {
+            text = "↵"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#F8FAFC"))
+            background = makeRoundedBg("#334155", 8f)
+            layoutParams = LinearLayout.LayoutParams(dp(36f), dp(34f)).apply {
+                leftMargin = dp(4f)
+            }
+            setOnClickListener {
+                val ic = currentInputConnection ?: return@setOnClickListener
+                dispatchSubmit(ic, currentInputEditorInfo, BarcodeQueueStore.getSubmitMode(this@BarcodeImeService))
+            }
+        }
+
+        bottomRow.addView(modeBtn)
+        bottomRow.addView(clearBoxBtn)
+        bottomRow.addView(manualEnterBtn)
+        root.addView(bottomRow)
+
+        reloadQueueFromStore()
+        refreshUi()
+        return root
+    }
+
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        reloadQueueFromStore()
+        refreshUi()
+        if (queue.isEmpty() && !isSyncing && FirebaseSyncClient.getChannelId(this).isNotBlank()) {
+            triggerKeyboardSync(silent = true)
+        }
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        stopAutoFire()
+        super.onFinishInputView(finishingInput)
+    }
+
+    override fun onDestroy() {
+        stopAutoFire()
+        super.onDestroy()
+    }
+
+    private fun reloadQueueFromStore() {
+        queue = BarcodeQueueStore.loadExpandedQueue(this)
+        cursorIndex = BarcodeQueueStore.getCursor(this).coerceIn(0, queue.size)
+    }
+
+    private fun startAutoFire() {
+        reloadQueueFromStore()
+        if (queue.isEmpty()) {
+            statusMessage = "Chưa có mã sản phẩm — bấm ↻ Đồng bộ trước"
+            refreshUi()
+            return
+        }
+        if (currentInputConnection == null) {
+            statusMessage = "Chạm vào ô nhập mã trước rồi bấm Tự bắn"
+            refreshUi()
+            return
+        }
+        if (cursorIndex >= queue.size) {
+            cursorIndex = 0
+            BarcodeQueueStore.setCursor(this, 0)
+        }
+        isAutoFiring = true
+        statusMessage = "Đang tự bắn chuẩn 100% + Enter..."
+        refreshUi()
+        handler.removeCallbacks(autoFireRunnable)
+        handler.post(autoFireRunnable)
+    }
+
+    private fun stopAutoFire() {
+        isAutoFiring = false
+        handler.removeCallbacks(autoFireRunnable)
+    }
+
+    private fun fireNextEntry(fromAutoLoop: Boolean) {
+        if (queue.isEmpty()) {
+            stopAutoFire()
+            refreshUi()
+            return
+        }
+        if (cursorIndex >= queue.size) {
+            stopAutoFire()
+            statusMessage = "✓ Đã bắn xong toàn bộ \${queue.size} mã!"
+            refreshUi()
+            return
+        }
+        val ic = currentInputConnection
+        if (ic == null) {
+            stopAutoFire()
+            statusMessage = "Tạm dừng ở \${cursorIndex}/\${queue.size} (ô nhập mất focus)"
+            refreshUi()
+            return
+        }
+
+        val entry = queue[cursorIndex]
+        ic.beginBatchEdit()
+        ic.commitText(entry.code, 1)
+        ic.endBatchEdit()
+
+        val mode = BarcodeQueueStore.getSubmitMode(this)
+        val editorInfo = currentInputEditorInfo
+        handler.postDelayed({
+            val activeIc = currentInputConnection ?: return@postDelayed
+            dispatchSubmit(activeIc, editorInfo, mode)
+        }, 35L)
+
+        cursorIndex += 1
+        BarcodeQueueStore.setCursor(this, cursorIndex)
+
+        if (cursorIndex >= queue.size) {
+            stopAutoFire()
+            statusMessage = "✓ Đã bắn xong toàn bộ \${queue.size}/\${queue.size} mã!"
+            refreshUi()
+            return
+        }
+
+        statusMessage = "Đã bắn: \${entry.code} (\${cursorIndex}/\${queue.size})"
+        refreshUi()
+
+        if (fromAutoLoop && isAutoFiring) {
+            val delayMs = BarcodeQueueStore.getFireIntervalMs(this)
+            handler.removeCallbacks(autoFireRunnable)
+            handler.postDelayed(autoFireRunnable, delayMs)
+        }
+    }
+
+    private fun dispatchSubmit(ic: InputConnection, editorInfo: EditorInfo?, mode: String) {
+        when (mode) {
+            BarcodeQueueStore.SUBMIT_ACTION -> {
+                val rawAction = (editorInfo?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
+                val targetAction = when (rawAction) {
+                    EditorInfo.IME_ACTION_SEARCH,
+                    EditorInfo.IME_ACTION_GO,
+                    EditorInfo.IME_ACTION_SEND,
+                    EditorInfo.IME_ACTION_NEXT,
+                    EditorInfo.IME_ACTION_DONE -> rawAction
+                    else -> EditorInfo.IME_ACTION_DONE
+                }
+                ic.performEditorAction(targetAction)
+            }
+            BarcodeQueueStore.SUBMIT_NEWLINE -> {
+                ic.commitText("\\n", 1)
+            }
+            else -> {
+                val now = SystemClock.uptimeMillis()
+                ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, 0))
+                ic.sendKeyEvent(KeyEvent(now, now + 15L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER, 0))
+            }
+        }
+    }
+
+    private fun clearCurrentInputText() {
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(200, 0)?.length ?: 0
+        val after = ic.getTextAfterCursor(200, 0)?.length ?: 0
+        if (before > 0 || after > 0) {
+            ic.deleteSurroundingText(before, after)
+        } else {
+            val now = SystemClock.uptimeMillis()
+            ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL, 0))
+            ic.sendKeyEvent(KeyEvent(now, now + 15L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL, 0))
+        }
+    }
+
+    private fun triggerKeyboardSync(silent: Boolean = false) {
+        if (isSyncing) return
+        stopAutoFire()
+        isSyncing = true
+        statusMessage = "Đang đồng bộ danh sách mã từ Firebase..."
+        refreshUi()
+        FirebaseSyncClient.fetchLatest(this, forceApply = true) { res ->
+            isSyncing = false
+            reloadQueueFromStore()
+            statusMessage = if (res.success) {
+                "Đã tải \${queue.size} mã bắn (\${BarcodeQueueStore.getProductCount(this)} SP)"
+            } else {
+                res.message
+            }
+            refreshUi()
+            if (!silent && res.success) {
+                Toast.makeText(
+                    this,
+                    "Đã tải \${queue.size} mã từ QRBatch Web!",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    private fun switchToPreviousOrPicker() {
+        stopAutoFire()
+        val switched = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                switchToPreviousInputMethod()
+            } catch (_: Exception) {
+                false
+            }
+        } else {
+            false
+        }
+        if (!switched) {
+            try {
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.showInputMethodPicker()
+            } catch (_: Exception) {
+                // ignore
+            }
+        }
+    }
+
+    private fun refreshUi() {
+        val total = queue.size
+        val clamped = cursorIndex.coerceIn(0, total)
+        val isPausedMid = !isAutoFiring && clamped in 1 until total
+
+        counterText?.text = "\$clamped/\$total"
+        statusDot?.background = makeCircleBg(
+            when {
+                isAutoFiring -> "#10B981"
+                isPausedMid -> "#F59E0B"
+                else -> "#64748B"
+            }
+        )
+
+        if (total == 0) {
+            codePreviewText?.text = "Chưa có danh sách mã sản phẩm"
+            codePreviewText?.setTextColor(Color.parseColor("#94A3B8"))
+            namePreviewText?.text = statusMessage.ifBlank { "Mở QRBatch Web đồng bộ rồi bấm ↻ Đồng bộ" }
+        } else if (clamped >= total) {
+            codePreviewText?.text = "✓ Hoàn tất \$total/\$total mã"
+            codePreviewText?.setTextColor(Color.parseColor("#6EE7B7"))
+            namePreviewText?.text = statusMessage.ifBlank { "Bấm ▶ Tự bắn để chạy lại từ đầu hoặc ↺ 0" }
+        } else {
+            val nextEntry = queue[clamped]
+            val seqSuffix = if (nextEntry.totalForProduct > 1) " (\${nextEntry.seq}/\${nextEntry.totalForProduct})" else ""
+            codePreviewText?.text = "\${nextEntry.code}\$seqSuffix"
+            codePreviewText?.setTextColor(Color.parseColor("#6EE7B7"))
+            val defaultSub = if (nextEntry.name.isNotBlank()) {
+                nextEntry.name
+            } else {
+                "Sẵn sàng bắn mã #\${clamped + 1}/\$total"
+            }
+            namePreviewText?.text = statusMessage.ifBlank { defaultSub }
+        }
+
+        playPauseBtn?.apply {
+            text = when {
+                isAutoFiring -> "❚❚ Dừng"
+                isPausedMid -> "▶ Tiếp"
+                else -> "▶ Tự bắn"
+            }
+            background = makeRoundedBg(if (isAutoFiring) "#D97706" else "#2563EB", 11f)
+        }
+
+        val submitLabel = when (BarcodeQueueStore.getSubmitMode(this)) {
+            BarcodeQueueStore.SUBMIT_ACTION -> "↵ Action"
+            BarcodeQueueStore.SUBMIT_NEWLINE -> "↵ Dòng"
+            else -> "↵ Enter"
+        }
+        submitModeBtn?.text = submitLabel
+        refreshSpeedChipStyles()
+    }
+
+    private fun refreshSpeedChipStyles() {
+        val currentMs = BarcodeQueueStore.getFireIntervalMs(this)
+        speedChipViews.forEach { (ms, view) ->
+            val selected = ms == currentMs
+            view.background = makeRoundedBg(
+                colorHex = if (selected) "#2563EB" else "#1E293B",
+                radiusDp = 8f,
+                strokeHex = if (selected) "#60A5FA" else "#334155"
+            )
+            view.setTextColor(Color.parseColor(if (selected) "#FFFFFF" else "#CBD5E1"))
+        }
+    }
+
+    private fun makeSmallChip(label: String, bgHex: String, textHex: String, onClick: () -> Unit): TextView {
+        return TextView(this).apply {
+            text = label
+            textSize = 11.5f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor(textHex))
+            background = makeRoundedBg(bgHex, 8f, "#334155")
+            setPadding(dp(8f), dp(5f), dp(8f), dp(5f))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { leftMargin = dp(5f) }
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun dp(value: Float): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun makeRoundedBg(colorHex: String, radiusDp: Float, strokeHex: String? = null): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(Color.parseColor(colorHex))
+            cornerRadius = radiusDp * resources.displayMetrics.density
+            if (strokeHex != null) {
+                setStroke(dp(1f).coerceAtLeast(1), Color.parseColor(strokeHex))
+            }
+        }
+    }
+
+    private fun makeCircleBg(colorHex: String): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.parseColor(colorHex))
         }
     }
 }
@@ -1363,7 +2231,7 @@ object FirebaseSyncClient {
 
             val timeLabel = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
 
-            if (!forceApply && updateTime.isNotEmpty() && updateTime == lastSeen) {
+            if (!forceApply && updateTime.isNotEmpty() && updateTime == lastSeen && BarcodeQueueStore.hasSavedQueue(context)) {
                 return SyncResult(
                     success = true,
                     changed = false,
@@ -1374,6 +2242,59 @@ object FirebaseSyncClient {
                     apkVersionName = apkVersionName,
                     apkVersionCode = apkVersionCode,
                     apkDownloadUrl = apkDownloadUrl
+                )
+            }
+
+            val parsedItems = mutableListOf<ProductBarcodeItem>()
+            val itemValues = fields
+                .optJSONObject("items")
+                ?.optJSONObject("arrayValue")
+                ?.optJSONArray("values")
+            if (itemValues != null) {
+                for (i in 0 until itemValues.length()) {
+                    val itemFields = itemValues
+                        .optJSONObject(i)
+                        ?.optJSONObject("mapValue")
+                        ?.optJSONObject("fields") ?: continue
+                    val itemCode = readString(itemFields, "code", "").trim()
+                    if (itemCode.isEmpty()) continue
+                    val itemQty = readInt(itemFields, "quantity", 1).coerceAtLeast(1)
+                    val itemName = readString(itemFields, "name", "").trim()
+                    parsedItems.add(
+                        ProductBarcodeItem(
+                            code = itemCode,
+                            quantity = itemQty,
+                            name = itemName
+                        )
+                    )
+                }
+            }
+            val rowStep = readInt(fields, "rowStep", 1).coerceAtLeast(1)
+            val qtyStep = readInt(fields, "qtyStep", 1).coerceAtLeast(1)
+            val repeatByQty = readBoolean(fields, "repeatByQuantity", true)
+            val runnerCfgFields = fields
+                .optJSONObject("runnerConfig")
+                ?.optJSONObject("mapValue")
+                ?.optJSONObject("fields")
+            val formatMode = if (runnerCfgFields != null) {
+                readString(runnerCfgFields, "formatMode", "code_only")
+            } else {
+                "code_only"
+            }
+            val delimiter = if (runnerCfgFields != null) {
+                readString(runnerCfgFields, "delimiter", "|")
+            } else {
+                "|"
+            }
+            if (parsedItems.isNotEmpty() || itemValues != null) {
+                BarcodeQueueStore.saveSyncedItems(
+                    context = context,
+                    items = parsedItems,
+                    rowStep = rowStep,
+                    qtyStep = qtyStep,
+                    repeatByQuantity = repeatByQty,
+                    formatMode = formatMode,
+                    delimiter = delimiter
                 )
             }
 
@@ -2216,6 +3137,11 @@ object FirebaseSyncClient {
         val obj = fields.optJSONObject(key) ?: return fallback
         val str = obj.optString("stringValue", "")
         return if (str.isNotEmpty()) str else fallback
+    }
+
+    private fun readBoolean(fields: JSONObject, key: String, fallback: Boolean): Boolean {
+        val obj = fields.optJSONObject(key) ?: return fallback
+        return if (obj.has("booleanValue")) obj.optBoolean("booleanValue", fallback) else fallback
     }
 }
 `;
@@ -3343,6 +4269,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.widget.CheckBox
 import java.io.File
 import android.widget.EditText
@@ -3466,6 +4393,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var bankingSafeBox: LinearLayout
     private lateinit var autoDisableAccCheck: CheckBox
     private lateinit var restrictedHelpBox: LinearLayout
+    private lateinit var barcodeImeBadge: TextView
+    private lateinit var barcodeImeQueueSummary: TextView
 
     private lateinit var lastSyncTimeLabel: TextView
     private lateinit var metricIntervalValue: TextView
@@ -3809,6 +4738,103 @@ class MainActivity : AppCompatActivity() {
         updateBannerCard.addView(updateNotesText)
         updateBannerCard.addView(updateActionBtn)
         content.addView(updateBannerCard)
+
+        // CARD 0: BÀN PHÍM BẮN MÃ VẠCH 100% CHUẨN (KHÔNG CẦN TRỢ NĂNG)
+        val imeCard = makeCardContainer()
+        val imeHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8f) }
+        }
+        imeHeader.addView(TextView(this).apply {
+            text = "Bàn phím bắn mã vạch (100% chuẩn)"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colInk))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        barcodeImeBadge = TextView(this).apply {
+            text = "Chưa bật"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(10f), dp(4f), dp(10f), dp(4f))
+        }
+        imeHeader.addView(barcodeImeBadge)
+        imeCard.addView(imeHeader)
+
+        imeCard.addView(TextView(this).apply {
+            text = "Tự dán từng mã sản phẩm + nhấn Enter chuẩn như máy bắn mã vạch. Không cần bật Trợ năng nên Ngân hàng & MoMo hoạt động bình thường."
+            textSize = 12f
+            setTextColor(Color.parseColor(colInkMuted))
+            setPadding(0, 0, 0, dp(10f))
+        })
+
+        barcodeImeQueueSummary = TextView(this).apply {
+            text = "Đang tải danh sách mã..."
+            textSize = 12f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(Color.parseColor(colPrimary))
+            background = makeRoundedBg(colSurfaceLow, 10f, colOutline)
+            setPadding(dp(11f), dp(8f), dp(11f), dp(8f))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10f) }
+        }
+        imeCard.addView(barcodeImeQueueSummary)
+
+        val imeBtnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val enableImeBtn = TextView(this).apply {
+            text = "1. Bật bàn phím"
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor(colInk))
+            background = makeRoundedBg(colSurfaceLow, 11f, colOutline)
+            setPadding(dp(10f), dp(11f), dp(10f), dp(11f))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener {
+                startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+            }
+        }
+        val selectImeBtn = TextView(this).apply {
+            text = "2. Chọn bàn phím"
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = makeRoundedBg(colPrimaryBtn, 11f)
+            setPadding(dp(10f), dp(11f), dp(10f), dp(11f))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                leftMargin = dp(8f)
+            }
+            setOnClickListener {
+                if (!isBarcodeImeEnabled()) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Hãy bấm '1. Bật bàn phím' và bật 'QRBatch Máy bắn mã vạch' trước.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                    return@setOnClickListener
+                }
+                val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.showInputMethodPicker()
+            }
+        }
+        imeBtnRow.addView(enableImeBtn)
+        imeBtnRow.addView(selectImeBtn)
+        imeCard.addView(imeBtnRow)
+        content.addView(imeCard)
 
         // CARD 1: TRẠNG THÁI HỆ THỐNG
         val sysCard = makeCardContainer()
@@ -6516,6 +7542,7 @@ class MainActivity : AppCompatActivity() {
                 if (res.changed) {
                     applyConfigToInputs()
                 }
+                refreshBarcodeImeUi()
                 val prodInfo = if (res.productCount > 0) " · \${res.productCount} mã SP" else ""
                 firebaseStatusText.text = "\${res.message}\$prodInfo"
                 firebaseStatusText.setTextColor(Color.parseColor(colEmeraldText))
@@ -6647,6 +7674,62 @@ class MainActivity : AppCompatActivity() {
 
         bankingSafeBox.visibility = if (hasAcc) View.VISIBLE else View.GONE
         restrictedHelpBox.visibility = if (hasAcc) View.GONE else View.VISIBLE
+        refreshBarcodeImeUi()
+    }
+
+    private fun isBarcodeImeEnabled(): Boolean {
+        return try {
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager ?: return false
+            imm.enabledInputMethodList.any { it.packageName == packageName }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun isBarcodeImeSelected(): Boolean {
+        return try {
+            val currentIme = Settings.Secure.getString(
+                contentResolver,
+                Settings.Secure.DEFAULT_INPUT_METHOD
+            ).orEmpty()
+            currentIme.startsWith("\$packageName/")
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && ::barcodeImeBadge.isInitialized) {
+            refreshBarcodeImeUi()
+        }
+    }
+
+    private fun refreshBarcodeImeUi() {
+        if (!::barcodeImeBadge.isInitialized || !::barcodeImeQueueSummary.isInitialized) return
+        val imeEnabled = isBarcodeImeEnabled()
+        val imeSelected = isBarcodeImeSelected()
+        if (imeSelected) {
+            barcodeImeBadge.text = "Đang chọn"
+            barcodeImeBadge.setTextColor(Color.parseColor(colEmeraldText))
+            barcodeImeBadge.background = makeRoundedBg(colEmeraldBg, 99f)
+        } else if (imeEnabled) {
+            barcodeImeBadge.text = "Đã bật"
+            barcodeImeBadge.setTextColor(Color.parseColor(colPrimary))
+            barcodeImeBadge.background = makeRoundedBg(colPrimaryFixed, 99f)
+        } else {
+            barcodeImeBadge.text = "Chưa bật"
+            barcodeImeBadge.setTextColor(Color.parseColor(colAmberText))
+            barcodeImeBadge.background = makeRoundedBg(colAmberBg, 99f, colAmberBorder)
+        }
+
+        val products = BarcodeQueueStore.getProductCount(this)
+        val queueSize = BarcodeQueueStore.loadExpandedQueue(this).size
+        barcodeImeQueueSummary.text = if (queueSize > 0) {
+            "Sẵn sàng: \$products sản phẩm · \$queueSize lượt bắn (+ Enter)"
+        } else {
+            "Chưa có danh sách mã — bấm 'Đồng bộ ngay' bên dưới"
+        }
     }
 
     private fun refreshOverlayButtonState() {
@@ -6954,7 +8037,7 @@ class MainActivity : AppCompatActivity() {
 }
 `;
 
-  const githubWorkflowYml = `name: Build & Publish QRBatch AutoClick APK
+  const githubWorkflowYml = `name: Build & Publish QRBatch Android APK + iOS Keyboard IPA
 
 on:
   push:
@@ -7028,7 +8111,69 @@ jobs:
             gh release create "\$TAG" QRBatch-AutoClick.apk \\
               --latest \\
               --title "QRBatch Auto Click \$TAG" \\
-              --notes "Bản build tự động \$TAG hỗ trợ đồng bộ Firebase, chữ ký cố định và tự động cập nhật trong ứng dụng."
+              --notes "Bản build tự động \$TAG hỗ trợ Android APK (đồng bộ Firebase, bàn phím bắn mã vạch) và iOS Keyboard IPA cho iPhone."
+          fi
+
+  build-ios-ipa:
+    runs-on: macos-latest
+    needs: [build-apk]
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build Unsigned iOS App & Custom Keyboard Extension
+        working-directory: ios
+        run: |
+          xcodebuild \\
+            -project QRBatchKeyboard.xcodeproj \\
+            -scheme QRBatchKeyboard \\
+            -configuration Release \\
+            -sdk iphoneos \\
+            -derivedDataPath build \\
+            CODE_SIGNING_ALLOWED=NO \\
+            CODE_SIGNING_REQUIRED=NO \\
+            CODE_SIGN_IDENTITY="" \\
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \\
+            build
+
+      - name: Package QRBatch-iOS-Keyboard.ipa
+        run: |
+          APP_PATH="ios/build/Build/Products/Release-iphoneos/QRBatchKeyboard.app"
+          test -d "\$APP_PATH"
+          ls -la "\$APP_PATH/PlugIns"
+          rm -rf ipa_stage QRBatch-iOS-Keyboard.ipa
+          mkdir -p ipa_stage/Payload
+          cp -R "\$APP_PATH" ipa_stage/Payload/
+          (cd ipa_stage && zip -qry ../QRBatch-iOS-Keyboard.ipa Payload)
+          ls -lh QRBatch-iOS-Keyboard.ipa
+
+      - name: Upload iOS IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QRBatch-iOS-Keyboard-IPA
+          path: QRBatch-iOS-Keyboard.ipa
+
+      - name: Attach iOS IPA to GitHub Release
+        env:
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=\$(sed -n 's/.*versionName[[:space:]]*=[[:space:]]*"\\([^"]*\\)".*/\\1/p' app/build.gradle.kts | head -n 1)
+          VERSION="\${VERSION:-${APK_TEMPLATE_VERSION_NAME}}"
+          TAG="v\$VERSION"
+          if gh release view "\$TAG" >/dev/null 2>&1; then
+            gh release upload "\$TAG" QRBatch-iOS-Keyboard.ipa --clobber
+          else
+            gh release create "\$TAG" QRBatch-iOS-Keyboard.ipa \\
+              --latest \\
+              --title "QRBatch Auto Click \$TAG" \\
+              --notes "Bản build tự động \$TAG (Android APK + iOS Keyboard IPA)."
           fi
 `;
 
@@ -7089,6 +8234,16 @@ jobs:
       content: autoClickConfigKt,
     },
     {
+      path: 'app/src/main/java/com/qrbatch/autoclick/BarcodeQueueStore.kt',
+      label: 'BarcodeQueueStore.kt',
+      content: barcodeQueueStoreKt,
+    },
+    {
+      path: 'app/src/main/java/com/qrbatch/autoclick/BarcodeImeService.kt',
+      label: 'BarcodeImeService.kt',
+      content: barcodeImeServiceKt,
+    },
+    {
       path: '.github/workflows/build-apk.yml',
       label: 'GitHub Actions build-apk.yml',
       content: githubWorkflowYml,
@@ -7117,6 +8272,11 @@ jobs:
       path: 'app/src/main/res/xml/accessibility_service_config.xml',
       label: 'accessibility_service_config.xml',
       content: accessibilityConfigXml,
+    },
+    {
+      path: 'app/src/main/res/xml/barcode_ime_method.xml',
+      label: 'barcode_ime_method.xml',
+      content: barcodeImeMethodXml,
     },
     {
       path: 'app/src/main/res/values/strings.xml',

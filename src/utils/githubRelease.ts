@@ -1,6 +1,6 @@
 export const DEFAULT_APK_GITHUB_REPO = 'tonynguyenit2k/autoclick';
-export const APK_TEMPLATE_VERSION_NAME = '1.9.5';
-export const APK_TEMPLATE_VERSION_CODE = 16;
+export const APK_TEMPLATE_VERSION_NAME = '1.9.8';
+export const APK_TEMPLATE_VERSION_CODE = 19;
 export const DEFAULT_WEB_APP_URL =
   'https://ais-pre-fcsmxjaum4qqcebmo3hzva-816846408329.asia-southeast1.run.app';
 
@@ -22,6 +22,9 @@ export interface ApkReleaseInfo {
   downloadUrl: string;
   assetName: string;
   assetSizeBytes: number;
+  iosDownloadUrl?: string;
+  iosAssetName?: string;
+  iosAssetSizeBytes?: number;
   publishedAt: string;
   releaseNotes: string;
   htmlUrl: string;
@@ -74,6 +77,12 @@ export function buildLatestApkDirectUrl(repo: string): string {
   const normalized = normalizeGithubRepo(repo);
   if (!normalized) return '';
   return `https://github.com/${normalized}/releases/latest/download/QRBatch-AutoClick.apk`;
+}
+
+export function buildLatestIpaDirectUrl(repo: string): string {
+  const normalized = normalizeGithubRepo(repo);
+  if (!normalized) return '';
+  return `https://github.com/${normalized}/releases/latest/download/QRBatch-iOS-Keyboard.ipa`;
 }
 
 const RELEASE_CACHE_PREFIX = 'qrbatch_gh_release_cache_v1:';
@@ -176,6 +185,10 @@ async function fetchFallbackReleaseViaRaw(
     cached !== null &&
     compareSemver(cached.release.versionName, versionName) === 0;
 
+  const hasIosRelease =
+    compareSemver(versionName, '1.9.7') >= 0 ||
+    Boolean(matchesCached && cached?.release.iosDownloadUrl);
+
   return {
     repo,
     tagName,
@@ -183,6 +196,13 @@ async function fetchFallbackReleaseViaRaw(
     downloadUrl: buildLatestApkDirectUrl(repo),
     assetName: 'QRBatch-AutoClick.apk',
     assetSizeBytes: matchesCached ? cached!.release.assetSizeBytes : 0,
+    iosDownloadUrl: hasIosRelease
+      ? (matchesCached && cached?.release.iosDownloadUrl) || buildLatestIpaDirectUrl(repo)
+      : undefined,
+    iosAssetName: hasIosRelease
+      ? (matchesCached && cached?.release.iosAssetName) || 'QRBatch-iOS-Keyboard.ipa'
+      : undefined,
+    iosAssetSizeBytes: matchesCached ? cached!.release.iosAssetSizeBytes : 0,
     publishedAt: matchesCached ? cached!.release.publishedAt : '',
     releaseNotes: matchesCached
       ? cached!.release.releaseNotes
@@ -320,6 +340,14 @@ export async function fetchLatestApkRelease(
       };
     }
 
+    const ipaAsset = assets.find(
+      (a) =>
+        typeof a.name === 'string' &&
+        a.name.toLowerCase().endsWith('.ipa') &&
+        typeof a.browser_download_url === 'string' &&
+        a.browser_download_url.startsWith('https://')
+    );
+
     const tagName = data.tag_name ?? `v${APK_TEMPLATE_VERSION_NAME}`;
     const release: ApkReleaseInfo = {
       repo,
@@ -328,6 +356,9 @@ export async function fetchLatestApkRelease(
       downloadUrl: apkAsset.browser_download_url,
       assetName: apkAsset.name ?? 'QRBatch-AutoClick.apk',
       assetSizeBytes: Number(apkAsset.size ?? 0),
+      iosDownloadUrl: ipaAsset?.browser_download_url,
+      iosAssetName: ipaAsset?.name,
+      iosAssetSizeBytes: ipaAsset ? Number(ipaAsset.size ?? 0) : undefined,
       publishedAt: data.published_at ?? '',
       releaseNotes: (data.body ?? '').trim(),
       htmlUrl: data.html_url ?? `https://github.com/${repo}/releases/latest`,

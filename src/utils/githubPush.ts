@@ -1,5 +1,6 @@
 import type { AutoClickProfile } from '../types';
 import { getAndroidProjectFiles } from './androidProjectGenerator';
+import { getIosProjectFiles } from './iosProjectGenerator';
 import { safeStorageGet, safeStorageSet } from './compat';
 import {
   APK_TEMPLATE_VERSION_CODE,
@@ -209,7 +210,7 @@ export async function pushAndroidSourceToGithub(params: {
     body: JSON.stringify({
       repo: params.repo,
       versionName: params.versionName,
-      commitMessage: `chore(android): update QRBatch Auto Click v${params.versionName}`,
+      commitMessage: `chore(mobile): update QRBatch Android APK & iOS Keyboard v${params.versionName}`,
       files: params.files,
     }),
   });
@@ -446,19 +447,24 @@ export async function tryAutoPushLatestApk(params: {
       };
       emitAutoPushSnapshot(pushingSnap);
 
-      const files = getAndroidProjectFiles(
+      const androidFiles = getAndroidProjectFiles(
         params.profile,
         params.effectiveIntervalMs,
         params.effectiveTotalClicks,
         params.syncChannelId,
         repo
       );
+      const iosFiles = getIosProjectFiles(params.syncChannelId);
+      const allFiles = [
+        ...androidFiles.map((f) => ({ path: f.path, content: f.content })),
+        ...iosFiles.map((f) => ({ path: f.path, content: f.content })),
+      ];
 
       const pushResult = await pushAndroidSourceToGithub({
         sessionToken: effectiveToken,
         repo,
         versionName: APK_TEMPLATE_VERSION_NAME,
-        files: files.map((f) => ({ path: f.path, content: f.content })),
+        files: allFiles,
       });
 
       markAutoPushed(repo);
