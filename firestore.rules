@@ -30,6 +30,15 @@ service cloud.firestore {
         );
     }
 
+    function isEmailVerifiedMatch(targetEmail) {
+      return isSignedIn()
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && targetEmail is string
+        && request.auth.token.email.lower() == targetEmail;
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -40,6 +49,10 @@ service cloud.firestore {
 
     function isValidSessionId(id) {
       return id is string && id.size() >= 24 && id.size() <= 64 && id.matches('^qrs_[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidMembershipId(id) {
+      return id is string && id.size() >= 24 && id.size() <= 96 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function isValidApkRepo(repo) {
@@ -173,7 +186,7 @@ service cloud.firestore {
           'offsetAfterQrMs', 'randomJitterPx', 'screenWidth', 'screenHeight',
           'productCount', 'rowStep', 'qtyStep', 'repeatByQuantity',
           'points', 'apkRepo', 'apkVersionName', 'apkVersionCode', 'apkDownloadUrl',
-          'items', 'runnerConfig', 'autoClickProfile', 'lastQrSessionId',
+          'items', 'runnerConfig', 'autoClickProfile', 'lastQrSessionId', 'lastMemberId',
           'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
@@ -194,6 +207,7 @@ service cloud.firestore {
         && (!('runnerConfig' in data) || isValidChannelRunnerConfig(data.runnerConfig))
         && (!('autoClickProfile' in data) || isValidChannelAutoClickProfile(data.autoClickProfile))
         && (!('lastQrSessionId' in data) || isValidSessionId(data.lastQrSessionId))
+        && (!('lastMemberId' in data) || isValidMembershipId(data.lastMemberId))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -204,6 +218,16 @@ service cloud.firestore {
         && exists(sessionPath)
         && get(sessionPath).data.channelId == channelId
         && get(sessionPath).data.status == 'approved';
+    }
+
+    function isActiveSessionEditor(mid, channelId) {
+      let memberPath = /databases/$(database)/documents/sessionMemberships/$(mid);
+      return isValidMembershipId(mid)
+        && exists(memberPath)
+        && get(memberPath).data.channelId == channelId
+        && get(memberPath).data.status == 'active'
+        && get(memberPath).data.role == 'editor'
+        && get(memberPath).data.memberUid == request.auth.uid;
     }
 
     function canUpdateSyncChannel(channelId, data, prev) {
@@ -221,7 +245,7 @@ service cloud.firestore {
               'randomJitterPx', 'screenWidth', 'screenHeight', 'productCount',
               'rowStep', 'qtyStep', 'repeatByQuantity', 'points',
               'apkRepo', 'apkVersionName', 'apkVersionCode', 'apkDownloadUrl',
-              'items', 'runnerConfig', 'autoClickProfile', 'lastQrSessionId',
+              'items', 'runnerConfig', 'autoClickProfile', 'lastQrSessionId', 'lastMemberId',
               'updatedAt'
             ])
           )
@@ -237,6 +261,20 @@ service cloud.firestore {
               'updatedAt'
             ])
             && isApprovedQrSession(data.lastQrSessionId, channelId)
+          )
+          ||
+          // Action 3: Active session member with 'editor' role saves operational edits back to the shared channel
+          (
+            isVerifiedUser()
+            && 'lastMemberId' in data
+            && diff.hasOnly([
+              'intervalMs', 'totalClicks', 'startDelayMs', 'offsetAfterQrMs',
+              'randomJitterPx', 'screenWidth', 'screenHeight', 'productCount',
+              'rowStep', 'qtyStep', 'repeatByQuantity', 'points',
+              'items', 'runnerConfig', 'autoClickProfile', 'lastMemberId',
+              'updatedAt'
+            ])
+            && isActiveSessionEditor(data.lastMemberId, channelId)
           )
         )
         && isValidSyncChannel(data);
@@ -279,6 +317,87 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidCheckProgress(data) {
+      let k = data.keys();
+      return k.hasAll([
+          'cursorIndex', 'totalSteps', 'status',
+          'updatedByLabel', 'updatedBySource', 'updatedAt'
+        ])
+        && k.hasOnly([
+          'cursorIndex', 'totalSteps', 'status',
+          'queueSignature', 'lastCode',
+          'updatedByLabel', 'updatedBySource', 'updatedAt'
+        ])
+        && data.cursorIndex is number && data.cursorIndex >= 0 && data.cursorIndex <= 100000
+        && data.totalSteps is number && data.totalSteps >= 0 && data.totalSteps <= 100000
+        && data.status in ['idle', 'running', 'paused', 'completed']
+        && (!('queueSignature' in data) || (data.queueSignature is string && data.queueSignature.size() <= 64))
+        && (!('lastCode' in data) || (data.lastCode is string && data.lastCode.size() <= 200))
+        && data.updatedByLabel is string && data.updatedByLabel.size() >= 1 && data.updatedByLabel.size() <= 80
+        && data.updatedBySource in ['web', 'android', 'ios']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSessionMembership(data) {
+      let k = data.keys();
+      return k.hasAll([
+          'channelId', 'ownerId', 'ownerName', 'sessionName',
+          'memberEmail', 'memberUid', 'memberName',
+          'role', 'status', 'createdAt', 'updatedAt'
+        ])
+        && k.hasOnly([
+          'channelId', 'ownerId', 'ownerEmail', 'ownerName', 'sessionName',
+          'memberEmail', 'memberUid', 'memberName',
+          'role', 'status', 'createdAt', 'updatedAt', 'joinedAt'
+        ])
+        && isValidChannelId(data.channelId)
+        && isValidId(data.ownerId)
+        && (!('ownerEmail' in data) || (data.ownerEmail is string && data.ownerEmail.size() <= 120))
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80
+        && data.sessionName is string && data.sessionName.size() >= 1 && data.sessionName.size() <= 80
+        && data.memberEmail is string && data.memberEmail.size() >= 3 && data.memberEmail.size() <= 120
+        && data.memberEmail.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && data.memberEmail == data.memberEmail.lower()
+        && data.memberUid is string && data.memberUid.size() <= 128
+        && (data.memberUid == '' || isValidId(data.memberUid))
+        && data.memberName is string && data.memberName.size() <= 80
+        && data.role in ['member', 'editor']
+        && data.status in ['invited', 'active']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('joinedAt' in data) || data.joinedAt is timestamp);
+    }
+
+    function canUpdateSessionMembership(data, prev) {
+      let diff = data.diff(prev).affectedKeys();
+      return data.ownerId == prev.ownerId
+        && data.channelId == prev.channelId
+        && data.memberEmail == prev.memberEmail
+        && data.createdAt == prev.createdAt
+        && data.updatedAt == request.time
+        && isValidSessionMembership(data)
+        && (
+          // Action 1: Owner updates member role, label, or session name
+          (
+            isVerifiedUser()
+            && prev.ownerId == request.auth.uid
+            && diff.hasOnly(['role', 'sessionName', 'memberName', 'updatedAt'])
+            && data.memberUid == prev.memberUid
+            && data.status == prev.status
+          )
+          ||
+          // Action 2: Invited user with verified matching email accepts and joins the session
+          (
+            isEmailVerifiedMatch(prev.memberEmail)
+            && diff.hasOnly(['memberUid', 'memberName', 'status', 'joinedAt', 'updatedAt'])
+            && data.memberUid == request.auth.uid
+            && data.status == 'active'
+            && data.joinedAt == request.time
+            && data.role == prev.role
+          )
+        );
+    }
+
     // Private per-user QRBatch workspace
     match /workspaces/{userId} {
       allow list: if false;
@@ -312,7 +431,7 @@ service cloud.firestore {
         && existing().ownerId == request.auth.uid;
     }
 
-    // Operational non-PII Auto Click & QR batch sync channel (capability-token single-doc read for Android APK & Mobile-QR Web)
+    // Operational non-PII Auto Click & QR batch sync channel (capability-token single-doc read for Android APK, iOS Keyboard & shared sessions)
     match /syncChannels/{channelId} {
       allow list: if false;
 
@@ -332,22 +451,24 @@ service cloud.firestore {
         && isValidChannelId(channelId)
         && existing().ownerId == request.auth.uid;
 
-      // Real-time lockstep playback signal (docId == 'run') for Android HUD <-> Web QR Runner sync
+      // Real-time lockstep playback signal (docId == 'run') & cross-device check progress (docId == 'progress')
       match /live/{docId} {
         allow list: if false;
 
         allow get: if isValidChannelId(channelId)
-          && docId == 'run';
+          && docId in ['run', 'progress'];
 
         allow create, update: if isValidChannelId(channelId)
-          && docId == 'run'
           && exists(/databases/$(database)/documents/syncChannels/$(channelId))
           && incoming().updatedAt == request.time
-          && isValidLiveRunSignal(incoming());
+          && (
+            (docId == 'run' && isValidLiveRunSignal(incoming()))
+            || (docId == 'progress' && isValidCheckProgress(incoming()))
+          );
 
         allow delete: if isVerifiedUser()
           && isValidChannelId(channelId)
-          && docId == 'run'
+          && docId in ['run', 'progress']
           && get(/databases/$(database)/documents/syncChannels/$(channelId)).data.ownerId == request.auth.uid;
       }
     }
@@ -368,6 +489,45 @@ service cloud.firestore {
       allow delete: if isVerifiedUser()
         && isValidSessionId(sessionId)
         && get(/databases/$(database)/documents/syncChannels/$(existing().channelId)).data.ownerId == request.auth.uid;
+    }
+
+    // Account-based check session memberships (strictly scoped to owner and verified invited/active member)
+    match /sessionMemberships/{membershipId} {
+      allow get: if isVerifiedUser()
+        && isValidMembershipId(membershipId)
+        && (
+          existing().ownerId == request.auth.uid
+          || (existing().memberUid != '' && existing().memberUid == request.auth.uid)
+          || isEmailVerifiedMatch(existing().memberEmail)
+        );
+
+      allow list: if isVerifiedUser()
+        && (
+          resource.data.ownerId == request.auth.uid
+          || (resource.data.memberUid != '' && resource.data.memberUid == request.auth.uid)
+          || isEmailVerifiedMatch(resource.data.memberEmail)
+        );
+
+      allow create: if isVerifiedUser()
+        && isValidMembershipId(membershipId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'invited'
+        && incoming().memberUid == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isValidSessionMembership(incoming())
+        && exists(/databases/$(database)/documents/syncChannels/$(incoming().channelId))
+        && get(/databases/$(database)/documents/syncChannels/$(incoming().channelId)).data.ownerId == request.auth.uid;
+
+      allow update: if isValidMembershipId(membershipId)
+        && canUpdateSessionMembership(incoming(), existing());
+
+      allow delete: if isValidMembershipId(membershipId)
+        && (
+          (isVerifiedUser() && existing().ownerId == request.auth.uid)
+          || isEmailVerifiedMatch(existing().memberEmail)
+          || (isVerifiedUser() && existing().memberUid != '' && existing().memberUid == request.auth.uid)
+        );
     }
   }
 }

@@ -503,7 +503,7 @@ export function AutoClickView({
     setDownloadingIosZip(true);
     try {
       const activeChannel = userEmail || qrSessionLabel ? syncChannelId : '';
-      await downloadIosProjectZip(activeChannel);
+      await downloadIosProjectZip(activeChannel, apkRepo);
     } finally {
       setDownloadingIosZip(false);
     }
@@ -1168,80 +1168,98 @@ export function AutoClickView({
               )}
 
               {/* iPhone / iOS Custom Keyboard (.IPA) Section */}
-              <div className="p-3.5 sm:p-4 bg-[#f2f3ff]/55 dark:bg-[#172033]/90 border border-[#c3c6d7] dark:border-[#2a364f] rounded-xl space-y-3">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-[#dbe1ff] dark:bg-[#1e3258] text-[#004ac6] dark:text-[#60a5fa] flex items-center justify-center shrink-0 mt-0.5">
-                      <Keyboard className="w-4 h-4" />
+              <div className="p-3.5 sm:p-4 bg-[#f2f3ff]/55 dark:bg-[#172033]/90 border border-[#c3c6d7] dark:border-[#2a364f] rounded-xl space-y-3.5">
+                <div className="flex flex-col sm:flex-row items-center sm:items-center gap-4">
+                  {latestRelease?.iosDownloadUrl ? (
+                    <div className="shrink-0 bg-white p-1.5 rounded-lg border border-[#c3c6d7] dark:border-[#334155]">
+                      <QrCanvas
+                        value={latestRelease.iosDownloadUrl}
+                        size={92}
+                        errorCorrectionLevel="M"
+                        showFrameGuides={false}
+                      />
                     </div>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                        <span className="font-bold text-[#131b2e] dark:text-[#f1f5f9]">
-                          Bàn phím bắn mã vạch iPhone / iOS
+                  ) : (
+                    <div className="w-10 h-10 rounded-lg bg-[#dbe1ff] dark:bg-[#1e3258] text-[#004ac6] dark:text-[#60a5fa] flex items-center justify-center shrink-0">
+                      <Keyboard className="w-5 h-5" />
+                    </div>
+                  )}
+
+                  <div className="min-w-0 w-full flex-1 space-y-2 text-center sm:text-left">
+                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 gap-y-1 text-xs">
+                      <span className="font-bold text-[#131b2e] dark:text-[#f1f5f9] break-all">
+                        {latestRelease?.iosAssetName || 'QRBatch-iOS-Keyboard.ipa'}
+                      </span>
+                      <span className="font-mono font-bold text-[#004ac6] dark:text-[#60a5fa]">
+                        {latestRelease?.iosDownloadUrl
+                          ? latestRelease.tagName
+                          : `v${APK_TEMPLATE_VERSION_NAME}`}
+                      </span>
+                      {latestRelease?.iosAssetSizeBytes &&
+                        latestRelease.iosAssetSizeBytes > 0 && (
+                          <span className="text-[#434655] dark:text-[#b6c2d9] font-mono tabular-nums">
+                            · {formatBytes(latestRelease.iosAssetSizeBytes)}
+                          </span>
+                        )}
+                      {latestRelease?.iosDownloadUrl && latestRelease.publishedAt && (
+                        <span className="text-[#737686] dark:text-[#8494b2] tabular-nums">
+                          · {formatReleaseDate(latestRelease.publishedAt)}
                         </span>
-                        <span className="font-mono font-bold text-[#004ac6] dark:text-[#60a5fa]">
-                          {latestRelease?.iosDownloadUrl
-                            ? latestRelease.tagName
-                            : `v${APK_TEMPLATE_VERSION_NAME}`}
-                        </span>
-                        {latestRelease?.iosAssetSizeBytes &&
-                          latestRelease.iosAssetSizeBytes > 0 && (
-                            <span className="text-[#434655] dark:text-[#b6c2d9] font-mono tabular-nums">
-                              · {formatBytes(latestRelease.iosAssetSizeBytes)}
+                      )}
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 pt-0.5">
+                      {latestRelease?.iosDownloadUrl ? (
+                        <a
+                          href={latestRelease.iosDownloadUrl}
+                          download={
+                            latestRelease.iosAssetName || 'QRBatch-iOS-Keyboard.ipa'
+                          }
+                          className="inline-flex items-center justify-center gap-2 h-10 sm:h-auto px-4 py-2 text-xs font-semibold text-white bg-[#131b2e] hover:bg-[#1e293b] dark:bg-[#2563eb] dark:hover:bg-[#3b82f6] rounded-lg transition-colors whitespace-nowrap shrink-0 shadow-xs"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Tải trực tiếp file .IPA</span>
+                        </a>
+                      ) : (
+                        <span className="inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 py-2 text-[11px] font-medium text-[#434655] dark:text-[#b6c2d9] bg-white/80 dark:bg-[#111827] border border-dashed border-[#c3c6d7] dark:border-[#334155] rounded-lg">
+                          {autoPushState.phase === 'pushing' ||
+                          autoPushState.phase === 'building' ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#004ac6] dark:text-[#60a5fa] shrink-0" />
+                              <span>Đang biên dịch file .IPA trên macOS (~2 phút)...</span>
+                            </>
+                          ) : (
+                            <span>
+                              File .IPA sẽ xuất hiện ngay sau khi bản v{APK_TEMPLATE_VERSION_NAME} biên dịch xong trên GitHub.
                             </span>
                           )}
-                      </div>
-                      <p className="text-[11px] text-[#434655] dark:text-[#b6c2d9] mt-0.5 leading-relaxed">
-                        Đồng bộ danh sách sản phẩm từ Firebase và tự gõ đúng từng mã kèm phím Enter vào ô nhập trên iOS (không bị dính chữ).
-                      </p>
+                        </span>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={downloadingIosZip}
+                        onClick={() => void handleDownloadIosZip()}
+                        className="inline-flex items-center justify-center gap-1.5 h-10 sm:h-auto px-3 py-2 text-xs font-medium text-[#131b2e] dark:text-[#f1f5f9] bg-white dark:bg-[#111827] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg hover:bg-[#eaedff] dark:hover:bg-[#1f2a40] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        {downloadingIosZip ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Download className="w-3.5 h-3.5" />
+                        )}
+                        <span>Tải mã nguồn Swift (.zip)</span>
+                      </button>
                     </div>
+
+                    <p className="text-[11px] text-[#737686] dark:text-[#8494b2]">
+                      {latestRelease?.iosDownloadUrl
+                        ? 'Quét mã QR hoặc bấm nút Tải trực tiếp file .IPA trên iPhone (Bàn phím bắn mã vạch + Enter).'
+                        : 'Đồng bộ danh sách sản phẩm từ Firebase và tự gõ đúng từng mã kèm phím Enter vào ô nhập trên iOS.'}
+                    </p>
                   </div>
                 </div>
 
-                <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
-                  {latestRelease?.iosDownloadUrl ? (
-                    <a
-                      href={latestRelease.iosDownloadUrl}
-                      download={
-                        latestRelease.iosAssetName || 'QRBatch-iOS-Keyboard.ipa'
-                      }
-                      className="inline-flex items-center justify-center gap-2 h-10 sm:h-auto px-4 py-2 text-xs font-semibold text-white bg-[#131b2e] hover:bg-[#1e293b] dark:bg-[#2563eb] dark:hover:bg-[#3b82f6] rounded-lg transition-colors whitespace-nowrap shrink-0 shadow-xs"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Tải file .IPA cho iPhone</span>
-                    </a>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-2 text-[11px] font-medium text-[#434655] dark:text-[#b6c2d9] bg-white/80 dark:bg-[#111827] border border-dashed border-[#c3c6d7] dark:border-[#334155] rounded-lg">
-                      {autoPushState.phase === 'pushing' ||
-                      autoPushState.phase === 'building' ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#004ac6] dark:text-[#60a5fa] shrink-0" />
-                          <span>Đang biên dịch file .IPA trên macOS (~2 phút)...</span>
-                        </>
-                      ) : (
-                        <span>
-                          File .IPA sẽ xuất hiện ngay sau khi bản v{APK_TEMPLATE_VERSION_NAME} biên dịch xong trên GitHub.
-                        </span>
-                      )}
-                    </span>
-                  )}
-
-                  <button
-                    type="button"
-                    disabled={downloadingIosZip}
-                    onClick={() => void handleDownloadIosZip()}
-                    className="inline-flex items-center justify-center gap-1.5 h-10 sm:h-auto px-3 py-2 text-xs font-medium text-[#131b2e] dark:text-[#f1f5f9] bg-white dark:bg-[#111827] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg hover:bg-[#eaedff] dark:hover:bg-[#1f2a40] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    {downloadingIosZip ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Download className="w-3.5 h-3.5" />
-                    )}
-                    <span>Tải mã nguồn Swift (.zip)</span>
-                  </button>
-                </div>
-
-                <ol className="text-[11px] text-[#434655] dark:text-[#b6c2d9] space-y-1 list-decimal list-inside leading-relaxed pt-1 border-t border-[#c3c6d7]/60 dark:border-[#2a364f]">
+                <ol className="text-[11px] text-[#434655] dark:text-[#b6c2d9] space-y-1 list-decimal list-inside leading-relaxed pt-2 border-t border-[#c3c6d7]/60 dark:border-[#2a364f]">
                   <li>
                     Cài <span className="font-mono font-semibold text-[#131b2e] dark:text-[#f1f5f9]">QRBatch-iOS-Keyboard.ipa</span> lên iPhone qua Sideloadly / AltStore / TrollStore (hoặc build file .zip bằng Xcode).
                   </li>
@@ -1249,7 +1267,7 @@ export function AutoClickView({
                     Vào <strong className="text-[#131b2e] dark:text-[#f1f5f9]">Cài đặt → Cài đặt chung → Bàn phím → Thêm bàn phím mới → QRBatch Scanner</strong>, sau đó bật <strong className="text-[#131b2e] dark:text-[#f1f5f9]">Cho phép truy cập đầy đủ</strong>.
                   </li>
                   <li>
-                    Nhập mã kênh trong app QRBatch, mở ô kiểm kê rồi giữ phím <strong className="text-[#131b2e] dark:text-[#f1f5f9]">🌐</strong> chuyển sang QRBatch và bấm <strong className="text-[#131b2e] dark:text-[#f1f5f9]">▶ Tự bắn</strong>.
+                    Đăng nhập trong app QRBatch (Google / Email / QR), mở ô kiểm kê rồi giữ phím <strong className="text-[#131b2e] dark:text-[#f1f5f9]">🌐</strong> chọn QRBatch và bấm <strong className="text-[#131b2e] dark:text-[#f1f5f9]">▶ Tự bắn</strong>.
                   </li>
                 </ol>
               </div>

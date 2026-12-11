@@ -1,0 +1,322 @@
+<!DOCTYPE html><html lang="vi"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bảng điều khiển nhập mã — Apple Style</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'cobalt': '#1D4ED8',
+        'sync-green': '#10B981',
+        'pin-amber': '#B45309',
+        'on-pin-amber': '#FFFFFF',
+        'edit-blue': '#2563EB',
+        'on-edit-blue': '#FFFFFF',
+        'delete-red': '#DC2626',
+        'on-delete-red': '#FFFFFF',
+        'light-primary': '#1D4ED8',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#EFF6FF',
+        'light-on-primary-container': '#1E40AF',
+        'light-background': '#F8F9FB',
+        'light-on-background': '#111827',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#111827',
+        'light-surface-variant': '#F3F4F6',
+        'light-on-surface-variant': '#6A707E',
+        'light-outline': '#9CA3AF',
+        'light-outline-variant': '#E5E7EB',
+        'dark-primary': '#60A5FA',
+        'dark-on-primary': '#0F172A',
+        'dark-primary-container': '#1E3A8A',
+        'dark-on-primary-container': '#DBEAFE',
+        'dark-background': '#0F1117',
+        'dark-on-background': '#F9FAFB',
+        'dark-surface': '#181B24',
+        'dark-on-surface': '#F9FAFB',
+        'dark-surface-variant': '#232733',
+        'dark-on-surface-variant': '#9CA3AF',
+        'dark-outline': '#6B7280',
+        'dark-outline-variant': '#2D3240',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '14px',
+        'xl': '18px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['20px', { lineHeight: '26px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '-0.2px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'swipe-reveal': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'swipe-reveal': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'swipe-reveal': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <script>
+    (function () {
+      try {
+        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface font-body antialiased m-0 p-0">
+
+  <section aria-label="Bảng điều khiển nhập mã tự động" class="w-full max-w-[390px] bg-light-surface dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-md">
+    <!-- Top Status & Utility Bar -->
+    <div class="flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-sm">
+        <span id="status-dot" class="w-2 h-2 rounded-full bg-pin-amber shrink-0" aria-hidden="true"></span>
+        <span id="progress-label" data-design-text-token="title-md" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface tabular-nums">16/32</span>
+      </div>
+
+      <div class="flex items-center gap-gutter-xs">
+        <button type="button" onclick="syncAction()" class="inline-flex items-center gap-gutter-xs h-7 px-gutter-sm rounded-full bg-light-surface-variant dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:opacity-85 active:scale-95 transition-transform duration-state-change">
+          <span class="material-symbols-outlined text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">sync</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm whitespace-nowrap">Đồng bộ</span>
+        </button>
+
+        <button type="button" onclick="resetCounter()" aria-label="Đặt lại bộ đếm" class="inline-flex items-center gap-gutter-xs h-7 px-gutter-sm rounded-full bg-light-surface-variant dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:opacity-85 active:scale-95 transition-transform duration-state-change">
+          <span class="material-symbols-outlined text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">restart_alt</span>
+          <span id="retry-count" data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums">0</span>
+        </button>
+
+        <button id="theme-mode-btn" type="button" onclick="cycleThemeMode()" aria-label="Chế độ giao diện theo hệ thống" class="inline-flex items-center gap-gutter-xs h-7 px-gutter-sm rounded-full bg-light-surface-variant dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:opacity-85 active:scale-95 transition-transform duration-state-change">
+          <span id="theme-mode-icon" class="material-symbols-outlined text-[14px] text-light-primary dark:text-dark-primary" aria-hidden="true">contrast</span>
+          <span id="theme-mode-label" data-design-text-token="label-sm" class="font-label text-label-sm whitespace-nowrap">Hệ thống</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Active SKU Display Box -->
+    <div class="bg-light-background dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg px-gutter-md py-gutter-md flex flex-col gap-gutter-xs">
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <code id="sku-code" data-design-text-token="mono-sm" class="font-mono text-mono-sm font-semibold text-light-primary dark:text-sync-green truncate">
+          XIA-RED-NOT17-PRO-5G-6GB-256GB-XD
+        </code>
+        <span data-design-text-token="label-sm" class="font-mono text-label-sm text-light-primary dark:text-sync-green tabular-nums shrink-0">(6/6)</span>
+      </div>
+      <p id="status-sub" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+        Đã tạm dừng ở lượt 16/32
+      </p>
+    </div>
+
+    <!-- Primary Transport & Action Row -->
+    <div class="grid grid-cols-[44px_1fr_1fr_44px] items-stretch gap-gutter-sm">
+      <button type="button" aria-label="Mã trước" onclick="stepIndex(-1)" class="h-11 rounded-md bg-light-surface-variant dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface flex items-center justify-center hover:opacity-85 active:scale-95 transition-transform duration-state-change">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">chevron_left</span>
+      </button>
+
+      <button type="button" onclick="togglePlay()" class="h-11 rounded-md bg-cobalt text-light-on-primary flex items-center justify-center gap-gutter-xs hover:opacity-95 active:scale-[0.98] transition-transform duration-state-change">
+        <span id="play-icon" class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">play_arrow</span>
+        <span id="play-label" data-design-text-token="title-sm" class="font-title text-title-sm whitespace-nowrap">Tiếp</span>
+      </button>
+
+      <button type="button" onclick="stepOne()" class="h-11 rounded-md bg-sync-green text-dark-on-primary flex items-center justify-center gap-gutter-xs hover:opacity-95 active:scale-[0.98] transition-transform duration-state-change">
+        <span data-design-text-token="title-sm" class="font-title text-title-sm whitespace-nowrap">+1 Mã</span>
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">keyboard_return</span>
+      </button>
+
+      <button type="button" aria-label="Mã tiếp theo" onclick="stepIndex(1)" class="h-11 rounded-md bg-light-surface-variant dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface flex items-center justify-center hover:opacity-85 active:scale-95 transition-transform duration-state-change">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">chevron_right</span>
+      </button>
+    </div>
+
+    <!-- Bottom Controls: Seconds Select + Key Actions -->
+    <div class="flex items-center justify-between gap-gutter-sm">
+      <!-- Apple-style Seconds Select Dropdown -->
+      <div class="relative flex-1 flex items-center bg-light-surface-variant dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md px-gutter-sm h-9 focus-within:border-light-primary dark:focus-within:border-dark-primary">
+        <span class="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary mr-gutter-xs shrink-0" aria-hidden="true">schedule</span>
+        <select id="delay-select" aria-label="Chọn độ trễ (giây)" onchange="onDelayChange(this.value)" class="w-full bg-transparent border-0 p-0 pr-gutter-md font-mono text-mono-sm font-medium text-light-on-surface dark:text-dark-on-surface focus:ring-0 cursor-pointer tabular-nums">
+          <option value="0.15s">0.15s / mã</option>
+          <option value="0.25s">0.25s / mã</option>
+          <option value="0.4s">0.4s / mã</option>
+          <option value="0.6s">0.6s / mã</option>
+          <option value="1s" selected>1.0s / mã</option>
+          <option value="1.5s">1.5s / mã</option>
+          <option value="2s">2.0s / mã</option>
+          <option value="3s">3.0s / mã</option>
+          <option value="5s">5.0s / mã</option>
+        </select>
+      </div>
+
+      <!-- Compact Keycap Controls -->
+      <div class="flex items-center gap-gutter-xs shrink-0">
+        <button id="enter-toggle" type="button" aria-pressed="true" onclick="toggleEnter(this)" class="h-9 px-gutter-sm rounded-sm bg-light-primary-container dark:bg-dark-primary-container border border-light-primary dark:border-dark-primary text-light-on-primary-container dark:text-dark-on-primary-container inline-flex items-center gap-gutter-xs hover:opacity-90 active:scale-95 transition-transform duration-state-change">
+          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">keyboard_return</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">Enter</span>
+        </button>
+
+        <button type="button" aria-label="Xóa ký tự" onclick="flashStatus(&#39;Đã gửi phím Backspace&#39;)" class="w-9 h-9 rounded-sm bg-light-surface-variant dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-delete-red flex items-center justify-center hover:opacity-85 active:scale-95 transition-transform duration-state-change">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">backspace</span>
+        </button>
+
+        <button type="button" aria-label="Xuống dòng" onclick="flashStatus(&#39;Đã gửi phím Xuống dòng&#39;)" class="w-9 h-9 rounded-sm bg-light-surface-variant dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center hover:text-light-on-surface dark:hover:text-dark-on-surface active:scale-95 transition-transform duration-state-change">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">subdirectory_arrow_left</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    let current = 16;
+    const total = 32;
+    let isPlaying = false;
+    let themeMode = 'system'; // 'system' | 'light' | 'dark'
+    const systemMedia = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+    function applyTheme() {
+      const root = document.documentElement;
+      const icon = document.getElementById('theme-mode-icon');
+
+      if (themeMode === 'system') {
+        const prefersDark = systemMedia ? systemMedia.matches : false;
+        root.classList.toggle('dark', prefersDark);
+        icon.textContent = 'contrast';
+      } else if (themeMode === 'dark') {
+        root.classList.add('dark');
+        icon.textContent = 'dark_mode';
+      } else {
+        root.classList.remove('dark');
+        icon.textContent = 'light_mode';
+      }
+    }
+
+    if (systemMedia && systemMedia.addEventListener) {
+      systemMedia.addEventListener('change', () => {
+        if (themeMode === 'system') applyTheme();
+      });
+    }
+    applyTheme();
+
+    function cycleThemeMode() {
+      if (themeMode === 'system') themeMode = 'light';
+      else if (themeMode === 'light') themeMode = 'dark';
+      else themeMode = 'system';
+      applyTheme();
+      const modeText = themeMode === 'system' ? 'Tự động theo hệ thống' : (themeMode === 'dark' ? 'Chế độ Tối' : 'Chế độ Sáng');
+      flashStatus('Giao diện: ' + modeText);
+    }
+
+    function updateProgress(msg) {
+      document.getElementById('progress-label').textContent = current + '/' + total;
+      document.getElementById('status-sub').textContent = msg || ('Đã tạm dừng ở lượt ' + current + '/' + total);
+    }
+
+    function stepIndex(delta) {
+      current = Math.max(1, Math.min(total, current + delta));
+      updateProgress();
+    }
+
+    function stepOne() {
+      if (current < total) current++;
+      updateProgress('Đã nhập +1 mã (' + current + '/' + total + ')');
+    }
+
+    function togglePlay() {
+      isPlaying = !isPlaying;
+      const icon = document.getElementById('play-icon');
+      const label = document.getElementById('play-label');
+      const dot = document.getElementById('status-dot');
+      if (isPlaying) {
+        icon.textContent = 'pause';
+        label.textContent = 'Tạm dừng';
+        dot.className = 'w-2 h-2 rounded-full bg-sync-green shrink-0';
+        updateProgress('Đang tự động nhập ở lượt ' + current + '/' + total + '...');
+      } else {
+        icon.textContent = 'play_arrow';
+        label.textContent = 'Tiếp';
+        dot.className = 'w-2 h-2 rounded-full bg-pin-amber shrink-0';
+        updateProgress('Đã tạm dừng ở lượt ' + current + '/' + total);
+      }
+    }
+
+    function onDelayChange(val) {
+      flashStatus('Độ trễ nhập: ' + val + ' / mã');
+    }
+
+    function toggleEnter(btn) {
+      const active = btn.getAttribute('aria-pressed') !== 'true';
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      if (active) {
+        btn.className = 'h-9 px-gutter-sm rounded-sm bg-light-primary-container dark:bg-dark-primary-container border border-light-primary dark:border-dark-primary text-light-on-primary-container dark:text-dark-on-primary-container inline-flex items-center gap-gutter-xs hover:opacity-90 active:scale-95 transition-transform duration-state-change';
+      } else {
+        btn.className = 'h-9 px-gutter-sm rounded-sm bg-light-surface-variant dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant inline-flex items-center gap-gutter-xs hover:opacity-90 active:scale-95 transition-transform duration-state-change';
+      }
+    }
+
+    function syncAction() {
+      flashStatus('Đã đồng bộ danh sách mã mới nhất');
+    }
+
+    function resetCounter() {
+      current = 1;
+      updateProgress('Đã đặt lại về lượt 1/' + total);
+    }
+
+    function flashStatus(msg) {
+      document.getElementById('status-sub').textContent = msg;
+    }
+  </script>
+
+
+</body></html>

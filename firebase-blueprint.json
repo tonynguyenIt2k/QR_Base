@@ -163,6 +163,13 @@
           "pattern": "^qrs_[a-zA-Z0-9_\\-]+$",
           "description": "Optional approved QR login session ID proving authorization when a Mobile-QR Web session saves operational updates."
         },
+        "lastMemberId": {
+          "type": "string",
+          "minLength": 24,
+          "maxLength": 96,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Optional active SessionMembership document ID proving authorization when an editor member saves operational updates."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -295,6 +302,157 @@
         "totalCycles",
         "updatedAt"
       ]
+    },
+    "CheckProgress": {
+      "title": "CheckProgress",
+      "description": "Cross-device live check session cursor state stored at /syncChannels/{channelId}/live/progress so pausing on one device (Web, Android, iPhone) lets any device on the same account or invited session member resume from the exact step.",
+      "type": "object",
+      "properties": {
+        "cursorIndex": {
+          "type": "integer",
+          "description": "Zero-based index of completed scans / next step to resume from (0..100000)."
+        },
+        "totalSteps": {
+          "type": "integer",
+          "description": "Total scan steps in the active batch (0..100000)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["idle", "running", "paused", "completed"],
+          "description": "Current check execution state."
+        },
+        "queueSignature": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64,
+          "description": "Optional signature of the current queue to guard against mismatched lists."
+        },
+        "lastCode": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Optional last scanned or active product SKU code."
+        },
+        "updatedByLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Short display label identifying the account or device that last updated progress."
+        },
+        "updatedBySource": {
+          "type": "string",
+          "enum": ["web", "android", "ios"],
+          "description": "Device platform that last updated check progress."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when check progress was committed."
+        }
+      },
+      "required": [
+        "cursorIndex",
+        "totalSteps",
+        "status",
+        "updatedByLabel",
+        "updatedBySource",
+        "updatedAt"
+      ]
+    },
+    "SessionMembership": {
+      "title": "SessionMembership",
+      "description": "Account-based membership linking an invited teammate (by verified account email) to an owner's check session (SyncChannel) so multiple accounts can share the check list and pause/resume progress.",
+      "type": "object",
+      "properties": {
+        "channelId": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Target SyncChannel ID of the shared check session."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the session owner."
+        },
+        "ownerEmail": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Email of the session owner (private to owner and invited member)."
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name of the session owner."
+        },
+        "sessionName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Friendly name of the shared check session."
+        },
+        "memberEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Normalized lowercase account email of the invited member."
+        },
+        "memberUid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the member (empty until accepted/joined)."
+        },
+        "memberName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Display name of the member."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["member", "editor"],
+          "description": "Permission level within the check session."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["invited", "active"],
+          "description": "Invitation or active membership state."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the invite was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the membership was last updated."
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp when the invited account joined."
+        }
+      },
+      "required": [
+        "channelId",
+        "ownerId",
+        "ownerName",
+        "sessionName",
+        "memberEmail",
+        "memberUid",
+        "memberName",
+        "role",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -304,15 +462,19 @@
     },
     "/syncChannels/{channelId}": {
       "schema": { "$ref": "#/entities/SyncChannel" },
-      "description": "Non-PII operational sync document keyed by high-entropy channel ID for Android Auto Click APK fetching and update notifications."
+      "description": "Non-PII operational sync document keyed by high-entropy channel ID for Android Auto Click APK, iOS Keyboard, and shared session fetching."
     },
     "/syncChannels/{channelId}/live/{docId}": {
       "schema": { "$ref": "#/entities/LiveRunSignal" },
-      "description": "Real-time lockstep playback signal document (docId = 'run') synchronizing Android Auto Click Start/Step/Stop with Web QR Runner."
+      "description": "Real-time operational documents: docId = 'run' (LiveRunSignal) and docId = 'progress' (CheckProgress for cross-device pause/resume sync)."
     },
     "/qrLoginSessions/{sessionId}": {
       "schema": { "$ref": "#/entities/QrLoginSession" },
       "description": "One-time immutable QR login handshake document keyed by high-entropy Web session ID (qrs_...) for Mobile-scans-Web login."
+    },
+    "/sessionMemberships/{membershipId}": {
+      "schema": { "$ref": "#/entities/SessionMembership" },
+      "description": "Account-based check session memberships readable and manageable only by the session owner and the invited/active member."
     }
   }
 }

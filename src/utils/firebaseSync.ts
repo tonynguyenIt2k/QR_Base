@@ -1,13 +1,17 @@
 import {
+  collection,
   deleteDoc,
   doc,
   getDoc,
   getDocFromServer,
+  limit,
   onSnapshot,
+  query,
   serverTimestamp,
   setDoc,
   Timestamp,
   updateDoc,
+  where,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
@@ -872,4 +876,486 @@ export async function publishLiveRunSignal(
     // Non-blocking operational signal
   }
 }
+
+// ============================================================================
+// Cross-Device Live Check Progress (/syncChannels/{channelId}/live/progress)
+// ============================================================================
+
+export type CheckProgressStatus = 'idle' | 'running' | 'paused' | 'completed';
+export type CheckProgressSource = 'web' | 'android' | 'ios';
+
+export interface CheckProgressSnapshot {
+  cursorIndex: number;
+  totalSteps: number;
+  status: CheckProgressStatus;
+  queueSignature: string;
+  lastCode: string;
+  updatedByLabel: string;
+  updatedBySource: CheckProgressSource;
+  updatedAtMs: number;
+  fromServer: boolean;
+}
+
+export function computeQueueSignature(
+  items: ProductItem[],
+  totalSteps: number
+): string {
+  const firstCode = items.length > 0 ? items[0].code.trim().slice(0, 16) : '';
+  const lastCode =
+    items.length > 0 ? items[items.length - 1].code.trim().slice(0, 16) : '';
+  return `${items.length}:${Math.max(0, Math.round(totalSteps))}:${firstCode}:${lastCode}`.slice(
+    0,
+    64
+  );
+}
+
+export function subscribeCheckProgress(
+  channelId: string,
+  onProgress: (progress: CheckProgressSnapshot | null) => void,
+  onFailure?: (err: Error) => void
+): Unsubscribe {
+  if (!isValidChannelIdFormat(channelId)) {
+    return () => {};
+  }
+  const path = `syncChannels/${channelId}/live/progress`;
+  const ref = doc(db, 'syncChannels', channelId, 'live', 'progress');
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onProgress(null);
+        return;
+      }
+      const raw = snap.data() as Record<string, unknown>;
+      const statusRaw = raw.status;
+      const status: CheckProgressStatus =
+        statusRaw === 'running' ||
+        statusRaw === 'paused' ||
+        statusRaw === 'completed' ||
+        statusRaw === 'idle'
+          ? statusRaw
+          : 'paused';
+      const sourceRaw = raw.updatedBySource;
+      const updatedBySource: CheckProgressSource =
+        sourceRaw === 'android' || sourceRaw === 'ios' || sourceRaw === 'web'
+          ? sourceRaw
+          : 'web';
+      const ts = raw.updatedAt instanceof Timestamp ? raw.updatedAt : null;
+      onProgress({
+        cursorIndex: clampInt(Number(raw.cursorIndex), 0, 100000, 0),
+        totalSteps: clampInt(Number(raw.totalSteps), 0, 100000, 0),
+        status,
+        queueSignature:
+          typeof raw.queueSignature === 'string'
+            ? raw.queueSignature.slice(0, 64)
+            : '',
+        lastCode:
+          typeof raw.lastCode === 'string' ? raw.lastCode.slice(0, 200) : '',
+        updatedByLabel:
+          typeof raw.updatedByLabel === 'string' && raw.updatedByLabel.trim()
+            ? raw.updatedByLabel.trim().slice(0, 80)
+            : 'Thiết bị khác',
+        updatedBySource,
+        updatedAtMs: ts ? ts.toMillis() : Date.now(),
+        fromServer: !snap.metadata.hasPendingWrites,
+      });
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, path);
+      } catch (wrapped) {
+        if (onFailure && wrapped instanceof Error) {
+          onFailure(wrapped);
+        }
+      }
+    }
+  );
+}
+
+export async function publishCheckProgress(
+  channelId: string,
+  input: {
+    cursorIndex: number;
+    totalSteps: number;
+    status: CheckProgressStatus;
+    queueSignature?: string;
+    lastCode?: string;
+    updatedByLabel: string;
+    updatedBySource?: CheckProgressSource;
+  }
+): Promise<void> {
+  if (!isValidChannelIdFormat(channelId)) return;
+  const ref = doc(db, 'syncChannels', channelId, 'live', 'progress');
+  const safeLabel =
+    input.updatedByLabel.trim().slice(0, 80) || 'Web QRBatch';
+  try {
+    await setDoc(ref, {
+      cursorIndex: clampInt(input.cursorIndex, 0, 100000, 0),
+      totalSteps: clampInt(input.totalSteps, 0, 100000, 0),
+      status: input.status,
+      queueSignature: (input.queueSignature ?? '').slice(0, 64),
+      lastCode: (input.lastCode ?? '').slice(0, 200),
+      updatedByLabel: safeLabel,
+      updatedBySource: input.updatedBySource ?? 'web',
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-blocking operational progress sync
+  }
+}
+
+// ============================================================================
+// Account-Based Check Session Memberships (/sessionMemberships/{membershipId})
+// ============================================================================
+
+export type SessionMemberRole = 'member' | 'editor';
+export type SessionMemberStatus = 'invited' | 'active';
+
+export interface SessionMembership {
+  id: string;
+  channelId: string;
+  ownerId: string;
+  ownerEmail: string;
+  ownerName: string;
+  sessionName: string;
+  memberEmail: string;
+  memberUid: string;
+  memberName: string;
+  role: SessionMemberRole;
+  status: SessionMemberStatus;
+  createdAtMs: number | null;
+  updatedAtMs: number | null;
+  joinedAtMs: number | null;
+}
+
+export function normalizeEmailAddress(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+export function isValidEmailAddress(raw: string): boolean {
+  const email = normalizeEmailAddress(raw);
+  return (
+    email.length >= 3 &&
+    email.length <= 120 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+  );
+}
+
+function deterministicHash16(input: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < input.length; i++) {
+    const c = input.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= (c + i) & 0xff;
+    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+}
+
+export function buildMembershipId(channelId: string, email: string): string {
+  const safeChannel = channelId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+  const hash = deterministicHash16(normalizeEmailAddress(email));
+  return `${safeChannel}_m_${hash}`;
+}
+
+function parseSessionMembershipDoc(
+  id: string,
+  raw: Record<string, unknown>
+): SessionMembership | null {
+  const channelId =
+    typeof raw.channelId === 'string' ? raw.channelId.trim() : '';
+  const ownerId = typeof raw.ownerId === 'string' ? raw.ownerId.trim() : '';
+  const memberEmail =
+    typeof raw.memberEmail === 'string'
+      ? normalizeEmailAddress(raw.memberEmail)
+      : '';
+  if (!isValidChannelIdFormat(channelId) || !ownerId || !memberEmail) {
+    return null;
+  }
+  const createdTs = raw.createdAt instanceof Timestamp ? raw.createdAt : null;
+  const updatedTs = raw.updatedAt instanceof Timestamp ? raw.updatedAt : null;
+  const joinedTs = raw.joinedAt instanceof Timestamp ? raw.joinedAt : null;
+  const role: SessionMemberRole = raw.role === 'editor' ? 'editor' : 'member';
+  const status: SessionMemberStatus =
+    raw.status === 'active' ? 'active' : 'invited';
+
+  return {
+    id,
+    channelId,
+    ownerId,
+    ownerEmail: typeof raw.ownerEmail === 'string' ? raw.ownerEmail : '',
+    ownerName:
+      typeof raw.ownerName === 'string' && raw.ownerName.trim()
+        ? raw.ownerName.trim()
+        : 'Chủ phiên',
+    sessionName:
+      typeof raw.sessionName === 'string' && raw.sessionName.trim()
+        ? raw.sessionName.trim()
+        : 'Phiên kiểm kho',
+    memberEmail,
+    memberUid: typeof raw.memberUid === 'string' ? raw.memberUid : '',
+    memberName: typeof raw.memberName === 'string' ? raw.memberName : '',
+    role,
+    status,
+    createdAtMs: createdTs ? createdTs.toMillis() : null,
+    updatedAtMs: updatedTs ? updatedTs.toMillis() : null,
+    joinedAtMs: joinedTs ? joinedTs.toMillis() : null,
+  };
+}
+
+export async function inviteSessionMember(params: {
+  channelId: string;
+  ownerId: string;
+  ownerEmail: string;
+  ownerName: string;
+  sessionName: string;
+  memberEmail: string;
+  memberName?: string;
+  role: SessionMemberRole;
+}): Promise<string> {
+  if (!auth.currentUser || auth.currentUser.uid !== params.ownerId) {
+    throw new Error('Vui lòng đăng nhập tài khoản để thêm thành viên.');
+  }
+  if (!isValidChannelIdFormat(params.channelId)) {
+    throw new Error('Mã kênh phiên kiểm không hợp lệ.');
+  }
+  const cleanEmail = normalizeEmailAddress(params.memberEmail);
+  if (!isValidEmailAddress(cleanEmail)) {
+    throw new Error('Email thành viên không hợp lệ.');
+  }
+  const ownerEmailClean = normalizeEmailAddress(params.ownerEmail);
+  if (ownerEmailClean && cleanEmail === ownerEmailClean) {
+    throw new Error('Email này chính là tài khoản chủ phiên hiện tại.');
+  }
+
+  const membershipId = buildMembershipId(params.channelId, cleanEmail);
+  const path = `sessionMemberships/${membershipId}`;
+  const ref = doc(db, 'sessionMemberships', membershipId);
+  const safeOwnerName = (params.ownerName.trim() || ownerEmailClean || 'Chủ phiên').slice(0, 80);
+  const safeSessionName = (params.sessionName.trim() || 'Phiên kiểm chung').slice(0, 80);
+  const safeMemberName = (params.memberName?.trim() || '').slice(0, 80);
+
+  let alreadyExists = false;
+  try {
+    const existing = await getDoc(ref);
+    alreadyExists = existing.exists();
+  } catch {
+    alreadyExists = false;
+  }
+
+  if (alreadyExists) {
+    try {
+      await updateDoc(ref, {
+        role: params.role,
+        sessionName: safeSessionName,
+        ...(safeMemberName ? { memberName: safeMemberName } : {}),
+        updatedAt: serverTimestamp(),
+      });
+      return membershipId;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  } else {
+    try {
+      await setDoc(ref, {
+        channelId: params.channelId,
+        ownerId: params.ownerId,
+        ownerEmail: ownerEmailClean.slice(0, 120),
+        ownerName: safeOwnerName,
+        sessionName: safeSessionName,
+        memberEmail: cleanEmail,
+        memberUid: '',
+        memberName: safeMemberName,
+        role: params.role,
+        status: 'invited',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      return membershipId;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  }
+  return membershipId;
+}
+
+export async function updateSessionMemberRole(
+  membershipId: string,
+  role: SessionMemberRole
+): Promise<void> {
+  const path = `sessionMemberships/${membershipId}`;
+  const ref = doc(db, 'sessionMemberships', membershipId);
+  try {
+    await updateDoc(ref, {
+      role,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function acceptSessionMembership(
+  membershipId: string,
+  memberUid: string,
+  memberName: string
+): Promise<void> {
+  const path = `sessionMemberships/${membershipId}`;
+  const ref = doc(db, 'sessionMemberships', membershipId);
+  const safeName = (memberName.trim() || 'Thành viên').slice(0, 80);
+  try {
+    await updateDoc(ref, {
+      memberUid,
+      memberName: safeName,
+      status: 'active',
+      joinedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function removeSessionMember(membershipId: string): Promise<void> {
+  const path = `sessionMemberships/${membershipId}`;
+  const ref = doc(db, 'sessionMemberships', membershipId);
+  try {
+    await deleteDoc(ref);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export function subscribeOwnedSessionMembers(
+  ownerId: string,
+  channelId: string,
+  onMembers: (members: SessionMembership[]) => void,
+  onFailure?: (err: Error) => void
+): Unsubscribe {
+  if (!ownerId || !isValidChannelIdFormat(channelId)) {
+    onMembers([]);
+    return () => {};
+  }
+  const path = 'sessionMemberships';
+  const q = query(
+    collection(db, 'sessionMemberships'),
+    where('ownerId', '==', ownerId),
+    limit(50)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: SessionMembership[] = [];
+      snap.forEach((docSnap) => {
+        const parsed = parseSessionMembershipDoc(
+          docSnap.id,
+          docSnap.data() as Record<string, unknown>
+        );
+        if (parsed && parsed.channelId === channelId) {
+          list.push(parsed);
+        }
+      });
+      list.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+      onMembers(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onFailure && wrapped instanceof Error) {
+          onFailure(wrapped);
+        }
+      }
+    }
+  );
+}
+
+export function subscribeSharedSessionsForEmail(
+  memberEmail: string,
+  onSessions: (sessions: SessionMembership[]) => void,
+  onFailure?: (err: Error) => void
+): Unsubscribe {
+  const cleanEmail = normalizeEmailAddress(memberEmail);
+  if (!isValidEmailAddress(cleanEmail)) {
+    onSessions([]);
+    return () => {};
+  }
+  const path = 'sessionMemberships';
+  const q = query(
+    collection(db, 'sessionMemberships'),
+    where('memberEmail', '==', cleanEmail),
+    limit(30)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: SessionMembership[] = [];
+      snap.forEach((docSnap) => {
+        const parsed = parseSessionMembershipDoc(
+          docSnap.id,
+          docSnap.data() as Record<string, unknown>
+        );
+        if (parsed) {
+          list.push(parsed);
+        }
+      });
+      list.sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
+      onSessions(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onFailure && wrapped instanceof Error) {
+          onFailure(wrapped);
+        }
+      }
+    }
+  );
+}
+
+export async function updateSyncChannelAsEditor(
+  channelId: string,
+  membershipId: string,
+  input: SyncChannelInput
+): Promise<void> {
+  if (!isValidChannelIdFormat(channelId)) {
+    throw new Error('Mã kênh đồng bộ không hợp lệ.');
+  }
+  const path = `syncChannels/${channelId}`;
+  const ref = doc(db, 'syncChannels', channelId);
+  const body: Record<string, unknown> = {
+    intervalMs: clampInt(input.intervalMs, 200, 60000, 1200),
+    totalClicks: clampInt(input.totalClicks, 1, 100000, 1),
+    startDelayMs: clampInt(input.startDelayMs, 0, 60000, 3000),
+    offsetAfterQrMs: clampInt(input.offsetAfterQrMs, 0, 10000, 250),
+    randomJitterPx: clampInt(input.randomJitterPx, 0, 50, 3),
+    screenWidth: clampInt(input.screenWidth, 320, 4096, 1080),
+    screenHeight: clampInt(input.screenHeight, 480, 4096, 2400),
+    productCount: clampInt(input.productCount, 0, 5000, 0),
+    rowStep: clampInt(input.rowStep, 1, 100, 1),
+    qtyStep: clampInt(input.qtyStep, 1, 1000, 1),
+    repeatByQuantity: Boolean(input.repeatByQuantity),
+    points: sanitizeTapPoints(input.points),
+    lastMemberId: membershipId,
+    updatedAt: serverTimestamp(),
+  };
+  if (Array.isArray(input.items)) {
+    body.items = sanitizeProductItems(input.items);
+  }
+  if (input.runnerConfig) {
+    body.runnerConfig = sanitizeRunnerConfig(input.runnerConfig);
+  }
+  if (input.autoClickProfile) {
+    body.autoClickProfile = sanitizeAutoClickProfile(input.autoClickProfile);
+  }
+  try {
+    await updateDoc(ref, body);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 

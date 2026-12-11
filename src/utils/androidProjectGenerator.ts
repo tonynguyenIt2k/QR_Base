@@ -723,6 +723,150 @@ class QrScanActivity : CaptureActivity() {
 </vector>
 `;
 
+  const icKbRestartXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,5V2L8,6l4,4V7c3.31,0 6,2.69 6,6c0,2.97 -2.17,5.43 -5,5.91v2.02c3.95,-0.49 7,-3.85 7,-7.93C20,8.58 16.42,5 12,5zM6,13c0,-1.65 0.67,-3.15 1.76,-4.24L6.34,7.34C4.9,8.79 4,10.79 4,13c0,4.08 3.05,7.44 7,7.93v-2.02C8.17,18.43 6,15.97 6,13z" />
+</vector>
+`;
+
+  const icKbContrastXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10s10,-4.48 10,-10S17.52,2 12,2zM13,19.93V4.07c3.95,0.49 7,3.85 7,7.93S16.95,19.44 13,19.93z" />
+</vector>
+`;
+
+  const icKbChevronLeftXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M15.41,7.41L14,6l-6,6l6,6l1.41,-1.41L10.83,12z" />
+</vector>
+`;
+
+  const icKbChevronRightXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M10,6L8.59,7.41L13.17,12l-4.58,4.59L10,18l6,-6z" />
+</vector>
+`;
+
+  const icKbPlayXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M8,5.14v13.72c0,0.79 0.87,1.27 1.54,0.84l10.67,-6.86c0.61,-0.39 0.61,-1.29 0,-1.68L9.54,4.3C8.87,3.87 8,4.35 8,5.14z" />
+</vector>
+`;
+
+  const icKbPauseXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M6,5h4v14H6V5zM14,5h4v14h-4V5z" />
+</vector>
+`;
+
+  const icKbReturnXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M19,7v4H5.83l3.58,-3.59L8,6l-6,6l6,6l1.41,-1.41L5.83,13H21V7H19z" />
+</vector>
+`;
+
+  const icKbScheduleXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M11.99,2C6.47,2 2,6.48 2,12s4.47,10 9.99,10C17.52,22 22,17.52 22,12S17.52,2 11.99,2zM12,20c-4.42,0 -8,-3.58 -8,-8s3.58,-8 8,-8s8,3.58 8,8S16.42,20 12,20zM12.5,7H11v6l5.25,3.15l0.75,-1.23l-4.5,-2.67V7z" />
+</vector>
+`;
+
+  const icKbExpandMoreXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M16.59,8.59L12,13.17L7.41,8.59L6,10l6,6l6,-6z" />
+</vector>
+`;
+
+  const icKbBackspaceXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M22,3H7c-0.69,0 -1.23,0.35 -1.59,0.88L0,12l5.41,8.11c0.36,0.53 0.9,0.89 1.59,0.89h15c1.1,0 2,-0.9 2,-2V5C24,3.9 23.1,3 22,3zM22,19H7.07L2.4,12l4.66,-7H22V19zM10.41,17L14,13.41L17.59,17L19,15.59L15.41,12L19,8.41L17.59,7L14,10.59L10.41,7L9,8.41L12.59,12L9,15.59L10.41,17z" />
+</vector>
+`;
+
+  const icKbNewlineXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M11,9l1.42,1.42L8.83,14H18V4h2v12H8.83l3.59,3.58L11,21l-6,-6L11,9z" />
+</vector>
+`;
+
+  const icKbGlobeXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M11.99,2C6.47,2 2,6.48 2,12s4.47,10 9.99,10C17.52,22 22,17.52 22,12S17.52,2 11.99,2zM18.92,8h-2.95c-0.32,-1.25 -0.78,-2.45 -1.38,-3.56C16.43,5.07 17.96,6.35 18.92,8zM12,4.04c0.83,1.2 1.48,2.53 1.91,3.96h-3.82C10.52,6.57 11.17,5.24 12,4.04zM4.26,14C4.1,13.36 4,12.69 4,12s0.1,-1.36 0.26,-2h3.38c-0.08,0.66 -0.14,1.32 -0.14,2s0.06,1.34 0.14,2H4.26zM5.08,16h2.95c0.32,1.25 0.78,2.45 1.38,3.56C7.57,18.93 6.04,17.66 5.08,16zM8.03,8H5.08c0.96,-1.66 2.49,-2.93 4.33,-3.56C8.81,5.55 8.35,6.75 8.03,8zM12,19.96c-0.83,-1.2 -1.48,-2.53 -1.91,-3.96h3.82C13.48,17.43 12.83,18.76 12,19.96zM14.34,14H9.66c-0.09,-0.66 -0.16,-1.32 -0.16,-2s0.07,-1.35 0.16,-2h4.68c0.09,0.65 0.16,1.32 0.16,2S14.43,13.34 14.34,14zM14.59,19.56c0.6,-1.11 1.06,-2.31 1.38,-3.56h2.95C17.96,17.65 16.43,18.93 14.59,19.56zM16.36,14c0.08,-0.66 0.14,-1.32 0.14,-2s-0.06,-1.34 -0.14,-2h3.38c0.16,0.64 0.26,1.31 0.26,2s-0.1,1.36 -0.26,2H16.36z" />
+</vector>
+`;
+
 
   const autoClickConfigKt = `package com.qrbatch.autoclick
 
@@ -823,10 +967,16 @@ object BarcodeQueueStore {
     private const val KEY_CURSOR = "cursor_index"
     private const val KEY_FIRE_INTERVAL_MS = "fire_interval_ms"
     private const val KEY_SUBMIT_MODE = "submit_mode"
+    private const val KEY_THEME_MODE = "kb_theme_mode"
 
     const val SUBMIT_ENTER = "enter"
     const val SUBMIT_ACTION = "action"
     const val SUBMIT_NEWLINE = "newline"
+    const val SUBMIT_NONE = "none"
+
+    const val THEME_SYSTEM = "system"
+    const val THEME_LIGHT = "light"
+    const val THEME_DARK = "dark"
 
     fun saveSyncedItems(
         context: Context,
@@ -963,7 +1113,7 @@ object BarcodeQueueStore {
 
     fun getFireIntervalMs(context: Context): Long {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getLong(KEY_FIRE_INTERVAL_MS, 500L).coerceIn(150L, 10000L)
+        return prefs.getLong(KEY_FIRE_INTERVAL_MS, 1000L).coerceIn(150L, 10000L)
     }
 
     fun setFireIntervalMs(context: Context, ms: Long) {
@@ -978,6 +1128,7 @@ object BarcodeQueueStore {
         return when (prefs.getString(KEY_SUBMIT_MODE, SUBMIT_ENTER)) {
             SUBMIT_ACTION -> SUBMIT_ACTION
             SUBMIT_NEWLINE -> SUBMIT_NEWLINE
+            SUBMIT_NONE -> SUBMIT_NONE
             else -> SUBMIT_ENTER
         }
     }
@@ -986,6 +1137,7 @@ object BarcodeQueueStore {
         val safe = when (mode) {
             SUBMIT_ACTION -> SUBMIT_ACTION
             SUBMIT_NEWLINE -> SUBMIT_NEWLINE
+            SUBMIT_NONE -> SUBMIT_NONE
             else -> SUBMIT_ENTER
         }
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -994,13 +1146,51 @@ object BarcodeQueueStore {
             .apply()
     }
 
+    fun toggleEnterEnabled(context: Context): String {
+        val next = if (getSubmitMode(context) == SUBMIT_NONE) SUBMIT_ENTER else SUBMIT_NONE
+        setSubmitMode(context, next)
+        return next
+    }
+
     fun cycleSubmitMode(context: Context): String {
         val next = when (getSubmitMode(context)) {
             SUBMIT_ENTER -> SUBMIT_ACTION
             SUBMIT_ACTION -> SUBMIT_NEWLINE
+            SUBMIT_NEWLINE -> SUBMIT_NONE
             else -> SUBMIT_ENTER
         }
         setSubmitMode(context, next)
+        return next
+    }
+
+    fun getThemeMode(context: Context): String {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return when (prefs.getString(KEY_THEME_MODE, THEME_SYSTEM)) {
+            THEME_LIGHT -> THEME_LIGHT
+            THEME_DARK -> THEME_DARK
+            else -> THEME_SYSTEM
+        }
+    }
+
+    fun setThemeMode(context: Context, mode: String) {
+        val safe = when (mode) {
+            THEME_LIGHT -> THEME_LIGHT
+            THEME_DARK -> THEME_DARK
+            else -> THEME_SYSTEM
+        }
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_THEME_MODE, safe)
+            .apply()
+    }
+
+    fun cycleThemeMode(context: Context): String {
+        val next = when (getThemeMode(context)) {
+            THEME_SYSTEM -> THEME_LIGHT
+            THEME_LIGHT -> THEME_DARK
+            else -> THEME_SYSTEM
+        }
+        setThemeMode(context, next)
         return next
     }
 }
@@ -1009,6 +1199,7 @@ object BarcodeQueueStore {
   const barcodeImeServiceKt = `package com.qrbatch.autoclick
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -1024,26 +1215,117 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import java.util.Locale
 
 class BarcodeImeService : InputMethodService() {
+
+    private data class DelayOption(val ms: Long, val shortLabel: String, val fullLabel: String)
+
+    private data class KbPalette(
+        val bg: Int,
+        val cardBg: Int,
+        val pillBg: Int,
+        val border: Int,
+        val primaryInk: Int,
+        val mutedInk: Int,
+        val primaryAccent: Int,
+        val skuInk: Int,
+        val enterActiveBg: Int,
+        val enterActiveBorder: Int,
+        val enterActiveInk: Int,
+        val idleDot: Int,
+        val cobalt: Int,
+        val syncGreen: Int,
+        val syncGreenInk: Int,
+        val pinAmber: Int,
+        val deleteRed: Int,
+        val overlayScrim: Int
+    )
+
+    private val delayOptions = listOf(
+        DelayOption(150L, "0.15s", "0.15s / mã"),
+        DelayOption(250L, "0.25s", "0.25s / mã"),
+        DelayOption(400L, "0.4s", "0.4s / mã"),
+        DelayOption(600L, "0.6s", "0.6s / mã"),
+        DelayOption(1000L, "1.0s", "1.0s / mã"),
+        DelayOption(1500L, "1.5s", "1.5s / mã"),
+        DelayOption(2000L, "2.0s", "2.0s / mã"),
+        DelayOption(3000L, "3.0s", "3.0s / mã"),
+        DelayOption(5000L, "5.0s", "5.0s / mã")
+    )
 
     private val handler = Handler(Looper.getMainLooper())
     private var queue: List<ScanStepEntry> = emptyList()
     private var cursorIndex: Int = 0
     private var isAutoFiring: Boolean = false
+    private var resumePendingAfterRefocus: Boolean = false
+    private var resumePendingSinceMs: Long = 0L
+    private var waitingFocusRetries: Int = 0
     private var isSyncing: Boolean = false
     private var statusMessage: String = ""
 
+    // Root & themeable views
+    private var deckContainer: LinearLayout? = null
+    private var topDivider: View? = null
     private var statusDot: View? = null
-    private var counterText: TextView? = null
-    private var codePreviewText: TextView? = null
-    private var namePreviewText: TextView? = null
-    private var playPauseBtn: TextView? = null
-    private var submitModeBtn: TextView? = null
-    private val speedChipViews = mutableListOf<Pair<Long, TextView>>()
+    private var progressLabel: TextView? = null
+    private var switchKeyBtn: FrameLayout? = null
+    private var switchKeyIcon: ImageView? = null
+
+    private var syncPill: LinearLayout? = null
+    private var syncPillIcon: ImageView? = null
+    private var syncPillText: TextView? = null
+
+    private var resetPill: LinearLayout? = null
+    private var resetPillIcon: ImageView? = null
+    private var resetPillText: TextView? = null
+
+    private var themePill: LinearLayout? = null
+    private var themePillIcon: ImageView? = null
+    private var themePillText: TextView? = null
+
+    private var skuCard: LinearLayout? = null
+    private var skuCodeText: TextView? = null
+    private var skuSeqText: TextView? = null
+    private var statusSubText: TextView? = null
+
+    private var prevBtn: FrameLayout? = null
+    private var prevIcon: ImageView? = null
+    private var playBtn: LinearLayout? = null
+    private var playIcon: ImageView? = null
+    private var playLabel: TextView? = null
+    private var stepOneBtn: LinearLayout? = null
+    private var stepOneLabel: TextView? = null
+    private var stepOneIcon: ImageView? = null
+    private var nextBtn: FrameLayout? = null
+    private var nextIcon: ImageView? = null
+
+    private var delayTrigger: LinearLayout? = null
+    private var delayClockIcon: ImageView? = null
+    private var delayValueText: TextView? = null
+    private var delayChevronIcon: ImageView? = null
+
+    private var enterToggleBtn: LinearLayout? = null
+    private var enterToggleIcon: ImageView? = null
+    private var enterToggleLabel: TextView? = null
+
+    private var backspaceBtn: FrameLayout? = null
+    private var backspaceIcon: ImageView? = null
+
+    private var newlineBtn: FrameLayout? = null
+    private var newlineIcon: ImageView? = null
+
+    // In-IME Delay Picker Overlay (never uses AlertDialog/Spinner so it never crashes on MIUI/Android IME)
+    private var delayOverlay: FrameLayout? = null
+    private var delaySheet: LinearLayout? = null
+    private var delaySheetTitle: TextView? = null
+    private var delaySheetCloseBtn: TextView? = null
+    private val delayOptionChips = mutableListOf<Pair<DelayOption, TextView>>()
 
     private val autoFireRunnable = object : Runnable {
         override fun run() {
@@ -1054,165 +1336,306 @@ class BarcodeImeService : InputMethodService() {
 
     override fun onEvaluateFullscreenMode(): Boolean = false
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        refreshUi()
+    }
+
     override fun onCreateInputView(): View {
-        speedChipViews.clear()
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0B1120"))
-            setPadding(dp(10f), dp(8f), dp(10f), dp(12f))
+        delayOptionChips.clear()
+
+        val rootFrame = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
         }
 
-        // Row 1: Status bar + Sync + Reset + Switch Keyboard
+        val outerCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val divider = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(1f).coerceAtLeast(1)
+            )
+        }
+        topDivider = divider
+        outerCol.addView(divider)
+
+        val deck = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16f), dp(14f), dp(16f), dp(16f))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        deckContainer = deck
+
+        // ── Row 1: Top Status & Utility Bar ─────────────────────────────────
         val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(8f) }
+            ).apply { bottomMargin = dp(12f) }
+        }
+
+        val leftStatus = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
 
         val dot = View(this).apply {
-            background = makeCircleBg("#64748B")
             layoutParams = LinearLayout.LayoutParams(dp(8f), dp(8f)).apply {
-                rightMargin = dp(6f)
+                rightMargin = dp(8f)
             }
         }
         statusDot = dot
 
-        val counter = TextView(this).apply {
+        val prog = TextView(this).apply {
             text = "0/0"
-            textSize = 13f
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextColor(Color.parseColor("#F8FAFC"))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            textSize = 15f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            maxLines = 1
         }
-        counterText = counter
+        progressLabel = prog
 
-        val syncBtn = makeSmallChip("↻ Đồng bộ", "#1E293B", "#93C5FD") {
+        val kbSwitchIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_kb_globe)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = FrameLayout.LayoutParams(dp(14f), dp(14f), Gravity.CENTER)
+        }
+        switchKeyIcon = kbSwitchIcon
+        val kbSwitch = FrameLayout(this).apply {
+            contentDescription = "Đổi bàn phím"
+            layoutParams = LinearLayout.LayoutParams(dp(28f), dp(28f)).apply {
+                leftMargin = dp(8f)
+            }
+            addView(kbSwitchIcon)
+            setOnClickListener { switchToPreviousOrPicker() }
+        }
+        switchKeyBtn = kbSwitch
+
+        leftStatus.addView(dot)
+        leftStatus.addView(prog)
+        leftStatus.addView(kbSwitch)
+
+        val pillsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val syncTriple = buildTopPill(R.drawable.ic_sync, "Đồng bộ", marginLeftDp = 0f) {
             triggerKeyboardSync()
         }
-        val resetBtn = makeSmallChip("↺ 0", "#1E293B", "#CBD5E1") {
+        syncPill = syncTriple.first
+        syncPillIcon = syncTriple.second
+        syncPillText = syncTriple.third
+
+        val resetTriple = buildTopPill(R.drawable.ic_kb_restart, "0", marginLeftDp = 4f) {
             stopAutoFire()
             cursorIndex = 0
             BarcodeQueueStore.setCursor(this, 0)
-            statusMessage = "Đã đặt lại về mã đầu tiên"
+            pushProgressToCloud("idle")
+            statusMessage = if (queue.isNotEmpty()) {
+                "Đã đặt lại về lượt 1/\${queue.size}"
+            } else {
+                "Đã đặt lại về mã đầu tiên"
+            }
             refreshUi()
         }
-        val switchBtn = makeSmallChip("🌐 Phím", "#1E293B", "#F8FAFC") {
-            switchToPreviousOrPicker()
+        resetPill = resetTriple.first
+        resetPillIcon = resetTriple.second
+        resetPillText = resetTriple.third
+
+        val themeTriple = buildTopPill(R.drawable.ic_kb_contrast, "Hệ thống", marginLeftDp = 4f) {
+            val nextMode = BarcodeQueueStore.cycleThemeMode(this)
+            val modeLabel = when (nextMode) {
+                BarcodeQueueStore.THEME_LIGHT -> "Chế độ Sáng"
+                BarcodeQueueStore.THEME_DARK -> "Chế độ Tối"
+                else -> "Tự động theo hệ thống"
+            }
+            statusMessage = "Giao diện: \$modeLabel"
+            refreshUi()
         }
+        themePill = themeTriple.first
+        themePillIcon = themeTriple.second
+        themePillText = themeTriple.third
 
-        topRow.addView(dot)
-        topRow.addView(counter)
-        topRow.addView(syncBtn)
-        topRow.addView(resetBtn)
-        topRow.addView(switchBtn)
-        root.addView(topRow)
+        pillsRow.addView(syncTriple.first)
+        pillsRow.addView(resetTriple.first)
+        pillsRow.addView(themeTriple.first)
 
-        // Row 2: Current SKU preview card
-        val previewCard = LinearLayout(this).apply {
+        topRow.addView(leftStatus)
+        topRow.addView(pillsRow)
+        deck.addView(topRow)
+
+        // ── Row 2: Active SKU Display Box ───────────────────────────────────
+        val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = makeRoundedBg("#111827", 12f, "#2A364F")
-            setPadding(dp(12f), dp(8f), dp(12f), dp(8f))
+            setPadding(dp(12f), dp(12f), dp(12f), dp(12f))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(8f) }
+            ).apply { bottomMargin = dp(12f) }
         }
+        skuCard = card
 
-        val codeTv = TextView(this).apply {
-            text = "Chưa có mã sản phẩm"
-            textSize = 14f
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextColor(Color.parseColor("#6EE7B7"))
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.MIDDLE
-        }
-        codePreviewText = codeTv
-
-        val nameTv = TextView(this).apply {
-            text = "Bấm ↻ Đồng bộ để tải danh sách từ QRBatch Web"
-            textSize = 11.5f
-            setTextColor(Color.parseColor("#94A3B8"))
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, dp(2f), 0, 0)
-        }
-        namePreviewText = nameTv
-
-        previewCard.addView(codeTv)
-        previewCard.addView(nameTv)
-        root.addView(previewCard)
-
-        // Row 3: Main transport controls (Prev | Auto-Fire | +1 Code | Next)
-        val actionRow = LinearLayout(this).apply {
+        val skuTopLine = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(8f) }
+            )
         }
 
-        val prevBtn = TextView(this).apply {
-            text = "◀"
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#E2E8F0"))
-            background = makeRoundedBg("#1E293B", 11f, "#334155")
-            layoutParams = LinearLayout.LayoutParams(dp(42f), dp(46f))
+        val codeTv = TextView(this).apply {
+            text = "Chưa có mã sản phẩm"
+            textSize = 12.5f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = dp(8f)
+            }
+        }
+        skuCodeText = codeTv
+
+        val seqTv = TextView(this).apply {
+            text = ""
+            textSize = 11f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            maxLines = 1
+            visibility = View.GONE
+        }
+        skuSeqText = seqTv
+
+        skuTopLine.addView(codeTv)
+        skuTopLine.addView(seqTv)
+
+        val subTv = TextView(this).apply {
+            text = "Bấm Đồng bộ để tải danh sách từ QRBatch Web"
+            textSize = 12f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(4f), 0, 0)
+        }
+        statusSubText = subTv
+
+        card.addView(skuTopLine)
+        card.addView(subTv)
+        deck.addView(card)
+
+        // ── Row 3: Primary Transport & Action Row (44dp | 1fr | 1fr | 44dp) ─
+        val actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(44f)
+            ).apply { bottomMargin = dp(12f) }
+        }
+
+        val pIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_kb_chevron_left)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = FrameLayout.LayoutParams(dp(20f), dp(20f), Gravity.CENTER)
+        }
+        prevIcon = pIcon
+        val pBtn = FrameLayout(this).apply {
+            contentDescription = "Mã trước"
+            layoutParams = LinearLayout.LayoutParams(dp(44f), dp(44f))
+            addView(pIcon)
             setOnClickListener {
                 stopAutoFire()
                 if (queue.isNotEmpty()) {
                     cursorIndex = (cursorIndex - 1).coerceAtLeast(0)
                     BarcodeQueueStore.setCursor(this@BarcodeImeService, cursorIndex)
-                    statusMessage = ""
+                    pushProgressToCloud("paused")
+                    statusMessage = "Đã lùi về lượt \${(cursorIndex + 1).coerceAtMost(queue.size)}/\${queue.size}"
                     refreshUi()
                 }
             }
         }
+        prevBtn = pBtn
 
-        val toggleBtn = TextView(this).apply {
-            text = "▶ Tự bắn"
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = makeRoundedBg("#2563EB", 11f)
-            layoutParams = LinearLayout.LayoutParams(0, dp(46f), 1.55f).apply {
-                leftMargin = dp(6f)
+        val plIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_kb_play)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(18f), dp(18f)).apply {
+                rightMargin = dp(4f)
             }
+        }
+        playIcon = plIcon
+        val plLabel = TextView(this).apply {
+            text = "Tự bắn"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            maxLines = 1
+        }
+        playLabel = plLabel
+        val plBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, dp(44f), 1f).apply {
+                leftMargin = dp(8f)
+            }
+            addView(plIcon)
+            addView(plLabel)
             setOnClickListener {
                 if (isAutoFiring) {
                     stopAutoFire()
-                    statusMessage = "Đã tạm dừng ở lượt \$cursorIndex/\${queue.size}"
+                    pushProgressToCloud("paused")
+                    statusMessage = "Đã tạm dừng ở lượt \$cursorIndex/\${queue.size} (đã đồng bộ)"
                     refreshUi()
                 } else {
                     startAutoFire()
                 }
             }
         }
-        playPauseBtn = toggleBtn
+        playBtn = plBtn
 
-        val stepOneBtn = TextView(this).apply {
-            text = "+1 Mã ↵"
-            textSize = 13.5f
+        val sLabel = TextView(this).apply {
+            text = "+1 Mã"
+            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = makeRoundedBg("#059669", 11f)
-            layoutParams = LinearLayout.LayoutParams(0, dp(46f), 1.05f).apply {
-                leftMargin = dp(6f)
+            maxLines = 1
+        }
+        stepOneLabel = sLabel
+        val sIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_kb_return)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(16f), dp(16f)).apply {
+                leftMargin = dp(4f)
             }
+        }
+        stepOneIcon = sIcon
+        val sBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, dp(44f), 1f).apply {
+                leftMargin = dp(8f)
+            }
+            addView(sLabel)
+            addView(sIcon)
             setOnClickListener {
                 stopAutoFire()
                 if (queue.isEmpty()) {
                     reloadQueueFromStore()
                 }
                 if (queue.isEmpty()) {
-                    statusMessage = "Chưa có danh sách mã — bấm ↻ Đồng bộ"
+                    statusMessage = "Chưa có danh sách mã — bấm Đồng bộ"
                     refreshUi()
                     return@setOnClickListener
                 }
@@ -1222,142 +1645,437 @@ class BarcodeImeService : InputMethodService() {
                 fireNextEntry(fromAutoLoop = false)
             }
         }
+        stepOneBtn = sBtn
 
-        val nextBtn = TextView(this).apply {
-            text = "▶"
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#E2E8F0"))
-            background = makeRoundedBg("#1E293B", 11f, "#334155")
-            layoutParams = LinearLayout.LayoutParams(dp(42f), dp(46f)).apply {
-                leftMargin = dp(6f)
+        val nIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_kb_chevron_right)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = FrameLayout.LayoutParams(dp(20f), dp(20f), Gravity.CENTER)
+        }
+        nextIcon = nIcon
+        val nBtn = FrameLayout(this).apply {
+            contentDescription = "Mã tiếp theo"
+            layoutParams = LinearLayout.LayoutParams(dp(44f), dp(44f)).apply {
+                leftMargin = dp(8f)
             }
+            addView(nIcon)
             setOnClickListener {
                 stopAutoFire()
                 if (queue.isNotEmpty()) {
                     cursorIndex = (cursorIndex + 1).coerceAtMost(queue.size)
                     BarcodeQueueStore.setCursor(this@BarcodeImeService, cursorIndex)
-                    statusMessage = ""
+                    pushProgressToCloud(if (cursorIndex >= queue.size) "completed" else "paused")
+                    statusMessage = if (cursorIndex >= queue.size) {
+                        "Đã đến cuối danh sách (\${queue.size}/\${queue.size})"
+                    } else {
+                        "Đã chuyển đến lượt \${cursorIndex + 1}/\${queue.size}"
+                    }
                     refreshUi()
                 }
             }
         }
+        nextBtn = nBtn
 
-        actionRow.addView(prevBtn)
-        actionRow.addView(toggleBtn)
-        actionRow.addView(stepOneBtn)
-        actionRow.addView(nextBtn)
-        root.addView(actionRow)
+        actionRow.addView(pBtn)
+        actionRow.addView(plBtn)
+        actionRow.addView(sBtn)
+        actionRow.addView(nBtn)
+        deck.addView(actionRow)
 
-        // Row 4: Speed selector + Submit mode + Quick Clear/Enter
+        // ── Row 4: Bottom Controls (Delay Select + Enter + Backspace + Newline) ─
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
+                dp(36f)
             )
         }
 
-        val speedPresets = listOf(250L to "0.25s", 400L to "0.4s", 600L to "0.6s", 1000L to "1s")
-        speedPresets.forEachIndexed { idx, (ms, label) ->
-            val chip = TextView(this).apply {
-                text = label
-                textSize = 11.5f
-                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-                gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(0, dp(34f), 1f).apply {
-                    if (idx > 0) leftMargin = dp(4f)
-                }
-                setOnClickListener {
-                    BarcodeQueueStore.setFireIntervalMs(this@BarcodeImeService, ms)
-                    refreshSpeedChipStyles()
-                }
+        val clockIv = ImageView(this).apply {
+            setImageResource(R.drawable.ic_kb_schedule)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(16f), dp(16f)).apply {
+                rightMargin = dp(6f)
             }
-            speedChipViews.add(ms to chip)
-            bottomRow.addView(chip)
         }
+        delayClockIcon = clockIv
 
-        val modeBtn = TextView(this).apply {
-            textSize = 11f
+        val delayTv = TextView(this).apply {
+            text = "1.0s / mã"
+            textSize = 12f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        delayValueText = delayTv
+
+        val chevronIv = ImageView(this).apply {
+            setImageResource(R.drawable.ic_kb_expand_more)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(16f), dp(16f)).apply {
+                leftMargin = dp(4f)
+            }
+        }
+        delayChevronIcon = chevronIv
+
+        val delayBox = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10f), 0, dp(8f), 0)
+            layoutParams = LinearLayout.LayoutParams(0, dp(36f), 1f)
+            addView(clockIv)
+            addView(delayTv)
+            addView(chevronIv)
+            setOnClickListener { showDelayOverlay() }
+        }
+        delayTrigger = delayBox
+
+        val eIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_kb_return)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(14f), dp(14f)).apply {
+                rightMargin = dp(4f)
+            }
+        }
+        enterToggleIcon = eIcon
+        val eLabel = TextView(this).apply {
+            text = "Enter"
+            textSize = 11.5f
             typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+        }
+        enterToggleLabel = eLabel
+        val eBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#93C5FD"))
-            background = makeRoundedBg("#1E3258", 8f, "#2563EB")
-            setPadding(dp(8f), 0, dp(8f), 0)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                dp(34f)
-            ).apply { leftMargin = dp(5f) }
+            setPadding(dp(9f), 0, dp(9f), 0)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36f)).apply {
+                leftMargin = dp(8f)
+            }
+            addView(eIcon)
+            addView(eLabel)
             setOnClickListener {
+                val nextMode = BarcodeQueueStore.toggleEnterEnabled(this@BarcodeImeService)
+                statusMessage = if (nextMode == BarcodeQueueStore.SUBMIT_NONE) {
+                    "Đã tắt tự nhấn Enter sau khi nhập mã"
+                } else {
+                    "Đã bật tự nhấn Enter sau khi nhập mã"
+                }
+                refreshUi()
+            }
+            setOnLongClickListener {
                 val nextMode = BarcodeQueueStore.cycleSubmitMode(this@BarcodeImeService)
                 statusMessage = when (nextMode) {
                     BarcodeQueueStore.SUBMIT_ACTION -> "Chế độ gửi: Phím Action của bàn phím"
                     BarcodeQueueStore.SUBMIT_NEWLINE -> "Chế độ gửi: Ký tự xuống dòng"
+                    BarcodeQueueStore.SUBMIT_NONE -> "Chế độ gửi: Chỉ nhập mã (không Enter)"
                     else -> "Chế độ gửi: Phím Enter (máy bắn mã vạch)"
                 }
                 refreshUi()
+                true
             }
         }
-        submitModeBtn = modeBtn
+        enterToggleBtn = eBtn
 
-        val clearBoxBtn = TextView(this).apply {
-            text = "⌫"
+        val bsIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_kb_backspace)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = FrameLayout.LayoutParams(dp(16f), dp(16f), Gravity.CENTER)
+        }
+        backspaceIcon = bsIcon
+        val bsBtn = FrameLayout(this).apply {
+            contentDescription = "Xóa ký tự"
+            layoutParams = LinearLayout.LayoutParams(dp(36f), dp(36f)).apply {
+                leftMargin = dp(4f)
+            }
+            addView(bsIcon)
+            setOnClickListener {
+                sendSingleBackspace()
+                statusMessage = "Đã gửi phím Backspace"
+                refreshUi()
+            }
+            setOnLongClickListener {
+                clearCurrentInputText()
+                statusMessage = "Đã xóa toàn bộ ô nhập"
+                refreshUi()
+                true
+            }
+        }
+        backspaceBtn = bsBtn
+
+        val nlIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_kb_newline)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = FrameLayout.LayoutParams(dp(16f), dp(16f), Gravity.CENTER)
+        }
+        newlineIcon = nlIcon
+        val nlBtn = FrameLayout(this).apply {
+            contentDescription = "Xuống dòng"
+            layoutParams = LinearLayout.LayoutParams(dp(36f), dp(36f)).apply {
+                leftMargin = dp(4f)
+            }
+            addView(nlIcon)
+            setOnClickListener {
+                val ic = currentInputConnection
+                if (ic != null) {
+                    val mode = BarcodeQueueStore.getSubmitMode(this@BarcodeImeService)
+                    val targetMode = if (mode == BarcodeQueueStore.SUBMIT_NONE) {
+                        BarcodeQueueStore.SUBMIT_ENTER
+                    } else {
+                        mode
+                    }
+                    dispatchSubmit(ic, currentInputEditorInfo, targetMode)
+                    statusMessage = "Đã gửi phím Xuống dòng"
+                    refreshUi()
+                }
+            }
+        }
+        newlineBtn = nlBtn
+
+        bottomRow.addView(delayBox)
+        bottomRow.addView(eBtn)
+        bottomRow.addView(bsBtn)
+        bottomRow.addView(nlBtn)
+        deck.addView(bottomRow)
+
+        outerCol.addView(deck)
+        rootFrame.addView(outerCol)
+
+        // ── In-IME Delay Picker Overlay (3x3 Apple-style Grid) ──────────────
+        val overlay = FrameLayout(this).apply {
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = true
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+            setOnClickListener { hideDelayOverlay() }
+        }
+        delayOverlay = overlay
+
+        val sheet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+            isClickable = true
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            )
+        }
+        delaySheet = sheet
+
+        val sheetHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8f) }
+        }
+
+        val sheetTitle = TextView(this).apply {
+            text = "Chọn độ trễ (giây / mã)"
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#FCA5A5"))
-            background = makeRoundedBg("#3B1518", 8f, "#7F1D1D")
-            layoutParams = LinearLayout.LayoutParams(dp(36f), dp(34f)).apply {
-                leftMargin = dp(4f)
-            }
-            setOnClickListener { clearCurrentInputText() }
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
+        delaySheetTitle = sheetTitle
 
-        val manualEnterBtn = TextView(this).apply {
-            text = "↵"
-            textSize = 14f
+        val closeBtn = TextView(this).apply {
+            text = "Đóng"
+            textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#F8FAFC"))
-            background = makeRoundedBg("#334155", 8f)
-            layoutParams = LinearLayout.LayoutParams(dp(36f), dp(34f)).apply {
-                leftMargin = dp(4f)
+            setPadding(dp(10f), dp(4f), dp(10f), dp(4f))
+            setOnClickListener { hideDelayOverlay() }
+        }
+        delaySheetCloseBtn = closeBtn
+
+        sheetHeader.addView(sheetTitle)
+        sheetHeader.addView(closeBtn)
+        sheet.addView(sheetHeader)
+
+        for (rowIdx in 0 until 3) {
+            val gridRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (rowIdx > 0) topMargin = dp(6f)
+                }
             }
-            setOnClickListener {
-                val ic = currentInputConnection ?: return@setOnClickListener
-                dispatchSubmit(ic, currentInputEditorInfo, BarcodeQueueStore.getSubmitMode(this@BarcodeImeService))
+            for (colIdx in 0 until 3) {
+                val opt = delayOptions[rowIdx * 3 + colIdx]
+                val chip = TextView(this).apply {
+                    text = opt.fullLabel
+                    textSize = 11.5f
+                    typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    layoutParams = LinearLayout.LayoutParams(0, dp(34f), 1f).apply {
+                        if (colIdx > 0) leftMargin = dp(6f)
+                    }
+                    setOnClickListener {
+                        BarcodeQueueStore.setFireIntervalMs(this@BarcodeImeService, opt.ms)
+                        statusMessage = "Độ trễ nhập: \${opt.fullLabel}"
+                        hideDelayOverlay()
+                        refreshUi()
+                    }
+                }
+                delayOptionChips.add(opt to chip)
+                gridRow.addView(chip)
             }
+            sheet.addView(gridRow)
         }
 
-        bottomRow.addView(modeBtn)
-        bottomRow.addView(clearBoxBtn)
-        bottomRow.addView(manualEnterBtn)
-        root.addView(bottomRow)
+        overlay.addView(sheet)
+        rootFrame.addView(overlay)
 
         reloadQueueFromStore()
         refreshUi()
-        return root
+        return rootFrame
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        hideDelayOverlay()
         reloadQueueFromStore()
-        refreshUi()
+        val now = SystemClock.uptimeMillis()
+        if (isAutoFiring && cursorIndex < queue.size) {
+            waitingFocusRetries = 0
+            refreshUi()
+        } else if (
+            resumePendingAfterRefocus &&
+            (now - resumePendingSinceMs) <= 20_000L &&
+            queue.isNotEmpty() &&
+            cursorIndex < queue.size
+        ) {
+            resumePendingAfterRefocus = false
+            waitingFocusRetries = 0
+            isAutoFiring = true
+            statusMessage = "Đang tự động nhập tiếp lượt \${cursorIndex + 1}/\${queue.size}..."
+            refreshUi()
+            val delayMs = BarcodeQueueStore.getFireIntervalMs(this).coerceAtLeast(250L)
+            handler.removeCallbacks(autoFireRunnable)
+            handler.postDelayed(autoFireRunnable, delayMs)
+        } else {
+            refreshUi()
+            if (queue.isNotEmpty() && !isSyncing && FirebaseSyncClient.getChannelId(this).isNotBlank()) {
+                pullRemoteProgress(silent = true)
+            }
+        }
         if (queue.isEmpty() && !isSyncing && FirebaseSyncClient.getChannelId(this).isNotBlank()) {
             triggerKeyboardSync(silent = true)
         }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
-        stopAutoFire()
+        if (isAutoFiring && cursorIndex < queue.size) {
+            resumePendingAfterRefocus = true
+            resumePendingSinceMs = SystemClock.uptimeMillis()
+            stopAutoFire(clearResume = false)
+            pushProgressToCloud("paused")
+        } else {
+            stopAutoFire(clearResume = true)
+        }
+        hideDelayOverlay()
         super.onFinishInputView(finishingInput)
     }
 
     override fun onDestroy() {
-        stopAutoFire()
+        stopAutoFire(clearResume = true)
         super.onDestroy()
+    }
+
+    private fun showDelayOverlay() {
+        refreshDelayOptionStyles(resolvePalette())
+        delayOverlay?.visibility = View.VISIBLE
+    }
+
+    private fun hideDelayOverlay() {
+        delayOverlay?.visibility = View.GONE
+    }
+
+    private fun isDarkActive(): Boolean {
+        return when (BarcodeQueueStore.getThemeMode(this)) {
+            BarcodeQueueStore.THEME_DARK -> true
+            BarcodeQueueStore.THEME_LIGHT -> false
+            else -> {
+                val mask = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+                mask == Configuration.UI_MODE_NIGHT_YES
+            }
+        }
+    }
+
+    private fun resolvePalette(): KbPalette {
+        val dark = isDarkActive()
+        return if (dark) {
+            KbPalette(
+                bg = Color.parseColor("#0F1117"),
+                cardBg = Color.parseColor("#181B24"),
+                pillBg = Color.parseColor("#181B24"),
+                border = Color.parseColor("#2D3240"),
+                primaryInk = Color.parseColor("#F9FAFB"),
+                mutedInk = Color.parseColor("#9CA3AF"),
+                primaryAccent = Color.parseColor("#60A5FA"),
+                skuInk = Color.parseColor("#10B981"),
+                enterActiveBg = Color.parseColor("#1E3A8A"),
+                enterActiveBorder = Color.parseColor("#60A5FA"),
+                enterActiveInk = Color.parseColor("#DBEAFE"),
+                idleDot = Color.parseColor("#6B7280"),
+                cobalt = Color.parseColor("#1D4ED8"),
+                syncGreen = Color.parseColor("#10B981"),
+                syncGreenInk = Color.parseColor("#0F172A"),
+                pinAmber = Color.parseColor("#B45309"),
+                deleteRed = Color.parseColor("#DC2626"),
+                overlayScrim = Color.parseColor("#D90F1117")
+            )
+        } else {
+            KbPalette(
+                bg = Color.parseColor("#FFFFFF"),
+                cardBg = Color.parseColor("#F8F9FB"),
+                pillBg = Color.parseColor("#F3F4F6"),
+                border = Color.parseColor("#E5E7EB"),
+                primaryInk = Color.parseColor("#111827"),
+                mutedInk = Color.parseColor("#6A707E"),
+                primaryAccent = Color.parseColor("#1D4ED8"),
+                skuInk = Color.parseColor("#1D4ED8"),
+                enterActiveBg = Color.parseColor("#EFF6FF"),
+                enterActiveBorder = Color.parseColor("#1D4ED8"),
+                enterActiveInk = Color.parseColor("#1E40AF"),
+                idleDot = Color.parseColor("#9CA3AF"),
+                cobalt = Color.parseColor("#1D4ED8"),
+                syncGreen = Color.parseColor("#10B981"),
+                syncGreenInk = Color.parseColor("#0F172A"),
+                pinAmber = Color.parseColor("#B45309"),
+                deleteRed = Color.parseColor("#DC2626"),
+                overlayScrim = Color.parseColor("#CC111827")
+            )
+        }
+    }
+
+    private fun applySystemBarTint(dark: Boolean, bgColor: Int) {
+        try {
+            val win = window?.window ?: return
+            win.navigationBarColor = bgColor
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                @Suppress("DEPRECATION")
+                val flags = win.decorView.systemUiVisibility
+                @Suppress("DEPRECATION")
+                win.decorView.systemUiVisibility = if (dark) {
+                    flags and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+                } else {
+                    flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                }
+            }
+        } catch (_: Exception) {
+            // ignore OEM window restrictions
+        }
     }
 
     private fun reloadQueueFromStore() {
@@ -1368,7 +2086,7 @@ class BarcodeImeService : InputMethodService() {
     private fun startAutoFire() {
         reloadQueueFromStore()
         if (queue.isEmpty()) {
-            statusMessage = "Chưa có mã sản phẩm — bấm ↻ Đồng bộ trước"
+            statusMessage = "Chưa có mã sản phẩm — bấm Đồng bộ trước"
             refreshUi()
             return
         }
@@ -1381,38 +2099,55 @@ class BarcodeImeService : InputMethodService() {
             cursorIndex = 0
             BarcodeQueueStore.setCursor(this, 0)
         }
+        resumePendingAfterRefocus = false
+        waitingFocusRetries = 0
         isAutoFiring = true
-        statusMessage = "Đang tự bắn chuẩn 100% + Enter..."
+        statusMessage = "Đang tự động nhập ở lượt \${(cursorIndex + 1).coerceAtMost(queue.size)}/\${queue.size}..."
         refreshUi()
         handler.removeCallbacks(autoFireRunnable)
         handler.post(autoFireRunnable)
     }
 
-    private fun stopAutoFire() {
+    private fun stopAutoFire(clearResume: Boolean = true) {
         isAutoFiring = false
+        waitingFocusRetries = 0
         handler.removeCallbacks(autoFireRunnable)
+        if (clearResume) {
+            resumePendingAfterRefocus = false
+        }
     }
 
     private fun fireNextEntry(fromAutoLoop: Boolean) {
         if (queue.isEmpty()) {
-            stopAutoFire()
+            stopAutoFire(clearResume = true)
             refreshUi()
             return
         }
         if (cursorIndex >= queue.size) {
-            stopAutoFire()
-            statusMessage = "✓ Đã bắn xong toàn bộ \${queue.size} mã!"
+            stopAutoFire(clearResume = true)
+            statusMessage = "✓ Đã nhập xong toàn bộ \${queue.size}/\${queue.size} mã"
             refreshUi()
             return
         }
         val ic = currentInputConnection
         if (ic == null) {
-            stopAutoFire()
-            statusMessage = "Tạm dừng ở \${cursorIndex}/\${queue.size} (ô nhập mất focus)"
+            if (fromAutoLoop && isAutoFiring && waitingFocusRetries < 15) {
+                waitingFocusRetries += 1
+                statusMessage = "Đang chờ ô nhập sẵn sàng (\$cursorIndex/\${queue.size})..."
+                refreshUi()
+                handler.removeCallbacks(autoFireRunnable)
+                handler.postDelayed(autoFireRunnable, 200L)
+                return
+            }
+            resumePendingAfterRefocus = true
+            resumePendingSinceMs = SystemClock.uptimeMillis()
+            stopAutoFire(clearResume = false)
+            statusMessage = "Chờ chạm lại ô nhập để kiểm tiếp (\$cursorIndex/\${queue.size})"
             refreshUi()
             return
         }
 
+        waitingFocusRetries = 0
         val entry = queue[cursorIndex]
         ic.beginBatchEdit()
         ic.commitText(entry.code, 1)
@@ -1420,33 +2155,84 @@ class BarcodeImeService : InputMethodService() {
 
         val mode = BarcodeQueueStore.getSubmitMode(this)
         val editorInfo = currentInputEditorInfo
-        handler.postDelayed({
-            val activeIc = currentInputConnection ?: return@postDelayed
-            dispatchSubmit(activeIc, editorInfo, mode)
-        }, 35L)
+        val submitDelayMs = if (mode != BarcodeQueueStore.SUBMIT_NONE) 35L else 0L
+        if (mode != BarcodeQueueStore.SUBMIT_NONE) {
+            handler.postDelayed({
+                val activeIc = currentInputConnection ?: return@postDelayed
+                dispatchSubmit(activeIc, editorInfo, mode)
+            }, submitDelayMs)
+        }
 
         cursorIndex += 1
         BarcodeQueueStore.setCursor(this, cursorIndex)
 
         if (cursorIndex >= queue.size) {
-            stopAutoFire()
-            statusMessage = "✓ Đã bắn xong toàn bộ \${queue.size}/\${queue.size} mã!"
+            stopAutoFire(clearResume = true)
+            pushProgressToCloud("completed", entry.code)
+            statusMessage = "✓ Đã nhập xong toàn bộ \${queue.size}/\${queue.size} mã!"
             refreshUi()
             return
         }
 
-        statusMessage = "Đã bắn: \${entry.code} (\${cursorIndex}/\${queue.size})"
+        if (!fromAutoLoop) {
+            pushProgressToCloud("paused", entry.code)
+        } else if (cursorIndex % 5 == 0) {
+            pushProgressToCloud("running", entry.code)
+        }
+
+        statusMessage = if (fromAutoLoop) {
+            "Đang tự động nhập ở lượt \$cursorIndex/\${queue.size}..."
+        } else {
+            "Đã nhập +1 mã (\$cursorIndex/\${queue.size})"
+        }
         refreshUi()
 
         if (fromAutoLoop && isAutoFiring) {
             val delayMs = BarcodeQueueStore.getFireIntervalMs(this)
             handler.removeCallbacks(autoFireRunnable)
-            handler.postDelayed(autoFireRunnable, delayMs)
+            handler.postDelayed(autoFireRunnable, submitDelayMs + delayMs)
+        }
+    }
+
+    private fun pushProgressToCloud(status: String, lastCode: String = "") {
+        val codeToSend = lastCode.ifBlank {
+            if (queue.isNotEmpty() && cursorIndex < queue.size) queue[cursorIndex].code else ""
+        }
+        FirebaseSyncClient.pushCheckProgress(
+            context = this,
+            cursorIndex = cursorIndex,
+            totalSteps = queue.size,
+            status = status,
+            lastCode = codeToSend
+        )
+    }
+
+    private fun pullRemoteProgress(silent: Boolean) {
+        FirebaseSyncClient.fetchCheckProgress(this) { remote ->
+            if (remote == null || isAutoFiring || queue.isEmpty()) return@fetchCheckProgress
+            if (remote.totalSteps > 0 && remote.totalSteps != queue.size && remote.cursorIndex > queue.size) {
+                return@fetchCheckProgress
+            }
+            val clamped = remote.cursorIndex.coerceIn(0, queue.size)
+            if (clamped != cursorIndex) {
+                cursorIndex = clamped
+                BarcodeQueueStore.setCursor(this, cursorIndex)
+                statusMessage = if (cursorIndex >= queue.size) {
+                    "Đã hoàn tất \${queue.size}/\${queue.size} (\${remote.updatedByLabel})"
+                } else {
+                    "Tiếp từ lượt \${cursorIndex + 1}/\${queue.size} (\${remote.updatedByLabel})"
+                }
+                refreshUi()
+            } else if (!silent && remote.status == "paused" && cursorIndex > 0) {
+                statusMessage = "Đang tạm dừng lượt \$cursorIndex/\${queue.size} (\${remote.updatedByLabel})"
+                refreshUi()
+            }
         }
     }
 
     private fun dispatchSubmit(ic: InputConnection, editorInfo: EditorInfo?, mode: String) {
         when (mode) {
+            BarcodeQueueStore.SUBMIT_NONE -> Unit
             BarcodeQueueStore.SUBMIT_ACTION -> {
                 val rawAction = (editorInfo?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
                 val targetAction = when (rawAction) {
@@ -1470,6 +2256,21 @@ class BarcodeImeService : InputMethodService() {
         }
     }
 
+    private fun sendSingleBackspace() {
+        val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)
+        if (!selected.isNullOrEmpty()) {
+            ic.commitText("", 1)
+            return
+        }
+        val deleted = ic.deleteSurroundingText(1, 0)
+        if (!deleted) {
+            val now = SystemClock.uptimeMillis()
+            ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL, 0))
+            ic.sendKeyEvent(KeyEvent(now, now + 15L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL, 0))
+        }
+    }
+
     private fun clearCurrentInputText() {
         val ic = currentInputConnection ?: return
         val before = ic.getTextBeforeCursor(200, 0)?.length ?: 0
@@ -1487,21 +2288,24 @@ class BarcodeImeService : InputMethodService() {
         if (isSyncing) return
         stopAutoFire()
         isSyncing = true
-        statusMessage = "Đang đồng bộ danh sách mã từ Firebase..."
+        statusMessage = "Đang đồng bộ danh sách mã mới nhất..."
         refreshUi()
         FirebaseSyncClient.fetchLatest(this, forceApply = true) { res ->
             isSyncing = false
             reloadQueueFromStore()
             statusMessage = if (res.success) {
-                "Đã tải \${queue.size} mã bắn (\${BarcodeQueueStore.getProductCount(this)} SP)"
+                "Đã đồng bộ \${queue.size} mã (\${BarcodeQueueStore.getProductCount(this)} SP)"
             } else {
                 res.message
             }
             refreshUi()
+            if (res.success) {
+                pullRemoteProgress(silent = silent)
+            }
             if (!silent && res.success) {
                 Toast.makeText(
                     this,
-                    "Đã tải \${queue.size} mã từ QRBatch Web!",
+                    "Đã đồng bộ \${queue.size} mã từ QRBatch Web!",
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -1530,104 +2334,253 @@ class BarcodeImeService : InputMethodService() {
     }
 
     private fun refreshUi() {
+        val dark = isDarkActive()
+        val p = resolvePalette()
+        applySystemBarTint(dark, p.bg)
+
+        // Root & divider
+        deckContainer?.setBackgroundColor(p.bg)
+        topDivider?.setBackgroundColor(p.border)
+
         val total = queue.size
         val clamped = cursorIndex.coerceIn(0, total)
         val isPausedMid = !isAutoFiring && clamped in 1 until total
 
-        counterText?.text = "\$clamped/\$total"
+        // Row 1: Status dot + counter + switcher + 3 pills
         statusDot?.background = makeCircleBg(
             when {
-                isAutoFiring -> "#10B981"
-                isPausedMid -> "#F59E0B"
-                else -> "#64748B"
+                isAutoFiring -> p.syncGreen
+                isPausedMid -> p.pinAmber
+                else -> p.idleDot
             }
         )
+        progressLabel?.apply {
+            text = "\$clamped/\$total"
+            setTextColor(p.primaryInk)
+        }
+        switchKeyBtn?.background = makeRoundedBg(p.pillBg, 999f, p.border)
+        switchKeyIcon?.setColorFilter(p.mutedInk)
 
+        syncPill?.background = makeRoundedBg(p.pillBg, 999f, p.border)
+        syncPillIcon?.setColorFilter(p.mutedInk)
+        syncPillText?.apply {
+            text = if (isSyncing) "Đang tải..." else "Đồng bộ"
+            setTextColor(p.primaryInk)
+        }
+
+        resetPill?.background = makeRoundedBg(p.pillBg, 999f, p.border)
+        resetPillIcon?.setColorFilter(p.mutedInk)
+        resetPillText?.setTextColor(p.primaryInk)
+
+        val themeMode = BarcodeQueueStore.getThemeMode(this)
+        themePill?.background = makeRoundedBg(p.pillBg, 999f, p.border)
+        themePillIcon?.apply {
+            setImageResource(
+                when (themeMode) {
+                    BarcodeQueueStore.THEME_LIGHT -> R.drawable.ic_sun
+                    BarcodeQueueStore.THEME_DARK -> R.drawable.ic_moon
+                    else -> R.drawable.ic_kb_contrast
+                }
+            )
+            setColorFilter(p.primaryAccent)
+        }
+        themePillText?.apply {
+            text = when (themeMode) {
+                BarcodeQueueStore.THEME_LIGHT -> "Sáng"
+                BarcodeQueueStore.THEME_DARK -> "Tối"
+                else -> "Hệ thống"
+            }
+            setTextColor(p.primaryInk)
+        }
+
+        // Row 2: Active SKU Display Box
+        skuCard?.background = makeRoundedBg(p.cardBg, 14f, p.border)
         if (total == 0) {
-            codePreviewText?.text = "Chưa có danh sách mã sản phẩm"
-            codePreviewText?.setTextColor(Color.parseColor("#94A3B8"))
-            namePreviewText?.text = statusMessage.ifBlank { "Mở QRBatch Web đồng bộ rồi bấm ↻ Đồng bộ" }
+            skuCodeText?.apply {
+                text = "Chưa có danh sách mã sản phẩm"
+                setTextColor(p.mutedInk)
+            }
+            skuSeqText?.visibility = View.GONE
+            statusSubText?.apply {
+                text = statusMessage.ifBlank { "Mở QRBatch Web đồng bộ rồi bấm Đồng bộ" }
+                setTextColor(p.mutedInk)
+            }
         } else if (clamped >= total) {
-            codePreviewText?.text = "✓ Hoàn tất \$total/\$total mã"
-            codePreviewText?.setTextColor(Color.parseColor("#6EE7B7"))
-            namePreviewText?.text = statusMessage.ifBlank { "Bấm ▶ Tự bắn để chạy lại từ đầu hoặc ↺ 0" }
+            skuCodeText?.apply {
+                text = "✓ Hoàn tất \$total/\$total mã"
+                setTextColor(p.skuInk)
+            }
+            skuSeqText?.visibility = View.GONE
+            statusSubText?.apply {
+                text = statusMessage.ifBlank { "Bấm Tự bắn để chạy lại từ đầu hoặc đặt lại về 0" }
+                setTextColor(p.mutedInk)
+            }
         } else {
             val nextEntry = queue[clamped]
-            val seqSuffix = if (nextEntry.totalForProduct > 1) " (\${nextEntry.seq}/\${nextEntry.totalForProduct})" else ""
-            codePreviewText?.text = "\${nextEntry.code}\$seqSuffix"
-            codePreviewText?.setTextColor(Color.parseColor("#6EE7B7"))
-            val defaultSub = if (nextEntry.name.isNotBlank()) {
-                nextEntry.name
+            skuCodeText?.apply {
+                text = nextEntry.code
+                setTextColor(p.skuInk)
+            }
+            if (nextEntry.totalForProduct > 1) {
+                skuSeqText?.apply {
+                    visibility = View.VISIBLE
+                    text = "(\${nextEntry.seq}/\${nextEntry.totalForProduct})"
+                    setTextColor(p.skuInk)
+                }
             } else {
-                "Sẵn sàng bắn mã #\${clamped + 1}/\$total"
+                skuSeqText?.visibility = View.GONE
             }
-            namePreviewText?.text = statusMessage.ifBlank { defaultSub }
-        }
-
-        playPauseBtn?.apply {
-            text = when {
-                isAutoFiring -> "❚❚ Dừng"
-                isPausedMid -> "▶ Tiếp"
-                else -> "▶ Tự bắn"
+            val defaultSub = when {
+                isPausedMid -> "Đã tạm dừng ở lượt \$clamped/\$total"
+                nextEntry.name.isNotBlank() -> nextEntry.name
+                else -> "Sẵn sàng nhập mã lượt \${clamped + 1}/\$total"
             }
-            background = makeRoundedBg(if (isAutoFiring) "#D97706" else "#2563EB", 11f)
+            statusSubText?.apply {
+                text = statusMessage.ifBlank { defaultSub }
+                setTextColor(p.mutedInk)
+            }
         }
 
-        val submitLabel = when (BarcodeQueueStore.getSubmitMode(this)) {
-            BarcodeQueueStore.SUBMIT_ACTION -> "↵ Action"
-            BarcodeQueueStore.SUBMIT_NEWLINE -> "↵ Dòng"
-            else -> "↵ Enter"
-        }
-        submitModeBtn?.text = submitLabel
-        refreshSpeedChipStyles()
-    }
+        // Row 3: Primary Transport & Action Row
+        prevBtn?.background = makeRoundedBg(p.pillBg, 12f, p.border)
+        prevIcon?.setColorFilter(p.primaryInk)
+        nextBtn?.background = makeRoundedBg(p.pillBg, 12f, p.border)
+        nextIcon?.setColorFilter(p.primaryInk)
 
-    private fun refreshSpeedChipStyles() {
+        playBtn?.background = makeRoundedBg(p.cobalt, 12f)
+        playIcon?.apply {
+            setImageResource(if (isAutoFiring) R.drawable.ic_kb_pause else R.drawable.ic_kb_play)
+            setColorFilter(Color.WHITE)
+        }
+        playLabel?.text = when {
+            isAutoFiring -> "Tạm dừng"
+            isPausedMid -> "Tiếp"
+            else -> "Tự bắn"
+        }
+
+        stepOneBtn?.background = makeRoundedBg(p.syncGreen, 12f)
+        stepOneLabel?.setTextColor(p.syncGreenInk)
+        stepOneIcon?.setColorFilter(p.syncGreenInk)
+
+        // Row 4: Bottom Controls
+        delayTrigger?.background = makeRoundedBg(p.pillBg, 12f, p.border)
+        delayClockIcon?.setColorFilter(p.primaryAccent)
+        delayChevronIcon?.setColorFilter(p.mutedInk)
         val currentMs = BarcodeQueueStore.getFireIntervalMs(this)
-        speedChipViews.forEach { (ms, view) ->
-            val selected = ms == currentMs
-            view.background = makeRoundedBg(
-                colorHex = if (selected) "#2563EB" else "#1E293B",
-                radiusDp = 8f,
-                strokeHex = if (selected) "#60A5FA" else "#334155"
-            )
-            view.setTextColor(Color.parseColor(if (selected) "#FFFFFF" else "#CBD5E1"))
+        delayValueText?.apply {
+            text = formatDelayLabel(currentMs)
+            setTextColor(p.primaryInk)
+        }
+
+        val submitMode = BarcodeQueueStore.getSubmitMode(this)
+        val enterActive = submitMode != BarcodeQueueStore.SUBMIT_NONE
+        enterToggleBtn?.background = if (enterActive) {
+            makeRoundedBg(p.enterActiveBg, 8f, p.enterActiveBorder)
+        } else {
+            makeRoundedBg(p.pillBg, 8f, p.border)
+        }
+        val enterInk = if (enterActive) p.enterActiveInk else p.mutedInk
+        enterToggleIcon?.setColorFilter(enterInk)
+        enterToggleLabel?.apply {
+            text = when (submitMode) {
+                BarcodeQueueStore.SUBMIT_ACTION -> "Action"
+                BarcodeQueueStore.SUBMIT_NEWLINE -> "Dòng"
+                else -> "Enter"
+            }
+            setTextColor(enterInk)
+        }
+
+        backspaceBtn?.background = makeRoundedBg(p.pillBg, 8f, p.border)
+        backspaceIcon?.setColorFilter(p.deleteRed)
+
+        newlineBtn?.background = makeRoundedBg(p.pillBg, 8f, p.border)
+        newlineIcon?.setColorFilter(p.mutedInk)
+
+        if (delayOverlay?.visibility == View.VISIBLE) {
+            refreshDelayOptionStyles(p)
         }
     }
 
-    private fun makeSmallChip(label: String, bgHex: String, textHex: String, onClick: () -> Unit): TextView {
-        return TextView(this).apply {
+    private fun refreshDelayOptionStyles(p: KbPalette) {
+        delayOverlay?.setBackgroundColor(p.overlayScrim)
+        delaySheet?.background = makeRoundedBg(p.bg, 16f, p.border)
+        delaySheetTitle?.setTextColor(p.primaryInk)
+        delaySheetCloseBtn?.apply {
+            background = makeRoundedBg(p.pillBg, 999f, p.border)
+            setTextColor(p.primaryInk)
+        }
+        val currentMs = BarcodeQueueStore.getFireIntervalMs(this)
+        delayOptionChips.forEach { (opt, view) ->
+            val selected = opt.ms == currentMs
+            view.background = if (selected) {
+                makeRoundedBg(p.enterActiveBg, 10f, p.enterActiveBorder)
+            } else {
+                makeRoundedBg(p.pillBg, 10f, p.border)
+            }
+            view.setTextColor(if (selected) p.enterActiveInk else p.primaryInk)
+        }
+    }
+
+    private fun formatDelayLabel(ms: Long): String {
+        val preset = delayOptions.firstOrNull { it.ms == ms }
+        if (preset != null) return preset.fullLabel
+        val sec = ms / 1000.0
+        val clean = if (ms % 100L == 0L) String.format(Locale.US, "%.1fs", sec) else String.format(Locale.US, "%.2fs", sec)
+        return "\$clean / mã"
+    }
+
+    private fun buildTopPill(
+        iconRes: Int,
+        label: String,
+        marginLeftDp: Float,
+        onClick: () -> Unit
+    ): Triple<LinearLayout, ImageView, TextView> {
+        val icon = ImageView(this).apply {
+            setImageResource(iconRes)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(14f), dp(14f)).apply {
+                rightMargin = dp(4f)
+            }
+        }
+        val tv = TextView(this).apply {
             text = label
-            textSize = 11.5f
-            typeface = Typeface.DEFAULT_BOLD
+            textSize = 11f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            maxLines = 1
+        }
+        val pill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor(textHex))
-            background = makeRoundedBg(bgHex, 8f, "#334155")
-            setPadding(dp(8f), dp(5f), dp(8f), dp(5f))
+            setPadding(dp(8f), 0, dp(8f), 0)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { leftMargin = dp(5f) }
+                dp(28f)
+            ).apply {
+                if (marginLeftDp > 0f) leftMargin = dp(marginLeftDp)
+            }
+            addView(icon)
+            addView(tv)
             setOnClickListener { onClick() }
         }
+        return Triple(pill, icon, tv)
     }
 
     private fun dp(value: Float): Int = (value * resources.displayMetrics.density).toInt()
 
-    private fun makeRoundedBg(colorHex: String, radiusDp: Float, strokeHex: String? = null): GradientDrawable {
+    private fun makeRoundedBg(colorInt: Int, radiusDp: Float, strokeInt: Int? = null): GradientDrawable {
         return GradientDrawable().apply {
-            setColor(Color.parseColor(colorHex))
+            setColor(colorInt)
             cornerRadius = radiusDp * resources.displayMetrics.density
-            if (strokeHex != null) {
-                setStroke(dp(1f).coerceAtLeast(1), Color.parseColor(strokeHex))
+            if (strokeInt != null) {
+                setStroke(dp(1f).coerceAtLeast(1), strokeInt)
             }
         }
     }
 
-    private fun makeCircleBg(colorHex: String): GradientDrawable {
+    private fun makeCircleBg(colorInt: Int): GradientDrawable {
         return GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.parseColor(colorHex))
+            setColor(colorInt)
         }
     }
 }
@@ -2591,6 +3544,157 @@ object FirebaseSyncClient {
             conn.responseCode in 200..299
         } catch (_: Exception) {
             false
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    data class RemoteCheckProgress(
+        val cursorIndex: Int,
+        val totalSteps: Int,
+        val status: String,
+        val lastCode: String,
+        val updatedByLabel: String,
+        val updatedBySource: String
+    )
+
+    fun pushCheckProgress(
+        context: Context,
+        cursorIndex: Int,
+        totalSteps: Int,
+        status: String,
+        lastCode: String = ""
+    ) {
+        val appCtx = context.applicationContext
+        val channelId = getChannelId(appCtx).trim()
+        if (channelId.length < 16) return
+        val label = QrAuthHelper.getAccountLabel(appCtx).trim().ifBlank { "Android" }.take(80)
+        val safeStatus = when (status) {
+            "idle", "running", "paused", "completed" -> status
+            else -> "paused"
+        }
+        val safeCursor = cursorIndex.coerceIn(0, 100000)
+        val safeTotal = totalSteps.coerceIn(0, 100000)
+        val safeCode = lastCode.trim().take(200)
+        executor.execute {
+            sendCheckProgressCommit(
+                channelId = channelId,
+                cursorIndex = safeCursor,
+                totalSteps = safeTotal,
+                status = safeStatus,
+                lastCode = safeCode,
+                updatedByLabel = label
+            )
+        }
+    }
+
+    private fun sendCheckProgressCommit(
+        channelId: String,
+        cursorIndex: Int,
+        totalSteps: Int,
+        status: String,
+        lastCode: String,
+        updatedByLabel: String
+    ): Boolean {
+        var conn: HttpURLConnection? = null
+        return try {
+            val encodedDb = URLEncoder.encode(DATABASE_ID, "UTF-8")
+            val encodedKey = URLEncoder.encode(API_KEY, "UTF-8")
+            val urlStr =
+                "https://firestore.googleapis.com/v1/projects/\$PROJECT_ID/databases/\$encodedDb/documents:commit?key=\$encodedKey"
+
+            val fieldsObj = JSONObject().apply {
+                put("cursorIndex", JSONObject().put("integerValue", cursorIndex.toString()))
+                put("totalSteps", JSONObject().put("integerValue", totalSteps.toString()))
+                put("status", JSONObject().put("stringValue", status))
+                put("lastCode", JSONObject().put("stringValue", lastCode))
+                put("updatedByLabel", JSONObject().put("stringValue", updatedByLabel))
+                put("updatedBySource", JSONObject().put("stringValue", "android"))
+            }
+
+            val updateObj = JSONObject().apply {
+                put(
+                    "name",
+                    "projects/\$PROJECT_ID/databases/\$DATABASE_ID/documents/syncChannels/\$channelId/live/progress"
+                )
+                put("fields", fieldsObj)
+            }
+
+            val transformObj = JSONObject().apply {
+                put("fieldPath", "updatedAt")
+                put("setToServerValue", "REQUEST_TIME")
+            }
+
+            val writeObj = JSONObject().apply {
+                put("update", updateObj)
+                put("updateTransforms", JSONArray().put(transformObj))
+            }
+
+            val bodyBytes = JSONObject()
+                .put("writes", JSONArray().put(writeObj))
+                .toString()
+                .toByteArray(Charsets.UTF_8)
+
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 3000
+                readTimeout = 3000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+            }
+            conn.outputStream.use { it.write(bodyBytes) }
+            conn.responseCode in 200..299
+        } catch (_: Exception) {
+            false
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    fun fetchCheckProgress(
+        context: Context,
+        onResult: (RemoteCheckProgress?) -> Unit
+    ) {
+        val appCtx = context.applicationContext
+        val channelId = getChannelId(appCtx).trim()
+        if (channelId.length < 16) {
+            mainHandler.post { onResult(null) }
+            return
+        }
+        executor.execute {
+            val result = fetchCheckProgressBlocking(channelId)
+            mainHandler.post { onResult(result) }
+        }
+    }
+
+    private fun fetchCheckProgressBlocking(channelId: String): RemoteCheckProgress? {
+        var conn: HttpURLConnection? = null
+        return try {
+            val encodedDb = URLEncoder.encode(DATABASE_ID, "UTF-8")
+            val encodedCh = URLEncoder.encode(channelId, "UTF-8")
+            val encodedKey = URLEncoder.encode(API_KEY, "UTF-8")
+            val urlStr =
+                "https://firestore.googleapis.com/v1/projects/\$PROJECT_ID/databases/\$encodedDb/documents/syncChannels/\$encodedCh/live/progress?key=\$encodedKey"
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 3500
+                readTimeout = 3500
+                setRequestProperty("Accept", "application/json")
+            }
+            if (conn.responseCode !in 200..299) return null
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val fields = JSONObject(body).optJSONObject("fields") ?: return null
+            RemoteCheckProgress(
+                cursorIndex = readInt(fields, "cursorIndex", 0).coerceAtLeast(0),
+                totalSteps = readInt(fields, "totalSteps", 0).coerceAtLeast(0),
+                status = readString(fields, "status", "paused"),
+                lastCode = readString(fields, "lastCode", ""),
+                updatedByLabel = readString(fields, "updatedByLabel", "Thiết bị khác"),
+                updatedBySource = readString(fields, "updatedBySource", "web")
+            )
+        } catch (_: Exception) {
+            null
         } finally {
             conn?.disconnect()
         }
@@ -8098,25 +9202,9 @@ jobs:
           name: QRBatch-AutoClick-APK
           path: QRBatch-AutoClick.apk
 
-      - name: Publish GitHub Release for Direct Download & Auto-Update
-        env:
-          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
-        run: |
-          VERSION=\$(grep -oP 'versionName\\s*=\\s*"\\K[^"]+' app/build.gradle.kts || echo "${APK_TEMPLATE_VERSION_NAME}")
-          TAG="v\$VERSION"
-          if gh release view "\$TAG" >/dev/null 2>&1; then
-            gh release upload "\$TAG" QRBatch-AutoClick.apk --clobber
-            gh release edit "\$TAG" --latest
-          else
-            gh release create "\$TAG" QRBatch-AutoClick.apk \\
-              --latest \\
-              --title "QRBatch Auto Click \$TAG" \\
-              --notes "Bản build tự động \$TAG hỗ trợ Android APK (đồng bộ Firebase, bàn phím bắn mã vạch) và iOS Keyboard IPA cho iPhone."
-          fi
-
   build-ios-ipa:
     runs-on: macos-latest
-    needs: [build-apk]
+    timeout-minutes: 15
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -8147,11 +9235,13 @@ jobs:
         run: |
           APP_PATH="ios/build/Build/Products/Release-iphoneos/QRBatchKeyboard.app"
           test -d "\$APP_PATH"
+          test -f "\$APP_PATH/Info.plist"
           ls -la "\$APP_PATH/PlugIns"
           rm -rf ipa_stage QRBatch-iOS-Keyboard.ipa
           mkdir -p ipa_stage/Payload
           cp -R "\$APP_PATH" ipa_stage/Payload/
           (cd ipa_stage && zip -qry ../QRBatch-iOS-Keyboard.ipa Payload)
+          unzip -l QRBatch-iOS-Keyboard.ipa | grep -q "Payload/QRBatchKeyboard.app/Info.plist"
           ls -lh QRBatch-iOS-Keyboard.ipa
 
       - name: Upload iOS IPA Artifact
@@ -8160,20 +9250,110 @@ jobs:
           name: QRBatch-iOS-Keyboard-IPA
           path: QRBatch-iOS-Keyboard.ipa
 
-      - name: Attach iOS IPA to GitHub Release
+  build-ios-ipa-fallback:
+    runs-on: macos-15-intel
+    needs: [build-ios-ipa]
+    if: \${{ failure() }}
+    timeout-minutes: 20
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build Unsigned iOS App & Custom Keyboard Extension (Intel Fallback)
+        working-directory: ios
+        run: |
+          xcodebuild \\
+            -project QRBatchKeyboard.xcodeproj \\
+            -scheme QRBatchKeyboard \\
+            -configuration Release \\
+            -sdk iphoneos \\
+            -derivedDataPath build \\
+            CODE_SIGNING_ALLOWED=NO \\
+            CODE_SIGNING_REQUIRED=NO \\
+            CODE_SIGN_IDENTITY="" \\
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \\
+            build
+
+      - name: Package QRBatch-iOS-Keyboard.ipa
+        run: |
+          APP_PATH="ios/build/Build/Products/Release-iphoneos/QRBatchKeyboard.app"
+          test -d "\$APP_PATH"
+          test -f "\$APP_PATH/Info.plist"
+          ls -la "\$APP_PATH/PlugIns"
+          rm -rf ipa_stage QRBatch-iOS-Keyboard.ipa
+          mkdir -p ipa_stage/Payload
+          cp -R "\$APP_PATH" ipa_stage/Payload/
+          (cd ipa_stage && zip -qry ../QRBatch-iOS-Keyboard.ipa Payload)
+          unzip -l QRBatch-iOS-Keyboard.ipa | grep -q "Payload/QRBatchKeyboard.app/Info.plist"
+          ls -lh QRBatch-iOS-Keyboard.ipa
+
+      - name: Upload iOS IPA Artifact (Fallback)
+        uses: actions/upload-artifact@v4
+        with:
+          name: QRBatch-iOS-Keyboard-IPA-Fallback
+          path: QRBatch-iOS-Keyboard.ipa
+
+  publish-release:
+    runs-on: ubuntu-latest
+    needs: [build-apk, build-ios-ipa, build-ios-ipa-fallback]
+    if: \${{ always() && needs.build-apk.result == 'success' && (needs.build-ios-ipa.result == 'success' || needs.build-ios-ipa-fallback.result == 'success') }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Download Android APK Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: QRBatch-AutoClick-APK
+          path: release-assets
+
+      - name: Download iOS IPA Artifact (Primary)
+        if: \${{ needs.build-ios-ipa.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: QRBatch-iOS-Keyboard-IPA
+          path: release-assets
+
+      - name: Download iOS IPA Artifact (Fallback)
+        if: \${{ needs.build-ios-ipa.result != 'success' && needs.build-ios-ipa-fallback.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: QRBatch-iOS-Keyboard-IPA-Fallback
+          path: release-assets
+
+      - name: Verify Release Assets
+        run: |
+          test -s release-assets/QRBatch-AutoClick.apk
+          test -s release-assets/QRBatch-iOS-Keyboard.ipa
+          unzip -l release-assets/QRBatch-iOS-Keyboard.ipa | grep -q "Payload/QRBatchKeyboard.app/Info.plist"
+          ls -lh release-assets
+
+      - name: Publish GitHub Release (APK + IPA Atomically)
         env:
           GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
         run: |
-          VERSION=\$(sed -n 's/.*versionName[[:space:]]*=[[:space:]]*"\\([^"]*\\)".*/\\1/p' app/build.gradle.kts | head -n 1)
-          VERSION="\${VERSION:-${APK_TEMPLATE_VERSION_NAME}}"
+          VERSION=\$(grep -oP 'versionName\\s*=\\s*"\\K[^"]+' app/build.gradle.kts || echo "${APK_TEMPLATE_VERSION_NAME}")
           TAG="v\$VERSION"
           if gh release view "\$TAG" >/dev/null 2>&1; then
-            gh release upload "\$TAG" QRBatch-iOS-Keyboard.ipa --clobber
+            gh release upload "\$TAG" \\
+              release-assets/QRBatch-AutoClick.apk \\
+              release-assets/QRBatch-iOS-Keyboard.ipa \\
+              --clobber
+            gh release edit "\$TAG" --latest
           else
-            gh release create "\$TAG" QRBatch-iOS-Keyboard.ipa \\
+            gh release create "\$TAG" \\
+              release-assets/QRBatch-AutoClick.apk \\
+              release-assets/QRBatch-iOS-Keyboard.ipa \\
               --latest \\
               --title "QRBatch Auto Click \$TAG" \\
-              --notes "Bản build tự động \$TAG (Android APK + iOS Keyboard IPA)."
+              --notes "Bản build tự động \$TAG hỗ trợ Android APK (đồng bộ Firebase, bàn phím bắn mã vạch) và iOS Keyboard IPA cho iPhone."
           fi
 `;
 
@@ -8377,6 +9557,66 @@ jobs:
       path: 'app/src/main/res/drawable/ic_moon.xml',
       label: 'ic_moon.xml',
       content: icMoonXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_kb_restart.xml',
+      label: 'ic_kb_restart.xml',
+      content: icKbRestartXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_kb_contrast.xml',
+      label: 'ic_kb_contrast.xml',
+      content: icKbContrastXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_kb_chevron_left.xml',
+      label: 'ic_kb_chevron_left.xml',
+      content: icKbChevronLeftXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_kb_chevron_right.xml',
+      label: 'ic_kb_chevron_right.xml',
+      content: icKbChevronRightXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_kb_play.xml',
+      label: 'ic_kb_play.xml',
+      content: icKbPlayXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_kb_pause.xml',
+      label: 'ic_kb_pause.xml',
+      content: icKbPauseXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_kb_return.xml',
+      label: 'ic_kb_return.xml',
+      content: icKbReturnXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_kb_schedule.xml',
+      label: 'ic_kb_schedule.xml',
+      content: icKbScheduleXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_kb_expand_more.xml',
+      label: 'ic_kb_expand_more.xml',
+      content: icKbExpandMoreXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_kb_backspace.xml',
+      label: 'ic_kb_backspace.xml',
+      content: icKbBackspaceXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_kb_newline.xml',
+      label: 'ic_kb_newline.xml',
+      content: icKbNewlineXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_kb_globe.xml',
+      label: 'ic_kb_globe.xml',
+      content: icKbGlobeXml,
     },
     {
       path: 'app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml',

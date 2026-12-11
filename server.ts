@@ -39,6 +39,7 @@ interface PendingOAuthState {
 interface PushFileItem {
   path: string;
   content: string;
+  encoding?: 'utf-8' | 'base64';
 }
 
 const pendingOAuthStates = new Map<string, PendingOAuthState>();
@@ -635,7 +636,9 @@ async function createServer(): Promise<void> {
         res.status(413).json({ error: 'Tổng dung lượng mã nguồn vượt quá 2 MB.' });
         return;
       }
-      files.push({ path: f.path, content: f.content });
+      const encoding: 'utf-8' | 'base64' =
+        f.encoding === 'base64' ? 'base64' : 'utf-8';
+      files.push({ path: f.path, content: f.content, encoding });
     }
 
     const versionName =
@@ -749,7 +752,7 @@ async function createServer(): Promise<void> {
               method: 'POST',
               body: JSON.stringify({
                 content: file.content,
-                encoding: 'utf-8',
+                encoding: file.encoding === 'base64' ? 'base64' : 'utf-8',
               }),
             });
             if (!blobRes.ok || typeof blobRes.data.sha !== 'string') {

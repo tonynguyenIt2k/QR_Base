@@ -18,6 +18,7 @@ import {
   Sun,
   Table2,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import { auth, googleProvider } from './firebase';
@@ -43,19 +44,30 @@ import {
 import {
   CHANNEL_OWNER_MISMATCH_CODE,
   QR_SESSION_INVALID_CODE,
+  acceptSessionMembership,
+  computeQueueSignature,
   deleteSyncChannel,
   fetchSyncChannelOnce,
   fetchUserWorkspaceAuthoritative,
   generateSyncChannelId,
   isValidChannelIdFormat,
+  publishCheckProgress,
   publishLiveRunSignal,
   publishSyncChannel,
+  removeSessionMember,
   saveUserWorkspace,
+  subscribeCheckProgress,
   subscribeLiveRunSignal,
+  subscribeOwnedSessionMembers,
+  subscribeSharedSessionsForEmail,
   subscribeSyncChannel,
   subscribeUserWorkspace,
+  updateSyncChannelAsEditor,
   updateSyncChannelViaQrSession,
+  type CheckProgressSnapshot,
+  type CheckProgressStatus,
   type LiveRunSignal,
+  type SessionMembership,
   type SyncChannelSnapshot,
   type WorkspaceSnapshot,
 } from './utils/firebaseSync';
@@ -89,6 +101,7 @@ const STORAGE_QR_SESSION_KEY = 'qrbatch_qr_session_v1';
 const STORAGE_THEME_KEY = 'qrbatch_theme_v1';
 const STORAGE_ACCOUNT_WORKSPACE_PREFIX = 'qrbatch_account_ws_v1:';
 const STORAGE_QR_WORKSPACE_PREFIX = 'qrbatch_qr_ws_v1:';
+const STORAGE_ACTIVE_SHARED_PREFIX = 'qrbatch_active_shared_v1:';
 
 function loadInitialTheme(): 'light' | 'dark' {
   try {
@@ -436,6 +449,21 @@ export default function App() {
   const activeQrChannelRef = useRef<string | null>(null);
   const inFlightWorkspacePushRef = useRef<Promise<void> | null>(null);
 
+  // Account-based session members & cross-device pause/resume progress
+  const [ownedMembers, setOwnedMembers] = useState<SessionMembership[]>([]);
+  const [sharedSessions, setSharedSessions] = useState<SessionMembership[]>([]);
+  const [activeSharedSession, setActiveSharedSession] =
+    useState<SessionMembership | null>(null);
+  const [liveCheckProgress, setLiveCheckProgress] =
+    useState<CheckProgressSnapshot | null>(null);
+  const sharedEditTimerRef = useRef<number | null>(null);
+  const lastSharedChannelSigRef = useRef<string>('');
+  const lastLocalProgressPushMsRef = useRef<number>(0);
+  const lastAppliedProgressKeyRef = useRef<string>('');
+  const autoProgressStepCountRef = useRef<number>(0);
+  const isPlayingRef = useRef<boolean>(false);
+  isPlayingRef.current = isPlaying;
+
   // Derive valid non-empty products for QR runner, print grid, and Excel export
   const validItems = useMemo(() => gridRowsToProducts(gridRows), [gridRows]);
 
@@ -451,7 +479,7 @@ export default function App() {
   useEffect(() => {
     if (!authReady) return;
     if (authUser) {
-      if (hydratedUid !== authUser.uid) return;
+      if (hydratedUid !== authUser.uid || activeSharedSession) return;
       writeScopedWorkspace(
         `${STORAGE_ACCOUNT_WORKSPACE_PREFIX}${authUser.uid}`,
         {
@@ -497,6 +525,7 @@ export default function App() {
     authReady,
     authUser,
     hydratedUid,
+    activeSharedSession,
     qrSession,
     qrHydratedChannel,
     validItems,
@@ -1071,6 +1100,10 @@ export default function App() {
           setLastSyncedAt(null);
           if (prevUid !== null) {
             // Direct account switch (uidA -> uidB): clear uidA data immediately so it can never bleed into uidB
+            setActiveSharedSession(null);
+            setOwnedMembers([]);
+            setSharedSessions([]);
+            setLiveCheckProgress(null);
             setIsPlaying(false);
             setActiveIndex(0);
             setTickIndex(0);
@@ -1084,6 +1117,10 @@ export default function App() {
         setQrSession(null);
       } else {
         setHydratedUid(null);
+        setActiveSharedSession(null);
+        setOwnedMembers([]);
+        setSharedSessions([]);
+        setLiveCheckProgress(null);
         setCloudSyncStatus('idle');
         setCloudSyncError(null);
         setLastSyncedAt(null);
@@ -1449,7 +1486,14 @@ export default function App() {
 
   // Auto-debounced cloud sync when local spreadsheet, QR config, Auto Click profile, or APK release changes
   useEffect(() => {
-    if (!authReady || !authUser || hydratedUid !== authUser.uid) return;
+    if (
+      !authReady ||
+      !authUser ||
+      hydratedUid !== authUser.uid ||
+      activeSharedSession
+    ) {
+      return;
+    }
     const dataDirty = workspaceSignature !== lastSyncedSignatureRef.current;
     const releaseDirty =
       Boolean(detectedRelease) &&
@@ -1478,11 +1522,266 @@ export default function App() {
     authReady,
     authUser,
     hydratedUid,
+    activeSharedSession,
     syncChannelId,
     workspaceSignature,
     releaseSignature,
     detectedRelease,
     pushWorkspaceToFirebase,
+  ]);
+
+  // Subscribe to owned session members + shared sessions invited to this account
+  useEffect(() => {
+    if (!authReady || !authUser) {
+      setOwnedMembers([]);
+      setSharedSessions([]);
+      return;
+    }
+    const unsubOwned = subscribeOwnedSessionMembers(
+      authUser.uid,
+      syncChannelId,
+      (members) => setOwnedMembers(members),
+      () => {
+        // Non-fatal member roster listener error
+      }
+    );
+    const unsubShared =
+      authUser.email && authUser.emailVerified
+        ? subscribeSharedSessionsForEmail(
+            authUser.email,
+            (sessions) => {
+              setSharedSessions(sessions);
+              setActiveSharedSession((prev) => {
+                if (!prev) return null;
+                const stillMember = sessions.find((s) => s.id === prev.id);
+                if (!stillMember) {
+                  try {
+                    localStorage.removeItem(
+                      `${STORAGE_ACTIVE_SHARED_PREFIX}${authUser.uid}`
+                    );
+                  } catch {
+                    // Ignore storage errors
+                  }
+                  const ownCache = readScopedWorkspace(
+                    `${STORAGE_ACCOUNT_WORKSPACE_PREFIX}${authUser.uid}`
+                  );
+                  if (ownCache) {
+                    applyAccountWorkspaceToState(authUser.uid, ownCache, false);
+                  }
+                  setStatusNote(
+                    'Bạn đã bị gỡ khỏi phiên kiểm chung và đã quay về phiên cá nhân.'
+                  );
+                  return null;
+                }
+                return stillMember;
+              });
+            },
+            () => {
+              // Non-fatal shared sessions listener error
+            }
+          )
+        : () => {};
+
+    return () => {
+      unsubOwned();
+      unsubShared();
+    };
+  }, [authReady, authUser, syncChannelId, applyAccountWorkspaceToState]);
+
+  // Live subscription to shared session SyncChannel when member joins a teammate's session
+  useEffect(() => {
+    if (!authReady || !authUser || !activeSharedSession) return;
+    const sharedChannelId = activeSharedSession.channelId;
+    let cancelled = false;
+    setCloudSyncStatus('syncing');
+
+    const applySharedSnapshot = (
+      snap: SyncChannelSnapshot,
+      resetPlayback: boolean
+    ) => {
+      const cur = latestStateRef.current;
+      const nextConfig = snap.runnerConfig ?? {
+        ...cur.config,
+        intervalMs: snap.intervalMs,
+        rowStep: snap.rowStep,
+        qtyStep: snap.qtyStep,
+        repeatByQuantity: snap.repeatByQuantity,
+      };
+      const nextProfile = snap.autoClickProfile ?? {
+        ...cur.autoClickProfile,
+        customIntervalMs: snap.intervalMs,
+        customTotalClicks: snap.totalClicks,
+        startDelayMs: snap.startDelayMs,
+        offsetAfterQrMs: snap.offsetAfterQrMs,
+        randomJitterPx: snap.randomJitterPx,
+        screenWidth: snap.screenWidth,
+        screenHeight: snap.screenHeight,
+        points:
+          snap.points.length > 0 ? snap.points : cur.autoClickProfile.points,
+      };
+      const nextItems = snap.hasItems ? snap.items : [];
+      lastSharedChannelSigRef.current = buildWorkspaceSignature({
+        syncChannelId: sharedChannelId,
+        apkRepo: cur.apkRepo,
+        items: nextItems,
+        runnerConfig: nextConfig,
+        autoClickProfile: nextProfile,
+      });
+      setGridRows(
+        nextItems.length > 0
+          ? productsToGridRows(nextItems)
+          : createBlankGridRows(MIN_SPREADSHEET_ROWS)
+      );
+      setConfig(nextConfig);
+      setAutoClickProfile(nextProfile);
+      if (resetPlayback) {
+        setIsPlaying(false);
+        setActiveIndex(0);
+        setTickIndex(0);
+      }
+      if (snap.updatedAtMs) {
+        setLastSyncedAt(snap.updatedAtMs);
+      }
+      setCloudSyncStatus('synced');
+      setCloudSyncError(null);
+    };
+
+    void fetchSyncChannelOnce(sharedChannelId)
+      .then((fresh) => {
+        if (!cancelled && fresh) {
+          applySharedSnapshot(fresh, true);
+        }
+      })
+      .catch(() => {
+        // Handled by realtime listener
+      });
+
+    const unsub = subscribeSyncChannel(
+      sharedChannelId,
+      (snap) => {
+        if (cancelled || !snap) return;
+        if (sharedEditTimerRef.current !== null) return;
+        const cur = latestStateRef.current;
+        const nextConfig = snap.runnerConfig ?? cur.config;
+        const nextProfile = snap.autoClickProfile ?? cur.autoClickProfile;
+        const nextItems = snap.hasItems ? snap.items : cur.validItems;
+        const sig = buildWorkspaceSignature({
+          syncChannelId: sharedChannelId,
+          apkRepo: cur.apkRepo,
+          items: nextItems,
+          runnerConfig: nextConfig,
+          autoClickProfile: nextProfile,
+        });
+        if (sig !== lastSharedChannelSigRef.current) {
+          applySharedSnapshot(snap, false);
+        } else {
+          if (snap.updatedAtMs) setLastSyncedAt(snap.updatedAtMs);
+          setCloudSyncStatus('synced');
+        }
+      },
+      (err) => {
+        if (cancelled) return;
+        setCloudSyncStatus('error');
+        setCloudSyncError(err.message);
+      }
+    );
+
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [authReady, authUser, activeSharedSession]);
+
+  // Auto-save edits when an active 'editor' member updates the shared session table/config
+  useEffect(() => {
+    if (
+      !authReady ||
+      !authUser ||
+      !activeSharedSession ||
+      activeSharedSession.role !== 'editor' ||
+      activeSharedSession.status !== 'active'
+    ) {
+      return;
+    }
+    const sharedSig = buildWorkspaceSignature({
+      syncChannelId: activeSharedSession.channelId,
+      apkRepo,
+      items: validItems,
+      runnerConfig: config,
+      autoClickProfile,
+    });
+    if (sharedSig === lastSharedChannelSigRef.current) return;
+
+    if (sharedEditTimerRef.current !== null) {
+      window.clearTimeout(sharedEditTimerRef.current);
+    }
+
+    const channelId = activeSharedSession.channelId;
+    const membershipId = activeSharedSession.id;
+
+    sharedEditTimerRef.current = window.setTimeout(() => {
+      sharedEditTimerRef.current = null;
+      const cur = latestStateRef.current;
+      const effectiveIntervalMs = cur.autoClickProfile.syncWithQr
+        ? cur.config.intervalMs
+        : Math.max(200, cur.autoClickProfile.customIntervalMs);
+      const effectiveTotalClicks = cur.autoClickProfile.syncWithQr
+        ? Math.max(1, cur.overallStepTotal)
+        : Math.max(1, cur.autoClickProfile.customTotalClicks);
+
+      setCloudSyncStatus('syncing');
+      void updateSyncChannelAsEditor(channelId, membershipId, {
+        intervalMs: effectiveIntervalMs,
+        totalClicks: effectiveTotalClicks,
+        startDelayMs: cur.autoClickProfile.startDelayMs,
+        offsetAfterQrMs: cur.autoClickProfile.offsetAfterQrMs,
+        randomJitterPx: cur.autoClickProfile.randomJitterPx,
+        screenWidth: cur.autoClickProfile.screenWidth,
+        screenHeight: cur.autoClickProfile.screenHeight,
+        productCount: cur.validItems.length,
+        rowStep: cur.config.rowStep,
+        qtyStep: cur.config.qtyStep,
+        repeatByQuantity: cur.config.repeatByQuantity,
+        points: cur.autoClickProfile.points,
+        items: cur.validItems,
+        runnerConfig: cur.config,
+        autoClickProfile: cur.autoClickProfile,
+      })
+        .then(() => {
+          lastSharedChannelSigRef.current = buildWorkspaceSignature({
+            syncChannelId: channelId,
+            apkRepo: cur.apkRepo,
+            items: cur.validItems,
+            runnerConfig: cur.config,
+            autoClickProfile: cur.autoClickProfile,
+          });
+          setLastSyncedAt(Date.now());
+          setCloudSyncStatus('synced');
+        })
+        .catch((err) => {
+          setCloudSyncStatus('error');
+          setCloudSyncError(
+            err instanceof Error
+              ? err.message
+              : 'Không thể lưu thay đổi lên phiên kiểm chung.'
+          );
+        });
+    }, 700);
+
+    return () => {
+      if (sharedEditTimerRef.current !== null) {
+        window.clearTimeout(sharedEditTimerRef.current);
+        sharedEditTimerRef.current = null;
+      }
+    };
+  }, [
+    authReady,
+    authUser,
+    activeSharedSession,
+    apkRepo,
+    validItems,
+    config,
+    autoClickProfile,
   ]);
 
   // Silent background auto-push: whenever a newer Android APK template version exists
@@ -1700,6 +1999,94 @@ export default function App() {
     pushQrSessionToFirebase,
   ]);
 
+  const handleJoinSharedSession = useCallback(
+    async (membership: SessionMembership) => {
+      if (!authUser) return;
+      try {
+        let activeMembership = membership;
+        if (
+          membership.status !== 'active' ||
+          membership.memberUid !== authUser.uid
+        ) {
+          const displayName =
+            authUser.displayName || authUser.email || 'Thành viên';
+          await acceptSessionMembership(
+            membership.id,
+            authUser.uid,
+            displayName
+          );
+          activeMembership = {
+            ...membership,
+            memberUid: authUser.uid,
+            memberName: displayName,
+            status: 'active',
+          };
+        }
+        setActiveSharedSession(activeMembership);
+        lastAppliedProgressKeyRef.current = '';
+        try {
+          localStorage.setItem(
+            `${STORAGE_ACTIVE_SHARED_PREFIX}${authUser.uid}`,
+            activeMembership.id
+          );
+        } catch {
+          // Ignore storage errors
+        }
+        setStatusNote(
+          `Đã tham gia phiên kiểm chung "${activeMembership.sessionName}" (${activeMembership.ownerName}). Tiến độ dừng/tiếp sẽ đồng bộ trực tiếp.`
+        );
+      } catch (err) {
+        setErrorMessage(
+          err instanceof Error
+            ? err.message
+            : 'Không thể tham gia phiên kiểm chung.'
+        );
+      }
+    },
+    [authUser]
+  );
+
+  const handleSwitchToOwnSession = useCallback(() => {
+    if (!authUser) return;
+    setActiveSharedSession(null);
+    lastAppliedProgressKeyRef.current = '';
+    try {
+      localStorage.removeItem(`${STORAGE_ACTIVE_SHARED_PREFIX}${authUser.uid}`);
+    } catch {
+      // Ignore storage errors
+    }
+    const ownCache = readScopedWorkspace(
+      `${STORAGE_ACCOUNT_WORKSPACE_PREFIX}${authUser.uid}`
+    );
+    if (ownCache) {
+      applyAccountWorkspaceToState(authUser.uid, ownCache, true);
+    } else {
+      void fetchUserWorkspaceAuthoritative(authUser.uid).then((remote) => {
+        if (remote) {
+          applyAccountWorkspaceToState(authUser.uid, remote, true);
+        }
+      });
+    }
+    setStatusNote('Đã quay về phiên kiểm cá nhân của bạn.');
+  }, [authUser, applyAccountWorkspaceToState]);
+
+  const handleLeaveSharedSession = useCallback(
+    async (membership: SessionMembership) => {
+      try {
+        await removeSessionMember(membership.id);
+        if (activeSharedSession?.id === membership.id) {
+          handleSwitchToOwnSession();
+        }
+        setStatusNote(`Đã rời phiên kiểm "${membership.sessionName}".`);
+      } catch (err) {
+        setErrorMessage(
+          err instanceof Error ? err.message : 'Không thể rời phiên kiểm.'
+        );
+      }
+    },
+    [activeSharedSession, handleSwitchToOwnSession]
+  );
+
   const handleRotateSyncChannel = useCallback(async () => {
     const oldChannel = syncChannelId;
     const nextChannel = generateSyncChannelId();
@@ -1895,10 +2282,88 @@ export default function App() {
     [triggerBlankFlash]
   );
 
-  // Real-time lockstep playback listener: when Android taps Start/Step/Stop on HUD, Web QR runs in exact sync
+  // Real-time lockstep playback & cross-device check progress channel
+  const effectiveSyncChannelId = authUser
+    ? (activeSharedSession?.channelId ?? syncChannelId)
+    : (qrSession?.channelId ?? syncChannelId);
+
   const activeLiveChannelId = authUser
-    ? syncChannelId
+    ? effectiveSyncChannelId
     : qrSession?.channelId || '';
+
+  const pushWebCheckProgress = useCallback(
+    (
+      cursorIndex: number,
+      status: CheckProgressStatus,
+      lastCodeOverride?: string
+    ) => {
+      if (!activeLiveChannelId) return;
+      const cur = latestStateRef.current;
+      const total = Math.max(0, cur.overallStepTotal);
+      const clampedCursor = Math.min(Math.max(0, Math.round(cursorIndex)), total);
+      const label =
+        authUser?.displayName ||
+        authUser?.email ||
+        qrSession?.accountLabel ||
+        'Web QRBatch';
+      lastLocalProgressPushMsRef.current = Date.now();
+      void publishCheckProgress(activeLiveChannelId, {
+        cursorIndex: clampedCursor,
+        totalSteps: total,
+        status,
+        queueSignature: computeQueueSignature(cur.validItems, total),
+        lastCode: lastCodeOverride ?? activeItem?.code ?? '',
+        updatedByLabel: label,
+        updatedBySource: 'web',
+      });
+    },
+    [activeLiveChannelId, authUser, qrSession, activeItem?.code]
+  );
+
+  // Subscribe to cross-device pause/resume progress (/syncChannels/{channelId}/live/progress)
+  useEffect(() => {
+    if (!authReady || !activeLiveChannelId) {
+      setLiveCheckProgress(null);
+      return;
+    }
+    const unsub = subscribeCheckProgress(
+      activeLiveChannelId,
+      (progress) => {
+        setLiveCheckProgress(progress);
+        if (!progress || !progress.fromServer) return;
+        // Ignore echo of our own immediate local write
+        if (progress.updatedAtMs <= lastLocalProgressPushMsRef.current + 600) {
+          return;
+        }
+        const key = `${progress.cursorIndex}:${progress.status}:${progress.updatedAtMs}`;
+        if (key === lastAppliedProgressKeyRef.current) return;
+        lastAppliedProgressKeyRef.current = key;
+
+        const cur = latestStateRef.current;
+        if (cur.validItems.length === 0 || cur.overallStepTotal <= 0) return;
+
+        // If another device paused or stepped while Web is paused, align Web cursor automatically
+        if (!isPlayingRef.current && progress.cursorIndex < cur.overallStepTotal) {
+          jumpToGlobalStep(progress.cursorIndex, false);
+        }
+      },
+      () => {
+        // Non-fatal progress listener error
+      }
+    );
+    return () => unsub();
+  }, [authReady, activeLiveChannelId, jumpToGlobalStep]);
+
+  const handleResumeFromProgress = useCallback(() => {
+    if (!liveCheckProgress || overallStepTotal <= 0) return;
+    const targetStep = Math.min(
+      Math.max(0, liveCheckProgress.cursorIndex),
+      Math.max(0, overallStepTotal - 1)
+    );
+    jumpToGlobalStep(targetStep, true);
+    setIsPlaying(true);
+    pushWebCheckProgress(targetStep, 'running');
+  }, [liveCheckProgress, overallStepTotal, jumpToGlobalStep, pushWebCheckProgress]);
 
   useEffect(() => {
     if (!authReady || !activeLiveChannelId) return;
@@ -2078,17 +2543,25 @@ export default function App() {
       return;
     }
     setIsPlaying((prev) => {
-      if (!prev) {
+      const nextPlaying = !prev;
+      if (nextPlaying) {
         const atLastProduct =
           safeIndex + Math.max(1, config.rowStep) >= validItems.length;
         const atLastTick = safeTickIndex + 1 >= activeItemTotalTicks;
+        let startStep = Math.max(0, overallStepCurrent - 1);
         if (atLastProduct && atLastTick && !config.loop) {
           setActiveIndex(0);
           setTickIndex(0);
+          startStep = 0;
         }
         if (config.beepEnabled) playStepBeep(true);
+        autoProgressStepCountRef.current = 0;
+        pushWebCheckProgress(startStep, 'running');
+      } else {
+        // Paused on Web -> sync exact cursor immediately so Android/iPhone/other Web can resume here!
+        pushWebCheckProgress(Math.max(0, overallStepCurrent - 1), 'paused');
       }
-      return !prev;
+      return nextPlaying;
     });
   }, [
     validItems.length,
@@ -2098,12 +2571,14 @@ export default function App() {
     autoClickProfile.startDelayMs,
     autoClickProfile.offsetAfterQrMs,
     overallStepTotal,
+    overallStepCurrent,
     safeIndex,
     safeTickIndex,
     activeItemTotalTicks,
     config.rowStep,
     config.loop,
     config.beepEnabled,
+    pushWebCheckProgress,
   ]);
 
   // Auto-runner interval timer (paused while Android drives exact step-by-step lockstep)
@@ -2112,6 +2587,18 @@ export default function App() {
     if (!isPlaying || validItems.length === 0 || isAndroidStepLocked) return;
 
     const timer = window.setTimeout(() => {
+      const nextStepZeroBased = overallStepCurrent;
+      if (nextStepZeroBased >= overallStepTotal && !config.loop) {
+        pushWebCheckProgress(overallStepTotal, 'completed');
+      } else {
+        autoProgressStepCountRef.current += 1;
+        if (autoProgressStepCountRef.current % 5 === 0) {
+          pushWebCheckProgress(
+            Math.min(nextStepZeroBased, Math.max(0, overallStepTotal - 1)),
+            'running'
+          );
+        }
+      }
       stepNext(true);
     }, config.intervalMs);
 
@@ -2121,7 +2608,11 @@ export default function App() {
     validItems.length,
     isAndroidStepLocked,
     config.intervalMs,
+    config.loop,
+    overallStepCurrent,
+    overallStepTotal,
     stepNext,
+    pushWebCheckProgress,
   ]);
 
   // Keyboard shortcuts (Space, ArrowLeft, ArrowRight, R, F, Escape)
@@ -2660,6 +3151,34 @@ export default function App() {
         </div>
       )}
 
+      {/* Active Shared Check Session Banner */}
+      {authUser && activeSharedSession && (
+        <div className="no-print max-w-[1440px] w-full mx-auto px-3 sm:px-6 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 sm:px-4 py-2 text-xs bg-[#dbe1ff]/65 dark:bg-[#1e3258]/75 border border-[#004ac6]/25 dark:border-[#60a5fa]/35 rounded-xl text-[#003ea8] dark:text-[#93c5fd]">
+            <div className="flex items-center gap-2 min-w-0">
+              <Users className="w-4 h-4 shrink-0" />
+              <span className="truncate">
+                Phiên kiểm chung:{' '}
+                <strong className="text-[#131b2e] dark:text-white">
+                  {activeSharedSession.sessionName}
+                </strong>{' '}
+                (Chủ phiên: {activeSharedSession.ownerName})
+                {liveCheckProgress && liveCheckProgress.totalSteps > 0
+                  ? ` · Tiến độ ${liveCheckProgress.cursorIndex}/${liveCheckProgress.totalSteps}`
+                  : ''}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleSwitchToOwnSession}
+              className="h-7 px-2.5 text-[11px] font-semibold bg-white dark:bg-[#111827] text-[#004ac6] dark:text-[#60a5fa] border border-[#004ac6]/30 dark:border-[#60a5fa]/35 rounded-lg hover:bg-[#f2f3ff] dark:hover:bg-[#172033] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Về phiên cá nhân
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Content Viewport (Extra bottom padding on mobile to clear fixed bottom tab bar) */}
       <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 pt-3 pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:py-5">
         {activeView === 'runner' && (
@@ -2771,12 +3290,29 @@ export default function App() {
                     config={config}
                     onUpdateConfig={handleUpdateConfig}
                     onTogglePlay={handleTogglePlay}
-                    onStepNext={() => stepNext(false)}
-                    onStepPrev={stepPrev}
+                    onStepNext={() => {
+                      stepNext(false);
+                      pushWebCheckProgress(
+                        Math.min(overallStepCurrent, Math.max(0, overallStepTotal - 1)),
+                        'paused'
+                      );
+                    }}
+                    onStepPrev={() => {
+                      stepPrev();
+                      pushWebCheckProgress(
+                        Math.max(0, overallStepCurrent - 2),
+                        'paused'
+                      );
+                    }}
                     onJumpProductNext={jumpProductNext}
                     onJumpProductPrev={jumpProductPrev}
-                    onRestart={handleRestart}
+                    onRestart={() => {
+                      handleRestart();
+                      pushWebCheckProgress(0, 'idle');
+                    }}
                     onOpenFullscreen={() => setIsFullscreen(true)}
+                    liveProgress={liveCheckProgress}
+                    onResumeFromProgress={handleResumeFromProgress}
                   />
                 </div>
               )}
@@ -2797,7 +3333,7 @@ export default function App() {
             onUpdateProfile={handleUpdateAutoClickProfile}
             userEmail={authUser?.email ?? null}
             qrSessionLabel={qrSession?.accountLabel ?? null}
-            syncChannelId={syncChannelId}
+            syncChannelId={effectiveSyncChannelId}
             apkRepo={apkRepo}
             onChangeApkRepo={setApkRepo}
             onReleaseDetected={setDetectedRelease}
@@ -2812,7 +3348,12 @@ export default function App() {
           <AccountSyncView
             authUser={authUser}
             qrSession={qrSession}
-            syncChannelId={syncChannelId}
+            syncChannelId={effectiveSyncChannelId}
+            ownChannelId={syncChannelId}
+            activeSharedSession={activeSharedSession}
+            ownedMembers={ownedMembers}
+            sharedSessions={sharedSessions}
+            liveProgress={liveCheckProgress}
             apkRepo={apkRepo}
             cloudSyncStatus={cloudSyncStatus}
             lastSyncedAt={lastSyncedAt}
@@ -2829,6 +3370,9 @@ export default function App() {
             onSignOutQrSession={handleSignOutQrSession}
             onSyncNow={handleSyncNow}
             onRotateSyncChannel={handleRotateSyncChannel}
+            onJoinSharedSession={handleJoinSharedSession}
+            onSwitchToOwnSession={handleSwitchToOwnSession}
+            onLeaveSharedSession={handleLeaveSharedSession}
             onGoToAutoClick={() => setActiveView('autoclick')}
             onGoToRunner={() => setActiveView('runner')}
             onShowWelcome={() => setShowWelcome(true)}

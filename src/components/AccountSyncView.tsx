@@ -26,6 +26,8 @@ import {
 import {
   fetchSyncChannelOnce,
   subscribeQrLoginSession,
+  type CheckProgressSnapshot,
+  type SessionMembership,
   type SyncChannelSnapshot,
 } from '../utils/firebaseSync';
 import {
@@ -38,6 +40,7 @@ import { copyTextToClipboard } from '../utils/compat';
 import { APK_TEMPLATE_VERSION_NAME } from '../utils/githubRelease';
 import type { CloudSyncStatus } from './AutoClickView';
 import { QrCanvas } from './QrCanvas';
+import { SessionMembersCard } from './SessionMembersCard';
 
 interface AccountSyncViewProps {
   authUser: User | null;
@@ -65,6 +68,14 @@ interface AccountSyncViewProps {
   onGoToAutoClick: () => void;
   onGoToRunner: () => void;
   onShowWelcome: () => void;
+  ownChannelId: string;
+  activeSharedSession: SessionMembership | null;
+  ownedMembers: SessionMembership[];
+  sharedSessions: SessionMembership[];
+  liveProgress: CheckProgressSnapshot | null;
+  onJoinSharedSession: (membership: SessionMembership) => Promise<void>;
+  onSwitchToOwnSession: () => void;
+  onLeaveSharedSession: (membership: SessionMembership) => Promise<void>;
 }
 
 type AuthTab = 'qr' | 'password';
@@ -145,6 +156,14 @@ export function AccountSyncView({
   onGoToAutoClick,
   onGoToRunner,
   onShowWelcome,
+  ownChannelId,
+  activeSharedSession,
+  ownedMembers,
+  sharedSessions,
+  liveProgress,
+  onJoinSharedSession,
+  onSwitchToOwnSession,
+  onLeaveSharedSession,
 }: AccountSyncViewProps) {
   const [activeTab, setActiveTab] = useState<AuthTab>('qr');
   const [passwordMode, setPasswordMode] = useState<'login' | 'register'>(
@@ -1108,6 +1127,22 @@ export function AccountSyncView({
           </div>
         </section>
       </div>
+
+      {/* Account-Based Session Members & Shared Sessions */}
+      {authUser && (
+        <SessionMembersCard
+          authUser={authUser}
+          ownChannelId={ownChannelId}
+          activeSharedSession={activeSharedSession}
+          ownedMembers={ownedMembers}
+          sharedSessions={sharedSessions}
+          liveProgress={liveProgress}
+          onJoinSharedSession={onJoinSharedSession}
+          onSwitchToOwnSession={onSwitchToOwnSession}
+          onLeaveSharedSession={onLeaveSharedSession}
+          onResumeInRunner={onGoToRunner}
+        />
+      )}
     </div>
   );
 }

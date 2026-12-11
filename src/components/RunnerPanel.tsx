@@ -18,6 +18,7 @@ import type {
   QrFormatMode,
   RunnerConfig,
 } from '../types';
+import type { CheckProgressSnapshot } from '../utils/firebaseSync';
 import { downloadQrPng } from '../utils/qr';
 import { QrCanvas } from './QrCanvas';
 
@@ -40,6 +41,8 @@ interface RunnerPanelProps {
   onJumpProductPrev: () => void;
   onRestart: () => void;
   onOpenFullscreen: () => void;
+  liveProgress?: CheckProgressSnapshot | null;
+  onResumeFromProgress?: () => void;
 }
 
 const SPEED_PRESETS = [500, 1000, 1500, 2000, 3000];
@@ -70,6 +73,8 @@ export function RunnerPanel({
   onJumpProductPrev,
   onRestart,
   onOpenFullscreen,
+  liveProgress,
+  onResumeFromProgress,
 }: RunnerPanelProps) {
   const hasItems = items.length > 0 && activeItem !== null;
   const itemQty = activeItem ? Math.max(1, activeItem.quantity) : 1;
@@ -145,6 +150,42 @@ export function RunnerPanel({
 
       {/* Scrollable Body */}
       <div className="flex-1 overflow-y-auto table-scroll divide-y divide-[#c3c6d7]/80 dark:divide-[#2a364f]">
+        {/* Cross-Device Pause/Resume Handoff Banner */}
+        {liveProgress &&
+          hasItems &&
+          liveProgress.totalSteps > 0 &&
+          liveProgress.cursorIndex > 0 &&
+          liveProgress.cursorIndex < overallStepTotal &&
+          !isPlaying && (
+            <div className="px-3.5 sm:px-5 py-2.5 bg-[#fef3c7]/65 dark:bg-[#451a03]/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="min-w-0">
+                <div className="font-semibold text-[#92400e] dark:text-[#fcd34d] truncate">
+                  {liveProgress.status === 'paused'
+                    ? `Đang tạm dừng ở lượt ${liveProgress.cursorIndex}/${liveProgress.totalSteps}`
+                    : `Tiến độ phiên: ${liveProgress.cursorIndex}/${liveProgress.totalSteps}`}
+                </div>
+                <div className="text-[11px] text-[#78350f]/85 dark:text-[#fde68a]/85 truncate">
+                  {liveProgress.updatedBySource === 'android'
+                    ? 'Android'
+                    : liveProgress.updatedBySource === 'ios'
+                      ? 'iPhone'
+                      : 'Web'}{' '}
+                  · {liveProgress.updatedByLabel}
+                  {liveProgress.lastCode ? ` · ${liveProgress.lastCode}` : ''}
+                </div>
+              </div>
+              {onResumeFromProgress && (
+                <button
+                  type="button"
+                  onClick={onResumeFromProgress}
+                  className="h-8 px-3 text-xs font-semibold text-white bg-[#b45309] hover:bg-[#92400e] rounded-lg whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                >
+                  Tiếp từ lượt {Math.min(liveProgress.cursorIndex + 1, overallStepTotal)}
+                </button>
+              )}
+            </div>
+          )}
+
         {/* 1. QR Hero Stage */}
         <div className="p-3.5 sm:p-5 bg-[#f2f3ff]/55 dark:bg-[#0f172a]/70 flex flex-col items-center">
           {hasItems && activeItem ? (

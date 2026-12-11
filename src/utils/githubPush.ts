@@ -225,7 +225,7 @@ export async function pushAndroidSourceToGithub(params: {
   sessionToken: string | null;
   repo: string;
   versionName: string;
-  files: Array<{ path: string; content: string }>;
+  files: Array<{ path: string; content: string; encoding?: 'utf-8' | 'base64' }>;
 }): Promise<GithubPushResult> {
   const res = await fetch('/api/github/push', {
     method: 'POST',
@@ -489,10 +489,14 @@ export async function tryAutoPushLatestApk(params: {
         params.syncChannelId,
         repo
       );
-      const iosFiles = getIosProjectFiles(params.syncChannelId);
+      const iosFiles = getIosProjectFiles(params.syncChannelId, repo);
       const allFiles = [
         ...androidFiles.map((f) => ({ path: f.path, content: f.content })),
-        ...iosFiles.map((f) => ({ path: f.path, content: f.content })),
+        ...iosFiles.map((f) => ({
+          path: f.path,
+          content: f.content,
+          ...(f.encoding ? { encoding: f.encoding } : {}),
+        })),
       ];
 
       const pushResult = await pushAndroidSourceToGithub({
