@@ -15,7 +15,7 @@ export interface GridRow {
 
 export type QrFormatMode = 'code_only' | 'code_qty' | 'code_seq';
 export type ErrorCorrectionLevel = 'L' | 'M' | 'Q' | 'H';
-export type ActiveView = 'runner' | 'print' | 'autoclick' | 'account' | 'guide';
+export type ActiveView = 'runner' | 'sessions' | 'print' | 'autoclick' | 'account' | 'guide';
 
 export interface TapPoint {
   id: string;

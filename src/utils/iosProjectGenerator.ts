@@ -265,6 +265,15 @@ struct QrAccountPayload: Equatable {
     let githubRepo: String
     let accountLabel: String
     let provider: String
+    let ownerSecret: String
+}
+
+struct SessionJoinPayload: Equatable {
+    let channelId: String
+    let sessionId: String
+    let sessionName: String
+    let ownerName: String
+    let githubRepo: String
 }
 
 enum BarcodeSubmitMode: String, CaseIterable {
@@ -360,6 +369,15 @@ final class BarcodeSharedStore {
     private let keyAuthProvider = "qrbatch_auth_provider"
     private let keyGithubRepo = "qrbatch_github_repo"
     private let keyHasSeenWelcome = "qrbatch_has_seen_welcome"
+    private let keyOwnerSecret = "qrbatch_owner_secret"
+
+    // Joined shared check session keys
+    private let keyPersonalChannelId = "qrbatch_personal_channel_id"
+    private let keyPersonalGithubRepo = "qrbatch_personal_github_repo"
+    private let keyJoinedSessionActive = "qrbatch_joined_session_active"
+    private let keyJoinedSessionId = "qrbatch_joined_session_id"
+    private let keyJoinedSessionName = "qrbatch_joined_session_name"
+    private let keyJoinedSessionOwner = "qrbatch_joined_session_owner"
 
     private var stores: [UserDefaults] {
         var list: [UserDefaults] = []
@@ -409,6 +427,69 @@ final class BarcodeSharedStore {
         return trimmed.unicodeScalars.allSatisfy { allowed.contains($0) }
     }
 
+    func isValidOwnerSecret(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("own_"), trimmed.count >= 28, trimmed.count <= 64 else { return false }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
+        return trimmed.unicodeScalars.allSatisfy { allowed.contains($0) }
+    }
+
+    func isValidCheckSessionId(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("chk_"), trimmed.count >= 22, trimmed.count <= 52 else { return false }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
+        return trimmed.unicodeScalars.allSatisfy { allowed.contains($0) }
+    }
+
+    func generateOwnerSecret() -> String {
+        let chars = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+        var out = "own_"
+        for _ in 0..<32 {
+            out.append(chars[Int.random(in: 0..<chars.count)])
+        }
+        return out
+    }
+
+    func getOwnerSecret() -> String {
+        let saved = (readString(keyOwnerSecret) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return isValidOwnerSecret(saved) ? saved : ""
+    }
+
+    func getOrCreateOwnerSecret() -> String {
+        let existing = getOwnerSecret()
+        if isValidOwnerSecret(existing) { return existing }
+        let fresh = generateOwnerSecret()
+        writeToAll { $0.set(fresh, forKey: keyOwnerSecret) }
+        return fresh
+    }
+
+    func getJoinedSessionId() -> String {
+        let saved = (readString(keyJoinedSessionId) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return isValidCheckSessionId(saved) ? saved : ""
+    }
+
+    func parseSessionJoinPayload(from raw: String) -> SessionJoinPayload? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.lowercased().hasPrefix("qrbatch://join") else { return nil }
+        guard let comps = URLComponents(string: text), let items = comps.queryItems else { return nil }
+        var foundChannel: String?
+        for name in ["c", "channel", "channelId"] {
+            if let val = items.first(where: { $0.name == name })?.value?.trimmingCharacters(in: .whitespacesAndNewlines),
+               isValidChannelId(val) {
+                foundChannel = val
+                break
+            }
+        }
+        guard let ch = foundChannel else { return nil }
+        let rawSid = items.first(where: { $0.name == "sid" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let sid = isValidCheckSessionId(rawSid) ? rawSid : ""
+        let rawName = items.first(where: { $0.name == "s" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let sessionName = rawName.isEmpty ? "Phiên kiểm chung" : String(rawName.prefix(60))
+        let ownerName = String((items.first(where: { $0.name == "o" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "").prefix(60))
+        let repo = items.first(where: { $0.name == "r" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return SessionJoinPayload(channelId: ch, sessionId: sid, sessionName: sessionName, ownerName: ownerName, githubRepo: repo)
+    }
+
     func parseWebLoginSessionId(from raw: String) -> String? {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
@@ -431,7 +512,7 @@ final class BarcodeSharedStore {
         guard !trimmed.isEmpty else { return nil }
 
         if isValidChannelId(trimmed) {
-            return QrAccountPayload(channelId: trimmed, githubRepo: "", accountLabel: "", provider: "qr")
+            return QrAccountPayload(channelId: trimmed, githubRepo: "", accountLabel: "", provider: "qr", ownerSecret: "")
         }
 
         if let comps = URLComponents(string: trimmed), let items = comps.queryItems {
@@ -448,7 +529,9 @@ final class BarcodeSharedStore {
                 let label = items.first(where: { $0.name == "n" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 let rawProv = (items.first(where: { $0.name == "provider" })?.value ?? "qr").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 let prov = (rawProv == "google") ? "google" : "qr"
-                return QrAccountPayload(channelId: ch, githubRepo: repo, accountLabel: String(label.prefix(80)), provider: prov)
+                let rawKey = (items.first(where: { $0.name == "k" })?.value ?? items.first(where: { $0.name == "ownerSecret" })?.value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let secret = isValidOwnerSecret(rawKey) ? rawKey : ""
+                return QrAccountPayload(channelId: ch, githubRepo: repo, accountLabel: String(label.prefix(80)), provider: prov, ownerSecret: secret)
             }
         }
 
@@ -466,14 +549,16 @@ final class BarcodeSharedStore {
                 let label = ((obj["n"] as? String) ?? (obj["accountLabel"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 let rawProv = ((obj["provider"] as? String) ?? "qr").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 let prov = (rawProv == "google") ? "google" : "qr"
-                return QrAccountPayload(channelId: ch, githubRepo: repo, accountLabel: String(label.prefix(80)), provider: prov)
+                let rawKey = ((obj["k"] as? String) ?? (obj["ownerSecret"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let secret = isValidOwnerSecret(rawKey) ? rawKey : ""
+                return QrAccountPayload(channelId: ch, githubRepo: repo, accountLabel: String(label.prefix(80)), provider: prov, ownerSecret: secret)
             }
         }
 
         if let range = trimmed.range(of: "qrb_[A-Za-z0-9_-]{12,60}", options: .regularExpression) {
             let match = String(trimmed[range])
             if isValidChannelId(match) {
-                return QrAccountPayload(channelId: match, githubRepo: "", accountLabel: "", provider: "qr")
+                return QrAccountPayload(channelId: match, githubRepo: "", accountLabel: "", provider: "qr", ownerSecret: "")
             }
         }
         return nil
@@ -498,9 +583,28 @@ final class BarcodeSharedStore {
         return flag && isValidChannelId(ch)
     }
 
-    func saveAccount(channelId: String, accountLabel: String, provider: String, githubRepo: String = "") {
+    func clearSyncedQueue() {
+        writeToAll { store in
+            store.removeObject(forKey: keyItemsJson)
+            store.removeObject(forKey: keySignature)
+            store.set(0, forKey: keyCursor)
+            store.removeObject(forKey: keyLastSyncTime)
+        }
+    }
+
+    func saveAccount(
+        channelId: String,
+        accountLabel: String,
+        provider: String,
+        githubRepo: String = "",
+        ownerSecret: String = ""
+    ) {
         let cleanCh = channelId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isValidChannelId(cleanCh) else { return }
+        let previousCh = getChannelId().trimmingCharacters(in: .whitespacesAndNewlines)
+        if previousCh != cleanCh {
+            clearSyncedQueue()
+        }
         let cleanLabel = accountLabel.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedLabel = cleanLabel.isEmpty ? "Tài khoản QRBatch (\\(cleanCh.prefix(10)))" : String(cleanLabel.prefix(80))
         let normalizedProv: String
@@ -510,6 +614,7 @@ final class BarcodeSharedStore {
         default: normalizedProv = "qr"
         }
         let cleanRepo = githubRepo.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanSecret = ownerSecret.trimmingCharacters(in: .whitespacesAndNewlines)
 
         writeToAll { store in
             store.set(cleanCh, forKey: keyChannelId)
@@ -517,18 +622,114 @@ final class BarcodeSharedStore {
             store.set(resolvedLabel, forKey: keyAccountLabel)
             store.set(normalizedProv, forKey: keyAuthProvider)
             store.set(true, forKey: keyHasSeenWelcome)
+            store.set(false, forKey: keyJoinedSessionActive)
+            store.removeObject(forKey: keyJoinedSessionId)
+            store.removeObject(forKey: keyJoinedSessionName)
+            store.removeObject(forKey: keyJoinedSessionOwner)
+            store.removeObject(forKey: keyPersonalChannelId)
+            store.removeObject(forKey: keyPersonalGithubRepo)
+            if isValidOwnerSecret(cleanSecret) {
+                store.set(cleanSecret, forKey: keyOwnerSecret)
+            } else if previousCh != cleanCh {
+                store.removeObject(forKey: keyOwnerSecret)
+            }
             if cleanRepo.contains("/") {
                 store.set(cleanRepo, forKey: keyGithubRepo)
             }
         }
     }
 
+    func enterJoinedSession(_ payload: SessionJoinPayload) {
+        let cleanCh = payload.channelId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isValidChannelId(cleanCh) else { return }
+        let alreadyJoined = isInJoinedSession()
+        let currentChannel = getChannelId().trimmingCharacters(in: .whitespacesAndNewlines)
+        if currentChannel != cleanCh {
+            clearSyncedQueue()
+        }
+        let currentRepo = getGithubRepo()
+        let existingLabel = readString(keyAccountLabel) ?? ""
+        let cleanRepo = payload.githubRepo.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanSid = payload.sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        writeToAll { store in
+            if !alreadyJoined && isValidChannelId(currentChannel) && currentChannel != cleanCh {
+                store.set(currentChannel, forKey: keyPersonalChannelId)
+                store.set(currentRepo, forKey: keyPersonalGithubRepo)
+            }
+            if existingLabel.isEmpty {
+                store.set("Thành viên (iPhone)", forKey: keyAccountLabel)
+                store.set("qr", forKey: keyAuthProvider)
+            }
+            store.set(cleanCh, forKey: keyChannelId)
+            store.set(true, forKey: keyLoggedIn)
+            store.set(true, forKey: keyHasSeenWelcome)
+            store.set(true, forKey: keyJoinedSessionActive)
+            if isValidCheckSessionId(cleanSid) {
+                store.set(cleanSid, forKey: keyJoinedSessionId)
+            } else {
+                store.removeObject(forKey: keyJoinedSessionId)
+            }
+            store.set(payload.sessionName.isEmpty ? "Phiên kiểm chung" : payload.sessionName, forKey: keyJoinedSessionName)
+            store.set(payload.ownerName, forKey: keyJoinedSessionOwner)
+            if cleanRepo.contains("/") {
+                store.set(cleanRepo, forKey: keyGithubRepo)
+            }
+        }
+    }
+
+    func leaveJoinedSession() -> Bool {
+        clearSyncedQueue()
+        let personalChannel = (readString(keyPersonalChannelId) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let personalRepo = (readString(keyPersonalGithubRepo) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if isValidChannelId(personalChannel) {
+            writeToAll { store in
+                store.set(personalChannel, forKey: keyChannelId)
+                if personalRepo.contains("/") {
+                    store.set(personalRepo, forKey: keyGithubRepo)
+                }
+                store.set(false, forKey: keyJoinedSessionActive)
+                store.removeObject(forKey: keyJoinedSessionId)
+                store.removeObject(forKey: keyJoinedSessionName)
+                store.removeObject(forKey: keyJoinedSessionOwner)
+                store.removeObject(forKey: keyPersonalChannelId)
+                store.removeObject(forKey: keyPersonalGithubRepo)
+            }
+            return true
+        } else {
+            clearAccount()
+            return false
+        }
+    }
+
+    func isInJoinedSession() -> Bool {
+        return readBool(keyJoinedSessionActive) && isValidChannelId(getChannelId())
+    }
+
+    func getJoinedSessionName() -> String {
+        let saved = (readString(keyJoinedSessionName) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return saved.isEmpty ? "Phiên kiểm chung" : saved
+    }
+
+    func getJoinedSessionOwner() -> String {
+        return (readString(keyJoinedSessionOwner) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     func clearAccount() {
+        clearSyncedQueue()
         writeToAll { store in
             store.set(false, forKey: keyLoggedIn)
+            store.set(false, forKey: keyJoinedSessionActive)
             store.removeObject(forKey: keyAccountLabel)
             store.removeObject(forKey: keyAuthProvider)
             store.removeObject(forKey: keyChannelId)
+            store.removeObject(forKey: keyOwnerSecret)
+            store.removeObject(forKey: keyJoinedSessionId)
+            store.removeObject(forKey: keyJoinedSessionName)
+            store.removeObject(forKey: keyJoinedSessionOwner)
+            store.removeObject(forKey: keyPersonalChannelId)
+            store.removeObject(forKey: keyPersonalGithubRepo)
         }
     }
 
@@ -570,7 +771,7 @@ final class BarcodeSharedStore {
         if let saved = readString(keyChannelId), isValidChannelId(saved) {
             return saved
         }
-        if isValidChannelId(Self.defaultChannelId) {
+        if readBool(keyLoggedIn), isValidChannelId(Self.defaultChannelId) {
             return Self.defaultChannelId
         }
         return ""
@@ -777,6 +978,7 @@ final class BarcodeSharedStore {
 `;
 
   const firebaseSyncClientSwift = `import Foundation
+import CryptoKit
 
 struct FirebaseSyncResult {
     let success: Bool
@@ -791,6 +993,39 @@ struct EmailAuthResult {
     let apkRepo: String
     let email: String
     let message: String
+    let ownerSecret: String
+
+    init(
+        success: Bool,
+        channelId: String,
+        apkRepo: String,
+        email: String,
+        message: String,
+        ownerSecret: String = ""
+    ) {
+        self.success = success
+        self.channelId = channelId
+        self.apkRepo = apkRepo
+        self.email = email
+        self.message = message
+        self.ownerSecret = ownerSecret
+    }
+}
+
+struct CheckSessionItem: Identifiable, Equatable {
+    let id: String
+    let channelId: String
+    let name: String
+    let description: String
+    let status: String
+    let createdByLabel: String
+    let createdBySource: String
+    let totalSteps: Int
+    let completedSteps: Int
+    let members: [String]
+    let createdAtIso: String
+    let updatedAtIso: String
+    let endedAtIso: String
 }
 
 enum FirebaseSyncClient {
@@ -1033,9 +1268,27 @@ enum FirebaseSyncClient {
                let fields = root["fields"] as? [String: Any] {
                 let existingChannel = readString(fields, "syncChannelId", "")
                 let existingRepo = readString(fields, "apkRepo", defaultRepo)
+                let existingSecret = readString(fields, "ownerSecret", "")
                 if store.isValidChannelId(existingChannel) {
+                    let resolvedSecret: String
+                    if store.isValidOwnerSecret(existingSecret) {
+                        resolvedSecret = existingSecret
+                    } else {
+                        let freshSecret = store.generateOwnerSecret()
+                        resolvedSecret = freshSecret
+                        patchWorkspaceOwnerSecret(uid: uid, idToken: idToken, ownerSecret: freshSecret)
+                    }
                     DispatchQueue.main.async {
-                        completion(EmailAuthResult(success: true, channelId: existingChannel, apkRepo: existingRepo, email: email, message: "Đăng nhập thành công!"))
+                        completion(
+                            EmailAuthResult(
+                                success: true,
+                                channelId: existingChannel,
+                                apkRepo: existingRepo,
+                                email: email,
+                                message: "Đăng nhập thành công!",
+                                ownerSecret: resolvedSecret
+                            )
+                        )
                     }
                     return
                 }
@@ -1052,6 +1305,33 @@ enum FirebaseSyncClient {
         }.resume()
     }
 
+    private static func patchWorkspaceOwnerSecret(uid: String, idToken: String, ownerSecret: String) {
+        let encodedDb = databaseId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? databaseId
+        let encodedKey = apiKey.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? apiKey
+        let commitUrlStr = "https://firestore.googleapis.com/v1/projects/\\(projectId)/databases/\\(encodedDb)/documents:commit?key=\\(encodedKey)"
+        guard let commitUrl = URL(string: commitUrlStr) else { return }
+
+        let writeObj: [String: Any] = [
+            "update": [
+                "name": "projects/\\(projectId)/databases/\\(databaseId)/documents/workspaces/\\(uid)",
+                "fields": [
+                    "ownerSecret": ["stringValue": ownerSecret],
+                ],
+            ],
+            "updateMask": ["fieldPaths": ["ownerSecret"]],
+            "updateTransforms": [
+                ["fieldPath": "updatedAt", "setToServerValue": "REQUEST_TIME"]
+            ],
+        ]
+        var req = URLRequest(url: commitUrl)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 8
+        req.setValue("Bearer \\(idToken)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["writes": [writeObj]])
+        URLSession.shared.dataTask(with: req) { _, _, _ in }.resume()
+    }
+
     private static func createInitialWorkspaceAndChannel(
         uid: String,
         idToken: String,
@@ -1060,6 +1340,7 @@ enum FirebaseSyncClient {
         apkRepo: String,
         completion: @escaping (EmailAuthResult) -> Void
     ) {
+        let newOwnerSecret = BarcodeSharedStore.shared.generateOwnerSecret()
         let encodedDb = databaseId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? databaseId
         let encodedKey = apiKey.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? apiKey
         let commitUrlStr = "https://firestore.googleapis.com/v1/projects/\\(projectId)/databases/\\(encodedDb)/documents:commit?key=\\(encodedKey)"
@@ -1088,9 +1369,16 @@ enum FirebaseSyncClient {
             "mapValue": [
                 "fields": [
                     "intervalMs": ["integerValue": "1200"],
+                    "rowStep": ["integerValue": "1"],
+                    "repeatByQuantity": ["booleanValue": true],
+                    "qtyStep": ["integerValue": "1"],
+                    "blankFlashMs": ["integerValue": "0"],
                     "formatMode": ["stringValue": "code_only"],
                     "delimiter": ["stringValue": "|"],
+                    "loop": ["booleanValue": false],
+                    "beepEnabled": ["booleanValue": false],
                     "qrSize": ["integerValue": "280"],
+                    "errorCorrection": ["stringValue": "M"],
                 ]
             ]
         ]
@@ -1112,29 +1400,38 @@ enum FirebaseSyncClient {
         ]
 
         let workspaceFields: [String: Any] = [
+            "ownerId": ["stringValue": uid],
             "syncChannelId": ["stringValue": channelId],
+            "ownerSecret": ["stringValue": newOwnerSecret],
             "apkRepo": ["stringValue": apkRepo],
             "items": ["arrayValue": ["values": []]],
-            "rowStep": ["integerValue": "1"],
-            "qtyStep": ["integerValue": "1"],
-            "repeatByQuantity": ["booleanValue": true],
             "runnerConfig": runnerConfig,
             "autoClickProfile": autoClickProfile,
         ]
 
         let channelFields: [String: Any] = [
-            "ownerUid": ["stringValue": uid],
-            "apkRepo": ["stringValue": apkRepo],
-            "items": ["arrayValue": ["values": []]],
+            "ownerId": ["stringValue": uid],
+            "intervalMs": ["integerValue": "1200"],
+            "totalClicks": ["integerValue": "10"],
+            "startDelayMs": ["integerValue": "3000"],
+            "offsetAfterQrMs": ["integerValue": "200"],
+            "randomJitterPx": ["integerValue": "0"],
+            "screenWidth": ["integerValue": "1080"],
+            "screenHeight": ["integerValue": "2400"],
+            "productCount": ["integerValue": "0"],
             "rowStep": ["integerValue": "1"],
             "qtyStep": ["integerValue": "1"],
             "repeatByQuantity": ["booleanValue": true],
+            "points": ["arrayValue": ["values": [defaultPoint]]],
+            "apkRepo": ["stringValue": apkRepo],
+            "items": ["arrayValue": ["values": []]],
             "runnerConfig": runnerConfig,
             "autoClickProfile": autoClickProfile,
         ]
 
         let timeTransform: [[String: Any]] = [
-            ["fieldPath": "updatedAt", "setToServerValue": "REQUEST_TIME"]
+            ["fieldPath": "createdAt", "setToServerValue": "REQUEST_TIME"],
+            ["fieldPath": "updatedAt", "setToServerValue": "REQUEST_TIME"],
         ]
 
         let writes: [[String: Any]] = [
@@ -1171,7 +1468,16 @@ enum FirebaseSyncClient {
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             if (200...299).contains(code) {
                 DispatchQueue.main.async {
-                    completion(EmailAuthResult(success: true, channelId: channelId, apkRepo: apkRepo, email: email, message: "Tạo tài khoản và kênh đồng bộ thành công!"))
+                    completion(
+                        EmailAuthResult(
+                            success: true,
+                            channelId: channelId,
+                            apkRepo: apkRepo,
+                            email: email,
+                            message: "Tạo tài khoản và kênh đồng bộ thành công!",
+                            ownerSecret: newOwnerSecret
+                        )
+                    )
                 }
             } else {
                 DispatchQueue.main.async {
@@ -1358,6 +1664,511 @@ enum FirebaseSyncClient {
             )
             DispatchQueue.main.async { completion(progress) }
         }.resume()
+    }
+
+    private static func randomSessionSuffix(_ length: Int) -> String {
+        let chars = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+        var out = ""
+        for _ in 0..<length {
+            out.append(chars[Int.random(in: 0..<chars.count)])
+        }
+        return out
+    }
+
+    private static func readStringArray(_ fields: [String: Any], _ key: String) -> [String] {
+        guard let obj = fields[key] as? [String: Any],
+              let arrObj = obj["arrayValue"] as? [String: Any],
+              let values = arrObj["values"] as? [[String: Any]] else {
+            return []
+        }
+        return values.compactMap { item in
+            let s = (item["stringValue"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return s.isEmpty ? nil : s
+        }
+    }
+
+    private static func readTimestampIso(_ fields: [String: Any], _ key: String) -> String {
+        guard let obj = fields[key] as? [String: Any],
+              let val = obj["timestampValue"] as? String else {
+            return ""
+        }
+        return val
+    }
+
+    private static func sha256Hex(_ input: String) -> String {
+        let digest = SHA256.hash(data: Data(input.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func computeEndProof(ownerSecret: String, sessionId: String) -> String {
+        return sha256Hex(ownerSecret + ":" + sessionId)
+    }
+
+    private static func computeEndKeyHash(ownerSecret: String, sessionId: String) -> String {
+        return sha256Hex(computeEndProof(ownerSecret: ownerSecret, sessionId: sessionId))
+    }
+
+    private static func parseCheckSessionDocument(docObj: [String: Any], fallbackChannelId: String) -> CheckSessionItem? {
+        guard let fullName = docObj["name"] as? String,
+              let fields = docObj["fields"] as? [String: Any] else { return nil }
+        let docId = fullName.components(separatedBy: "/").last ?? ""
+        let sessionName = readString(fields, "name", "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if docId.isEmpty || sessionName.isEmpty { return nil }
+        let creator = readString(fields, "createdByLabel", "Chủ phiên")
+        let rawMembers = readStringArray(fields, "members")
+        let statusVal = readString(fields, "status", "active") == "completed" ? "completed" : "active"
+        return CheckSessionItem(
+            id: docId,
+            channelId: readString(fields, "channelId", fallbackChannelId),
+            name: sessionName,
+            description: readString(fields, "description", ""),
+            status: statusVal,
+            createdByLabel: creator,
+            createdBySource: readString(fields, "createdBySource", "web"),
+            totalSteps: max(0, readInt(fields, "totalSteps", 0)),
+            completedSteps: max(0, readInt(fields, "completedSteps", 0)),
+            members: rawMembers.isEmpty ? [creator] : rawMembers,
+            createdAtIso: readTimestampIso(fields, "createdAt"),
+            updatedAtIso: readTimestampIso(fields, "updatedAt"),
+            endedAtIso: readTimestampIso(fields, "endedAt")
+        )
+    }
+
+    private static func fetchSingleCheckSession(
+        channelId: String,
+        sessionId: String,
+        completion: @escaping (CheckSessionItem?, String?) -> Void
+    ) {
+        let encodedDb = databaseId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? databaseId
+        let encodedCh = channelId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? channelId
+        let encodedSid = sessionId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? sessionId
+        let encodedKey = apiKey.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? apiKey
+        let urlStr = "https://firestore.googleapis.com/v1/projects/\\(projectId)/databases/\\(encodedDb)/documents/syncChannels/\\(encodedCh)/sessions/\\(encodedSid)?key=\\(encodedKey)"
+        guard let url = URL(string: urlStr) else {
+            completion(nil, "URL phiên kiểm không hợp lệ.")
+            return
+        }
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        req.timeoutInterval = 8
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        URLSession.shared.dataTask(with: req) { data, response, err in
+            if let err = err {
+                completion(nil, "Lỗi mạng: " + err.localizedDescription)
+                return
+            }
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 404 {
+                completion(nil, nil)
+                return
+            }
+            guard (200...299).contains(code),
+                  let data = data,
+                  let docObj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                completion(nil, "Không thể tải phiên kiểm (HTTP \\(code)).")
+                return
+            }
+            completion(parseCheckSessionDocument(docObj: docObj, fallbackChannelId: channelId), nil)
+        }.resume()
+    }
+
+    private static func fetchSessionRegistryIds(
+        ownerSecret: String,
+        completion: @escaping ([String], String?) -> Void
+    ) {
+        let store = BarcodeSharedStore.shared
+        let encodedDb = databaseId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? databaseId
+        let encodedSecret = ownerSecret.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ownerSecret
+        let encodedKey = apiKey.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? apiKey
+        let urlStr = "https://firestore.googleapis.com/v1/projects/\\(projectId)/databases/\\(encodedDb)/documents/sessionRegistries/\\(encodedSecret)?key=\\(encodedKey)"
+        guard let url = URL(string: urlStr) else {
+            completion([], "URL danh mục phiên không hợp lệ.")
+            return
+        }
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        req.timeoutInterval = 8
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        URLSession.shared.dataTask(with: req) { data, response, err in
+            if let err = err {
+                completion([], "Lỗi mạng: " + err.localizedDescription)
+                return
+            }
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 404 {
+                completion([], nil)
+                return
+            }
+            guard (200...299).contains(code),
+                  let data = data,
+                  let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let fields = root["fields"] as? [String: Any] else {
+                completion([], "Không thể đọc danh mục phiên (HTTP \\(code)).")
+                return
+            }
+            let ids = readStringArray(fields, "sessionIds").filter { store.isValidCheckSessionId($0) }
+            completion(ids, nil)
+        }.resume()
+    }
+
+    private static func syncSessionRegistry(
+        ownerSecret: String,
+        channelId: String,
+        addingSessionId: String
+    ) {
+        let store = BarcodeSharedStore.shared
+        guard store.isValidOwnerSecret(ownerSecret),
+              store.isValidChannelId(channelId),
+              store.isValidCheckSessionId(addingSessionId) else { return }
+
+        fetchSessionRegistryIds(ownerSecret: ownerSecret) { existingIds, _ in
+            var merged: [String] = [addingSessionId]
+            for id in existingIds where id != addingSessionId && merged.count < 50 {
+                merged.append(id)
+            }
+            let encodedDb = databaseId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? databaseId
+            let encodedKey = apiKey.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? apiKey
+            let urlStr = "https://firestore.googleapis.com/v1/projects/\\(projectId)/databases/\\(encodedDb)/documents:commit?key=\\(encodedKey)"
+            guard let url = URL(string: urlStr) else { return }
+
+            let docName = "projects/\\(projectId)/databases/\\(databaseId)/documents/sessionRegistries/\\(ownerSecret)"
+            let idVals = merged.map { ["stringValue": $0] }
+            let writeObj: [String: Any] = [
+                "update": [
+                    "name": docName,
+                    "fields": [
+                        "channelId": ["stringValue": channelId],
+                        "sessionIds": ["arrayValue": ["values": idVals]]
+                    ]
+                ],
+                "updateTransforms": [
+                    ["fieldPath": "updatedAt", "setToServerValue": "REQUEST_TIME"]
+                ]
+            ]
+
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.timeoutInterval = 8
+            req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try? JSONSerialization.data(withJSONObject: ["writes": [writeObj]])
+            URLSession.shared.dataTask(with: req) { _, _, _ in }.resume()
+        }
+    }
+
+    private static func fetchOpenerCheckSessions(
+        channelId: String,
+        ownerSecret: String,
+        completion: @escaping ([CheckSessionItem], String?) -> Void
+    ) {
+        fetchSessionRegistryIds(ownerSecret: ownerSecret) { sessionIds, err in
+            if let err = err {
+                DispatchQueue.main.async { completion([], err) }
+                return
+            }
+            guard !sessionIds.isEmpty else {
+                DispatchQueue.main.async { completion([], nil) }
+                return
+            }
+
+            let encodedDb = databaseId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? databaseId
+            let encodedKey = apiKey.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? apiKey
+            let urlStr = "https://firestore.googleapis.com/v1/projects/\\(projectId)/databases/\\(encodedDb)/documents:batchGet?key=\\(encodedKey)"
+            guard let url = URL(string: urlStr) else {
+                DispatchQueue.main.async { completion([], "URL batchGet không hợp lệ.") }
+                return
+            }
+
+            let docPaths = sessionIds.prefix(50).map {
+                "projects/\\(projectId)/databases/\\(databaseId)/documents/syncChannels/\\(channelId)/sessions/\\($0)"
+            }
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.timeoutInterval = 8
+            req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+            req.setValue("application/json", forHTTPHeaderField: "Accept")
+            req.httpBody = try? JSONSerialization.data(withJSONObject: ["documents": docPaths])
+
+            URLSession.shared.dataTask(with: req) { data, response, err in
+                if let err = err {
+                    DispatchQueue.main.async { completion([], "Lỗi mạng: " + err.localizedDescription) }
+                    return
+                }
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                guard (200...299).contains(code),
+                      let data = data,
+                      let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+                    DispatchQueue.main.async { completion([], "Không thể tải danh sách phiên kiểm (HTTP \\(code)).") }
+                    return
+                }
+
+                var items: [CheckSessionItem] = []
+                for row in rows {
+                    if let docObj = row["found"] as? [String: Any],
+                       let parsed = parseCheckSessionDocument(docObj: docObj, fallbackChannelId: channelId) {
+                        items.append(parsed)
+                    }
+                }
+                items.sort { a, b in
+                    if a.status != b.status {
+                        return a.status == "active"
+                    }
+                    let aKey = a.updatedAtIso.isEmpty ? a.createdAtIso : a.updatedAtIso
+                    let bKey = b.updatedAtIso.isEmpty ? b.createdAtIso : b.updatedAtIso
+                    return aKey > bKey
+                }
+                DispatchQueue.main.async { completion(items, nil) }
+            }.resume()
+        }
+    }
+
+    static func fetchCheckSessions(completion: @escaping ([CheckSessionItem], String?) -> Void) {
+        let store = BarcodeSharedStore.shared
+        let channelId = store.getChannelId().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard store.isValidChannelId(channelId) else {
+            DispatchQueue.main.async { completion([], "Chưa có mã kênh phiên kiểm.") }
+            return
+        }
+
+        // Added member mode: can ONLY view the specific check session they were invited to via QR
+        if store.isInJoinedSession() {
+            let joinedSid = store.getJoinedSessionId()
+            guard store.isValidCheckSessionId(joinedSid) else {
+                DispatchQueue.main.async { completion([], nil) }
+                return
+            }
+            fetchSingleCheckSession(channelId: channelId, sessionId: joinedSid) { item, err in
+                DispatchQueue.main.async {
+                    if let item = item {
+                        completion([item], nil)
+                    } else {
+                        completion([], err)
+                    }
+                }
+            }
+            return
+        }
+
+        // Opener mode: load only sessions registered under this account's private ownerSecret
+        let ownerSecret = store.getOwnerSecret()
+        guard store.isValidOwnerSecret(ownerSecret) else {
+            DispatchQueue.main.async { completion([], nil) }
+            return
+        }
+        fetchOpenerCheckSessions(channelId: channelId, ownerSecret: ownerSecret, completion: completion)
+    }
+
+    static func createCheckSession(
+        name: String,
+        description: String,
+        totalSteps: Int,
+        allowedEmailsRaw: String = "",
+        completion: @escaping (Bool, String) -> Void
+    ) {
+        let store = BarcodeSharedStore.shared
+        guard !store.isInJoinedSession() else {
+            DispatchQueue.main.async { completion(false, "Chỉ người mở phiên (tài khoản chủ) mới có thể tạo phiên kiểm mới.") }
+            return
+        }
+
+        let channelId = store.getChannelId().trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanName = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+        let cleanDesc = String(description.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
+
+        guard store.isValidChannelId(channelId) else {
+            DispatchQueue.main.async { completion(false, "Chưa đăng nhập hoặc chưa có mã kênh đồng bộ.") }
+            return
+        }
+        guard !cleanName.isEmpty else {
+            DispatchQueue.main.async { completion(false, "Vui lòng nhập tên phiên kiểm.") }
+            return
+        }
+
+        let ownerSecret = store.getOrCreateOwnerSecret()
+        let rawLabel = store.getAccountLabel().trimmingCharacters(in: .whitespacesAndNewlines)
+        let creator = String((rawLabel.isEmpty ? "iPhone" : rawLabel).prefix(80))
+        let safeTotal = max(0, min(100000, totalSteps))
+        let tsHex = String(Int(Date().timeIntervalSince1970), radix: 36)
+        let sessionId = "chk_" + tsHex + "_" + randomSessionSuffix(16)
+        let endKeyHash = computeEndKeyHash(ownerSecret: ownerSecret, sessionId: sessionId)
+
+        var allowedEmails: [String] = []
+        let emailTokens = allowedEmailsRaw.components(separatedBy: CharacterSet(charactersIn: ",;\\n "))
+        for rawToken in emailTokens {
+            let cleanEmail = rawToken.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if cleanEmail.count >= 5, cleanEmail.count <= 120,
+               cleanEmail.contains("@"), cleanEmail.contains("."),
+               !allowedEmails.contains(cleanEmail), allowedEmails.count < 30 {
+                allowedEmails.append(cleanEmail)
+            }
+        }
+        let emailVals = allowedEmails.map { ["stringValue": $0] }
+
+        let encodedDb = databaseId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? databaseId
+        let encodedKey = apiKey.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? apiKey
+        let urlStr = "https://firestore.googleapis.com/v1/projects/\\(projectId)/databases/\\(encodedDb)/documents:commit?key=\\(encodedKey)"
+        guard let url = URL(string: urlStr) else {
+            DispatchQueue.main.async { completion(false, "URL không hợp lệ.") }
+            return
+        }
+
+        let docName = "projects/\\(projectId)/databases/\\(databaseId)/documents/syncChannels/\\(channelId)/sessions/\\(sessionId)"
+        let fields: [String: Any] = [
+            "channelId": ["stringValue": channelId],
+            "name": ["stringValue": cleanName],
+            "description": ["stringValue": cleanDesc],
+            "status": ["stringValue": "active"],
+            "createdByLabel": ["stringValue": creator],
+            "createdBySource": ["stringValue": "ios"],
+            "totalSteps": ["integerValue": String(safeTotal)],
+            "completedSteps": ["integerValue": "0"],
+            "members": ["arrayValue": ["values": [["stringValue": creator]]]],
+            "allowedEmails": ["arrayValue": ["values": emailVals]],
+            "endKeyHash": ["stringValue": endKeyHash]
+        ]
+        let writeObj: [String: Any] = [
+            "update": ["name": docName, "fields": fields],
+            "updateTransforms": [
+                ["fieldPath": "createdAt", "setToServerValue": "REQUEST_TIME"],
+                ["fieldPath": "updatedAt", "setToServerValue": "REQUEST_TIME"]
+            ]
+        ]
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 8
+        req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["writes": [writeObj]])
+
+        URLSession.shared.dataTask(with: req) { _, response, err in
+            if let err = err {
+                DispatchQueue.main.async { completion(false, "Lỗi mạng: " + err.localizedDescription) }
+                return
+            }
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if (200...299).contains(code) {
+                syncSessionRegistry(ownerSecret: ownerSecret, channelId: channelId, addingSessionId: sessionId)
+                DispatchQueue.main.async { completion(true, "Đã tạo phiên kiểm: " + cleanName) }
+            } else {
+                DispatchQueue.main.async { completion(false, "Không thể tạo phiên kiểm (HTTP \\(code)). Hãy đảm bảo tài khoản đã đồng bộ ít nhất 1 lần.") }
+            }
+        }.resume()
+    }
+
+    static func endCheckSession(
+        sessionId: String,
+        completedSteps: Int,
+        totalSteps: Int,
+        completion: @escaping (Bool, String) -> Void
+    ) {
+        let store = BarcodeSharedStore.shared
+        guard !store.isInJoinedSession() else {
+            DispatchQueue.main.async { completion(false, "Chỉ người mở phiên mới có thể kết thúc phiên kiểm này.") }
+            return
+        }
+
+        let channelId = store.getChannelId().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard store.isValidChannelId(channelId), !sessionId.isEmpty else {
+            DispatchQueue.main.async { completion(false, "Thiếu thông tin phiên kiểm.") }
+            return
+        }
+
+        let ownerSecret = store.getOwnerSecret()
+        guard store.isValidOwnerSecret(ownerSecret) else {
+            DispatchQueue.main.async { completion(false, "Thiếu khóa xác thực người mở phiên. Hãy quét lại mã QR ghép nối tài khoản từ Web hoặc đăng nhập lại.") }
+            return
+        }
+
+        let endProof = computeEndProof(ownerSecret: ownerSecret, sessionId: sessionId)
+        let safeDone = max(0, min(100000, completedSteps))
+        let safeTotal = max(0, min(100000, totalSteps))
+        let encodedDb = databaseId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? databaseId
+        let encodedKey = apiKey.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? apiKey
+        let urlStr = "https://firestore.googleapis.com/v1/projects/\\(projectId)/databases/\\(encodedDb)/documents:commit?key=\\(encodedKey)"
+        guard let url = URL(string: urlStr) else {
+            DispatchQueue.main.async { completion(false, "URL không hợp lệ.") }
+            return
+        }
+
+        let docName = "projects/\\(projectId)/databases/\\(databaseId)/documents/syncChannels/\\(channelId)/sessions/\\(sessionId)"
+        let fields: [String: Any] = [
+            "status": ["stringValue": "completed"],
+            "completedSteps": ["integerValue": String(safeDone)],
+            "totalSteps": ["integerValue": String(safeTotal)],
+            "endProof": ["stringValue": endProof]
+        ]
+        let writeObj: [String: Any] = [
+            "update": ["name": docName, "fields": fields],
+            "updateMask": ["fieldPaths": ["status", "completedSteps", "totalSteps", "endProof"]],
+            "updateTransforms": [
+                ["fieldPath": "endedAt", "setToServerValue": "REQUEST_TIME"],
+                ["fieldPath": "updatedAt", "setToServerValue": "REQUEST_TIME"]
+            ]
+        ]
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 8
+        req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["writes": [writeObj]])
+
+        URLSession.shared.dataTask(with: req) { _, response, err in
+            if let err = err {
+                DispatchQueue.main.async { completion(false, "Lỗi mạng: " + err.localizedDescription) }
+                return
+            }
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if (200...299).contains(code) {
+                DispatchQueue.main.async { completion(true, "Đã kết thúc phiên kiểm.") }
+            } else if code == 403 {
+                DispatchQueue.main.async { completion(false, "Chỉ người mở phiên mới có thể kết thúc phiên kiểm này.") }
+            } else {
+                DispatchQueue.main.async { completion(false, "Không thể kết thúc phiên kiểm (HTTP \\(code)).") }
+            }
+        }.resume()
+    }
+
+    static func appendMemberToSpecificSession(sessionId: String, memberLabel rawLabel: String) {
+        let store = BarcodeSharedStore.shared
+        let channelId = store.getChannelId().trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanLabel = String(rawLabel.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+        guard store.isValidChannelId(channelId),
+              store.isValidCheckSessionId(sessionId),
+              !cleanLabel.isEmpty else { return }
+
+        fetchSingleCheckSession(channelId: channelId, sessionId: sessionId) { sess, _ in
+            guard let sess = sess, sess.status == "active" else { return }
+            let exists = sess.members.contains { $0.lowercased() == cleanLabel.lowercased() }
+            if exists || sess.members.count >= 30 { return }
+
+            let encodedDb = databaseId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? databaseId
+            let encodedKey = apiKey.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? apiKey
+            let urlStr = "https://firestore.googleapis.com/v1/projects/\\(projectId)/databases/\\(encodedDb)/documents:commit?key=\\(encodedKey)"
+            guard let url = URL(string: urlStr) else { return }
+
+            let updatedMembers = Array((sess.members + [cleanLabel]).prefix(30))
+            let memberVals = updatedMembers.map { ["stringValue": $0] }
+            let docName = "projects/\\(projectId)/databases/\\(databaseId)/documents/syncChannels/\\(channelId)/sessions/\\(sess.id)"
+            let writeObj: [String: Any] = [
+                "update": [
+                    "name": docName,
+                    "fields": ["members": ["arrayValue": ["values": memberVals]]]
+                ],
+                "updateMask": ["fieldPaths": ["members"]],
+                "updateTransforms": [
+                    ["fieldPath": "updatedAt", "setToServerValue": "REQUEST_TIME"]
+                ]
+            ]
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.timeoutInterval = 5
+            req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try? JSONSerialization.data(withJSONObject: ["writes": [writeObj]])
+            URLSession.shared.dataTask(with: req) { _, _, _ in }.resume()
+        }
     }
 
     private static func generateRandomChannelId() -> String {
@@ -2609,6 +3420,7 @@ final class KeyboardViewController: UIInputViewController {
 `;
 
   const qrBatchAppSwift = `import AVFoundation
+import CoreImage
 import SwiftUI
 import UIKit
 
@@ -2637,6 +3449,7 @@ final class AppViewModel: ObservableObject {
     @Published var channelId: String
     @Published var productCount: Int
     @Published var queueCount: Int
+    @Published var currentCursorIndex: Int
     @Published var lastSyncLabel: String
     @Published var syncStatusText: String = "Sẵn sàng đồng bộ danh sách từ QRBatch Web"
     @Published var isSyncing: Bool = false
@@ -2644,11 +3457,21 @@ final class AppViewModel: ObservableObject {
     @Published var fireIntervalMs: Int
     @Published var autoEnterEnabled: Bool
 
+    // Joined shared check session state
+    @Published var isInJoinedSession: Bool
+    @Published var joinedSessionName: String
+    @Published var joinedSessionOwner: String
+
     // Update checker state
     @Published var checkingUpdate: Bool = false
     @Published var updateInfo: IosReleaseUpdateInfo?
     @Published var showUpdateSheet: Bool = false
     @Published var updateStatusMessage: String?
+
+    // Check Sessions tab state
+    @Published var checkSessions: [CheckSessionItem] = []
+    @Published var isLoadingSessions: Bool = false
+    @Published var sessionsErrorMessage: String? = nil
 
     // Toast / Alert feedback
     @Published var alertTitle: String = ""
@@ -2666,30 +3489,40 @@ final class AppViewModel: ObservableObject {
     init() {
         let loggedIn = store.isLoggedIn()
         let seenWelcome = store.hasSeenWelcome()
+        let qCount = store.loadExpandedQueue().count
         self.isLoggedIn = loggedIn
         self.showWelcome = !seenWelcome && !loggedIn
         self.accountLabel = store.getAccountLabel()
         self.authProviderDisplay = store.getAuthProviderDisplay()
         self.channelId = store.getChannelId()
         self.productCount = store.getProductCount()
-        self.queueCount = store.loadExpandedQueue().count
+        self.queueCount = qCount
+        self.currentCursorIndex = min(store.getCursor(), qCount)
         self.lastSyncLabel = store.getLastSyncLabel()
         self.themeMode = store.getThemeMode()
         self.fireIntervalMs = store.getFireIntervalMs()
         self.autoEnterEnabled = store.getSubmitMode().isActive
+        self.isInJoinedSession = store.isInJoinedSession()
+        self.joinedSessionName = store.getJoinedSessionName()
+        self.joinedSessionOwner = store.getJoinedSessionOwner()
     }
 
     func refreshFromStore() {
+        let qCount = store.loadExpandedQueue().count
         isLoggedIn = store.isLoggedIn()
         accountLabel = store.getAccountLabel()
         authProviderDisplay = store.getAuthProviderDisplay()
         channelId = store.getChannelId()
         productCount = store.getProductCount()
-        queueCount = store.loadExpandedQueue().count
+        queueCount = qCount
+        currentCursorIndex = min(store.getCursor(), qCount)
         lastSyncLabel = store.getLastSyncLabel()
         themeMode = store.getThemeMode()
         fireIntervalMs = store.getFireIntervalMs()
         autoEnterEnabled = store.getSubmitMode().isActive
+        isInJoinedSession = store.isInJoinedSession()
+        joinedSessionName = store.getJoinedSessionName()
+        joinedSessionOwner = store.getJoinedSessionOwner()
     }
 
     func setThemeMode(_ mode: KeyboardThemeMode) {
@@ -2729,21 +3562,90 @@ final class AppViewModel: ObservableObject {
         }
     }
 
-    func completeSignIn(channelId: String, accountLabel: String, provider: String, githubRepo: String = "") {
+    func completeSignIn(
+        channelId: String,
+        accountLabel: String,
+        provider: String,
+        githubRepo: String = "",
+        ownerSecret: String = ""
+    ) {
         store.saveAccount(
             channelId: channelId,
             accountLabel: accountLabel,
             provider: provider,
-            githubRepo: githubRepo
+            githubRepo: githubRepo,
+            ownerSecret: ownerSecret
         )
         refreshFromStore()
         showWelcome = false
         syncNow()
+        refreshCheckSessions()
     }
 
     func signOut() {
         store.clearAccount()
+        checkSessions = []
+        sessionsErrorMessage = nil
         refreshFromStore()
+    }
+
+    func refreshCheckSessions() {
+        guard isLoggedIn else {
+            checkSessions = []
+            isLoadingSessions = false
+            sessionsErrorMessage = nil
+            return
+        }
+        isLoadingSessions = true
+        sessionsErrorMessage = nil
+        FirebaseSyncClient.fetchCheckSessions { [weak self] items, err in
+            guard let self = self else { return }
+            self.isLoadingSessions = false
+            if let err = err {
+                self.sessionsErrorMessage = err
+            } else {
+                self.checkSessions = items
+            }
+        }
+    }
+
+    func createCheckSession(
+        name: String,
+        description: String,
+        allowedEmailsRaw: String = "",
+        completion: @escaping (Bool, String) -> Void
+    ) {
+        let total = store.loadExpandedQueue().count
+        FirebaseSyncClient.createCheckSession(
+            name: name,
+            description: description,
+            totalSteps: total,
+            allowedEmailsRaw: allowedEmailsRaw
+        ) { [weak self] ok, msg in
+            if ok {
+                self?.refreshCheckSessions()
+            }
+            completion(ok, msg)
+        }
+    }
+
+    func endCheckSession(_ session: CheckSessionItem) {
+        guard !isInJoinedSession else {
+            presentAlert(title: "Kết thúc phiên kiểm", message: "Chỉ người mở phiên mới có thể kết thúc phiên kiểm này.")
+            return
+        }
+        let qCount = store.loadExpandedQueue().count
+        let cursorNow = store.getCursor()
+        let finalDone = max(session.completedSteps, cursorNow)
+        let finalTotal = max(session.totalSteps, qCount)
+        FirebaseSyncClient.endCheckSession(sessionId: session.id, completedSteps: finalDone, totalSteps: finalTotal) { [weak self] ok, msg in
+            guard let self = self else { return }
+            if ok {
+                self.refreshCheckSessions()
+            } else {
+                self.presentAlert(title: "Kết thúc phiên kiểm", message: msg)
+            }
+        }
     }
 
     func syncNow() {
@@ -2756,9 +3658,77 @@ final class AppViewModel: ObservableObject {
         syncStatusText = "Đang đồng bộ danh sách mã từ Firebase..."
         FirebaseSyncClient.fetchLatest(channelId: ch) { [weak self] res in
             guard let self = self else { return }
-            self.isSyncing = false
-            self.refreshFromStore()
-            self.syncStatusText = res.message
+            if res.success {
+                FirebaseSyncClient.fetchCheckProgress { [weak self] remote in
+                    guard let self = self else { return }
+                    let qCount = self.store.loadExpandedQueue().count
+                    if let remote = remote, qCount > 0 {
+                        let clamped = max(0, min(qCount, remote.cursorIndex))
+                        self.store.setCursor(clamped)
+                    }
+                    self.isSyncing = false
+                    self.refreshFromStore()
+                    self.syncStatusText = res.message
+                }
+            } else {
+                self.isSyncing = false
+                self.refreshFromStore()
+                self.syncStatusText = res.message
+            }
+        }
+    }
+
+    func joinCheckSession(_ payload: SessionJoinPayload) {
+        let myLabelRaw = store.getAccountLabel().trimmingCharacters(in: .whitespacesAndNewlines)
+        let myLabel = myLabelRaw.isEmpty ? "iPhone" : myLabelRaw
+        store.enterJoinedSession(payload)
+        refreshFromStore()
+        showWelcome = false
+        isSyncing = true
+        syncStatusText = "Đang tải phiên kiểm \\(payload.sessionName)..."
+        if store.isValidCheckSessionId(payload.sessionId) {
+            FirebaseSyncClient.appendMemberToSpecificSession(sessionId: payload.sessionId, memberLabel: myLabel)
+        }
+
+        FirebaseSyncClient.fetchLatest(channelId: payload.channelId) { [weak self] res in
+            guard let self = self else { return }
+            if res.success {
+                FirebaseSyncClient.fetchCheckProgress { [weak self] remote in
+                    guard let self = self else { return }
+                    let qCount = self.store.loadExpandedQueue().count
+                    if let remote = remote, qCount > 0 {
+                        let clamped = max(0, min(qCount, remote.cursorIndex))
+                        self.store.setCursor(clamped)
+                    }
+                    self.isSyncing = false
+                    self.refreshFromStore()
+                    self.refreshCheckSessions()
+                    let progressPart = qCount > 0 ? "\\nTiến độ đồng bộ: \\(self.currentCursorIndex)/\\(qCount) lượt." : ""
+                    let ownerPart = payload.ownerName.isEmpty ? "" : "\\nChủ phiên: \\(payload.ownerName)"
+                    self.syncStatusText = "Đã tham gia phiên: \\(payload.sessionName)"
+                    self.presentAlert(
+                        title: "Đã tham gia phiên kiểm",
+                        message: "Phiên: \\(payload.sessionName)\\(ownerPart)\\(progressPart)\\nMở bàn phím QRBatch và bấm Tự bắn để tiếp tục ngay."
+                    )
+                }
+            } else {
+                self.isSyncing = false
+                self.refreshFromStore()
+                self.syncStatusText = res.message
+                self.presentAlert(title: "Không thể tải phiên kiểm", message: res.message)
+            }
+        }
+    }
+
+    func leaveJoinedSession() {
+        let stayedLoggedIn = store.leaveJoinedSession()
+        refreshFromStore()
+        refreshCheckSessions()
+        if stayedLoggedIn {
+            syncStatusText = "Đã quay về tài khoản cá nhân."
+            syncNow()
+        } else {
+            syncStatusText = "Đã rời phiên kiểm."
         }
     }
 
@@ -2771,7 +3741,8 @@ final class AppViewModel: ObservableObject {
                     channelId: payload.channelId,
                     accountLabel: payload.accountLabel.isEmpty ? "Tài khoản Google" : payload.accountLabel,
                     provider: "google",
-                    githubRepo: payload.githubRepo
+                    githubRepo: payload.githubRepo,
+                    ownerSecret: payload.ownerSecret
                 )
             case .failure(let err):
                 let msg = err.localizedDescription
@@ -2785,21 +3756,32 @@ final class AppViewModel: ObservableObject {
     }
 
     func handleIncomingUrl(_ url: URL) {
-        if let payload = store.parseQrPayload(from: url.absoluteString) {
+        let raw = url.absoluteString
+        if let joinPayload = store.parseSessionJoinPayload(from: raw) {
+            joinCheckSession(joinPayload)
+            return
+        }
+        if let payload = store.parseQrPayload(from: raw) {
             completeSignIn(
                 channelId: payload.channelId,
                 accountLabel: payload.accountLabel,
                 provider: payload.provider,
-                githubRepo: payload.githubRepo
+                githubRepo: payload.githubRepo,
+                ownerSecret: payload.ownerSecret
             )
             return
         }
-        if let webSessionId = store.parseWebLoginSessionId(from: url.absoluteString) {
+        if let webSessionId = store.parseWebLoginSessionId(from: raw) {
             approveWebQrLogin(sessionId: webSessionId)
         }
     }
 
     func handleScannedQr(_ raw: String) -> String? {
+        if let joinPayload = store.parseSessionJoinPayload(from: raw) {
+            joinCheckSession(joinPayload)
+            return nil
+        }
+
         if let webSessionId = store.parseWebLoginSessionId(from: raw) {
             if !isLoggedIn {
                 return "Vui lòng đăng nhập trên iPhone trước khi quét QR phê duyệt cho Web."
@@ -2813,11 +3795,12 @@ final class AppViewModel: ObservableObject {
                 channelId: payload.channelId,
                 accountLabel: payload.accountLabel,
                 provider: payload.provider,
-                githubRepo: payload.githubRepo
+                githubRepo: payload.githubRepo,
+                ownerSecret: payload.ownerSecret
             )
             return nil
         }
-        return "Mã QR không phải mã ghép nối kênh QRBatch hoặc mã đăng nhập Web hợp lệ."
+        return "Mã QR không phải mã tham gia phiên kiểm, mã ghép nối kênh hoặc mã đăng nhập Web hợp lệ."
     }
 
     func approveWebQrLogin(sessionId: String) {
@@ -2890,23 +3873,37 @@ struct RootContainerView: View {
                 TabView(selection: $selectedTab) {
                     DashboardTabView(model: model)
                         .tabItem {
-                            Label("Bảng điều khiển", systemImage: "keyboard")
+                            Label("Điều khiển", systemImage: "keyboard")
                         }
                         .tag(0)
+
+                    SessionsTabView(model: model)
+                        .tabItem {
+                            Label("Phiên kiểm", systemImage: "list.bullet.rectangle")
+                        }
+                        .tag(1)
 
                     AccountQrTabView(model: model)
                         .tabItem {
                             Label("Tài khoản & QR", systemImage: "person.crop.circle")
                         }
-                        .tag(1)
+                        .tag(2)
                 }
                 .accentColor(Color(red: 0.114, green: 0.306, blue: 0.847))
+                .onChange(of: selectedTab) { newTab in
+                    if newTab == 1 {
+                        model.refreshCheckSessions()
+                    }
+                }
             }
         }
         .onAppear {
             model.checkForUpdates(manual: false)
             if model.isLoggedIn && model.queueCount == 0 {
                 model.syncNow()
+            }
+            if model.isLoggedIn {
+                model.refreshCheckSessions()
             }
         }
         .sheet(isPresented: $model.showUpdateSheet) {
@@ -3194,7 +4191,7 @@ struct AuthGateView: View {
                             HStack(spacing: 8) {
                                 Image(systemName: "qrcode.viewfinder")
                                     .font(.system(size: 18, weight: .semibold))
-                                Text("Quét mã QR ghép nối từ Web")
+                                Text("Quét QR tham gia phiên kiểm / ghép nối")
                                     .font(.subheadline.bold())
                             }
                             .frame(maxWidth: .infinity)
@@ -3292,7 +4289,8 @@ struct AuthGateView: View {
                     channelId: res.channelId,
                     accountLabel: res.email,
                     provider: "password",
-                    githubRepo: res.apkRepo
+                    githubRepo: res.apkRepo,
+                    ownerSecret: res.ownerSecret
                 )
             } else {
                 errorMessage = res.message
@@ -3323,6 +4321,7 @@ struct DashboardTabView: View {
 
     @ObservedObject var model: AppViewModel
     @State private var copiedNotice: Bool = false
+    @State private var showScanner: Bool = false
     @State private var testInput: String = ""
     @State private var testLogs: [String] = []
     @FocusState private var isTestInputFocused: Bool
@@ -3331,6 +4330,42 @@ struct DashboardTabView: View {
         NavigationView {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    // Active Joined Check Session Banner
+                    if model.isInJoinedSession {
+                        HStack(spacing: 12) {
+                            Image(systemName: "person.2.fill")
+                                .font(.title3)
+                                .foregroundColor(Color(red: 0.02, green: 0.47, blue: 0.34))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Phiên chung: \\(model.joinedSessionName)")
+                                    .font(.subheadline.bold())
+                                    .foregroundColor(Color(red: 0.02, green: 0.47, blue: 0.34))
+                                    .lineLimit(1)
+                                Text((model.joinedSessionOwner.isEmpty ? "Đang đồng bộ trực tiếp" : "Chủ phiên: \\(model.joinedSessionOwner)") + " · Tiến độ \\(model.currentCursorIndex)/\\(model.queueCount)")
+                                    .font(.caption)
+                                    .foregroundColor(Color(red: 0.02, green: 0.47, blue: 0.34).opacity(0.88))
+                                    .lineLimit(2)
+                            }
+                            Spacer()
+                            Button("Rời phiên") {
+                                model.leaveJoinedSession()
+                            }
+                            .font(.caption.bold())
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(Color(UIColor.systemBackground))
+                            .foregroundColor(.red)
+                            .cornerRadius(8)
+                        }
+                        .padding(14)
+                        .background(Color(red: 0.063, green: 0.725, blue: 0.506).opacity(0.16))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14)
+                                .stroke(Color(red: 0.063, green: 0.725, blue: 0.506).opacity(0.45), lineWidth: 1)
+                        )
+                        .cornerRadius(14)
+                    }
+
                     // Auto Update Banner (appears when a newer .IPA is available on GitHub)
                     if let info = model.updateInfo, info.isNewer {
                         Button {
@@ -3444,6 +4479,18 @@ struct DashboardTabView: View {
                                     .background(Color(UIColor.tertiarySystemBackground))
                                     .cornerRadius(10)
                             }
+                        }
+
+                        Button {
+                            showScanner = true
+                        } label: {
+                            Label("Quét QR tham gia phiên kiểm", systemImage: "qrcode.viewfinder")
+                                .font(.footnote.bold())
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 11)
+                                .background(Color(red: 0.114, green: 0.306, blue: 0.847).opacity(0.12))
+                                .foregroundColor(Color(red: 0.114, green: 0.306, blue: 0.847))
+                                .cornerRadius(10)
                         }
                     }
                     .padding(16)
@@ -3628,12 +4675,517 @@ struct DashboardTabView: View {
             }
             .navigationTitle("QRBatch iOS")
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $showScanner) {
+                QrCameraScannerSheet { scanned in
+                    showScanner = false
+                    if let err = model.handleScannedQr(scanned) {
+                        model.presentAlert(title: "Quét mã QR", message: err)
+                    }
+                }
+            }
         }
         .navigationViewStyle(.stack)
     }
 }
 
 // MARK: - 4. Tab 2: Account, Web QR Approval, Theme & App Updates
+// MARK: - 3B. Check Sessions Tab (Đang kiểm / Đã kết thúc / Thành viên / Tạo phiên)
+struct SessionsTabView: View {
+    @ObservedObject var model: AppViewModel
+    @State private var filterMode: Int = 0
+    @State private var showCreateSheet: Bool = false
+    @State private var showScanner: Bool = false
+    @State private var qrInviteSession: CheckSessionItem? = nil
+    @State private var sessionToEnd: CheckSessionItem? = nil
+
+    private var activeCount: Int {
+        model.checkSessions.filter { $0.status == "active" }.count
+    }
+
+    private var completedCount: Int {
+        model.checkSessions.filter { $0.status == "completed" }.count
+    }
+
+    private var filteredSessions: [CheckSessionItem] {
+        switch filterMode {
+        case 1:
+            return model.checkSessions.filter { $0.status == "active" }
+        case 2:
+            return model.checkSessions.filter { $0.status == "completed" }
+        default:
+            return model.checkSessions
+        }
+    }
+
+    private func formatIsoShort(_ iso: String) -> String {
+        guard iso.count >= 16 else { return "" }
+        let start = iso.startIndex
+        let month = iso[iso.index(start, offsetBy: 5)..<iso.index(start, offsetBy: 7)]
+        let day = iso[iso.index(start, offsetBy: 8)..<iso.index(start, offsetBy: 10)]
+        let time = iso[iso.index(start, offsetBy: 11)..<iso.index(start, offsetBy: 16)]
+        return String(day) + "/" + String(month) + " " + String(time)
+    }
+
+    private func sourceName(_ src: String) -> String {
+        if src == "android" { return "Android" }
+        if src == "ios" { return "iOS" }
+        return "Web"
+    }
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    // Header Actions Card
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Quản lý phiên kiểm")
+                                    .font(.headline)
+                                Text("\\(activeCount) đang kiểm · \\(completedCount) đã kết thúc")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Button {
+                                model.refreshCheckSessions()
+                            } label: {
+                                Image(systemName: "arrow.clockwise")
+                                    .font(.subheadline.bold())
+                                    .padding(8)
+                                    .background(Color(UIColor.tertiarySystemBackground))
+                                    .cornerRadius(10)
+                            }
+                        }
+
+                        HStack(spacing: 10) {
+                            if !model.isInJoinedSession {
+                                Button {
+                                    showCreateSheet = true
+                                } label: {
+                                    Label("Tạo phiên kiểm", systemImage: "plus.circle.fill")
+                                        .font(.subheadline.bold())
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 11)
+                                        .background(Color(red: 0.114, green: 0.306, blue: 0.847))
+                                        .foregroundColor(.white)
+                                        .cornerRadius(12)
+                                }
+                            }
+
+                            Button {
+                                showScanner = true
+                            } label: {
+                                Label("Quét QR vào", systemImage: "qrcode.viewfinder")
+                                    .font(.subheadline.bold())
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 11)
+                                    .background(Color(UIColor.tertiarySystemBackground))
+                                    .foregroundColor(.primary)
+                                    .cornerRadius(12)
+                            }
+                        }
+
+                        Label(
+                            model.isInJoinedSession
+                                ? "Thành viên được thêm · Chỉ xem phiên được mời và chỉ người mở mới kết thúc được."
+                                : "Riêng tư · Chỉ bạn và thành viên được thêm vào phiên mới nhìn thấy.",
+                            systemImage: "lock.fill"
+                        )
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                    }
+                    .padding(16)
+                    .background(Color(UIColor.secondarySystemBackground))
+                    .cornerRadius(14)
+
+                    // Segmented Filter
+                    Picker("Lọc phiên", selection: $filterMode) {
+                        Text("Tất cả (\\(model.checkSessions.count))").tag(0)
+                        Text("Đang kiểm (\\(activeCount))").tag(1)
+                        Text("Kết thúc (\\(completedCount))").tag(2)
+                    }
+                    .pickerStyle(.segmented)
+
+                    if let err = model.sessionsErrorMessage {
+                        Text(err)
+                            .font(.caption)
+                            .foregroundColor(.red)
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.red.opacity(0.1))
+                            .cornerRadius(10)
+                    }
+
+                    if model.isLoadingSessions && model.checkSessions.isEmpty {
+                        HStack {
+                            Spacer()
+                            ProgressView("Đang tải phiên kiểm...")
+                                .padding(.vertical, 28)
+                            Spacer()
+                        }
+                    } else if filteredSessions.isEmpty {
+                        VStack(spacing: 8) {
+                            Image(systemName: "list.bullet.rectangle")
+                                .font(.largeTitle)
+                                .foregroundColor(.secondary)
+                            Text(filterMode == 1 ? "Chưa có phiên nào đang kiểm" : (filterMode == 2 ? "Chưa có phiên nào kết thúc" : "Chưa có phiên kiểm nào"))
+                                .font(.subheadline.bold())
+                            Text("Nhấn Tạo phiên kiểm để đặt tên phiên, thêm mô tả và theo dõi thành viên tham gia.")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(24)
+                        .background(Color(UIColor.secondarySystemBackground))
+                        .cornerRadius(14)
+                    } else {
+                        ForEach(filteredSessions) { session in
+                            let isActive = session.status == "active"
+                            let createdLabel = formatIsoShort(session.createdAtIso)
+                            let endedLabel = formatIsoShort(session.endedAtIso)
+                            let platformLabel = sourceName(session.createdBySource)
+
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack(alignment: .top, spacing: 8) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(session.name)
+                                            .font(.headline)
+                                            .foregroundColor(.primary)
+                                        if !session.description.isEmpty {
+                                            Text(session.description)
+                                                .font(.caption)
+                                                .foregroundColor(.secondary)
+                                        }
+                                    }
+                                    Spacer()
+                                    Text(isActive ? "Đang kiểm" : "Đã kết thúc")
+                                        .font(.caption2.bold())
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 4)
+                                        .background(isActive ? Color.green.opacity(0.16) : Color.gray.opacity(0.16))
+                                        .foregroundColor(isActive ? .green : .secondary)
+                                        .cornerRadius(8)
+                                }
+
+                                HStack(spacing: 8) {
+                                    Text("Tạo bởi: " + session.createdByLabel + " (" + platformLabel + ")")
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                    if !createdLabel.isEmpty {
+                                        Text("· " + createdLabel)
+                                            .font(.caption2)
+                                            .foregroundColor(.secondary)
+                                    }
+                                }
+
+                                if !isActive && !endedLabel.isEmpty {
+                                    Text("Kết thúc lúc: " + endedLabel)
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                }
+
+                                if session.totalSteps > 0 {
+                                    HStack {
+                                        Text("Tiến độ kiểm")
+                                            .font(.caption2)
+                                            .foregroundColor(.secondary)
+                                        Spacer()
+                                        Text("\\(session.completedSteps)/\\(session.totalSteps) lượt")
+                                            .font(.caption2.bold())
+                                    }
+                                    ProgressView(
+                                        value: Double(min(session.completedSteps, session.totalSteps)),
+                                        total: Double(max(1, session.totalSteps))
+                                    )
+                                    .tint(isActive ? Color(red: 0.114, green: 0.306, blue: 0.847) : .green)
+                                }
+
+                                Divider()
+
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Label("Thành viên trong phiên (\\(session.members.count))", systemImage: "person.2.fill")
+                                        .font(.caption.bold())
+                                        .foregroundColor(.secondary)
+
+                                    LazyVGrid(
+                                        columns: [GridItem(.adaptive(minimum: 110), spacing: 6)],
+                                        alignment: .leading,
+                                        spacing: 6
+                                    ) {
+                                        ForEach(session.members, id: \\.self) { member in
+                                            HStack(spacing: 4) {
+                                                Circle()
+                                                    .fill(Color(red: 0.114, green: 0.306, blue: 0.847))
+                                                    .frame(width: 6, height: 6)
+                                                Text(member)
+                                                    .font(.caption2.bold())
+                                                    .lineLimit(1)
+                                            }
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 5)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .background(Color(UIColor.tertiarySystemBackground))
+                                            .cornerRadius(8)
+                                        }
+                                    }
+                                }
+
+                                if isActive && !model.isInJoinedSession {
+                                    HStack(spacing: 8) {
+                                        Button {
+                                            qrInviteSession = session
+                                        } label: {
+                                            Label("QR mời kiểm", systemImage: "qrcode")
+                                                .font(.caption.bold())
+                                                .frame(maxWidth: .infinity)
+                                                .padding(.vertical, 9)
+                                                .background(Color(UIColor.tertiarySystemBackground))
+                                                .foregroundColor(Color(red: 0.114, green: 0.306, blue: 0.847))
+                                                .cornerRadius(10)
+                                        }
+
+                                        Button {
+                                            sessionToEnd = session
+                                        } label: {
+                                            Label("Kết thúc phiên", systemImage: "checkmark.circle.fill")
+                                                .font(.caption.bold())
+                                                .frame(maxWidth: .infinity)
+                                                .padding(.vertical, 9)
+                                                .background(Color.green.opacity(0.16))
+                                                .foregroundColor(.green)
+                                                .cornerRadius(10)
+                                        }
+                                    }
+                                    .padding(.top, 2)
+                                } else if isActive && model.isInJoinedSession {
+                                    Label("Thành viên được thêm · Chỉ người mở mới có thể kết thúc phiên này.", systemImage: "lock.fill")
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                        .padding(.top, 2)
+                                }
+                            }
+                            .padding(16)
+                            .background(Color(UIColor.secondarySystemBackground))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14)
+                                    .stroke(
+                                        isActive ? Color(red: 0.114, green: 0.306, blue: 0.847).opacity(0.35) : Color.clear,
+                                        lineWidth: 1.2
+                                    )
+                            )
+                            .cornerRadius(14)
+                        }
+                    }
+                }
+                .padding(16)
+            }
+            .navigationTitle("Phiên kiểm")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                model.refreshCheckSessions()
+            }
+            .sheet(isPresented: $showCreateSheet) {
+                CreateCheckSessionSheet(model: model) {
+                    showCreateSheet = false
+                    filterMode = 1
+                }
+            }
+            .sheet(isPresented: $showScanner) {
+                QrCameraScannerSheet { scanned in
+                    showScanner = false
+                    if let err = model.handleScannedQr(scanned) {
+                        model.presentAlert(title: "Quét mã QR", message: err)
+                    }
+                }
+            }
+            .sheet(item: $qrInviteSession) { sess in
+                SessionInviteQrSheet(
+                    channelId: model.channelId,
+                    sessionId: sess.id,
+                    sessionName: sess.name,
+                    ownerName: model.accountLabel.isEmpty ? sess.createdByLabel : model.accountLabel
+                )
+            }
+            .alert(
+                "Kết thúc phiên kiểm?",
+                isPresented: Binding(
+                    get: { sessionToEnd != nil },
+                    set: { if !$0 { sessionToEnd = nil } }
+                )
+            ) {
+                Button("Hủy", role: .cancel) { sessionToEnd = nil }
+                Button("Kết thúc") {
+                    if let target = sessionToEnd {
+                        model.endCheckSession(target)
+                    }
+                    sessionToEnd = nil
+                }
+            } message: {
+                let targetName = sessionToEnd?.name ?? ""
+                Text("Chuyển phiên " + targetName + " sang trạng thái Đã kết thúc?")
+            }
+        }
+        .navigationViewStyle(.stack)
+    }
+}
+
+struct CreateCheckSessionSheet: View {
+    @ObservedObject var model: AppViewModel
+    let onCreated: () -> Void
+    @Environment(\\.dismiss) private var dismiss
+
+    @State private var nameText: String = ""
+    @State private var descText: String = ""
+    @State private var allowedEmailsText: String = ""
+    @State private var isSubmitting: Bool = false
+    @State private var errorMsg: String? = nil
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section(
+                    header: Text("Thông tin phiên kiểm"),
+                    footer: Text("Chỉ bạn (người mở) và thành viên được thêm hoặc quét QR phiên này mới thấy phiên. Chỉ người mở mới có quyền kết thúc phiên.")
+                ) {
+                    TextField("Tên phiên kiểm (bắt buộc)", text: $nameText)
+                    TextField("Mô tả (không bắt buộc)", text: $descText)
+                    TextField("Email thành viên được xem (cách nhau dấu phẩy)", text: $allowedEmailsText)
+                        .keyboardType(.emailAddress)
+                        .autocapitalization(.none)
+                        .disableAutocorrection(true)
+                }
+
+                if let err = errorMsg {
+                    Section {
+                        Text(err)
+                            .font(.caption)
+                            .foregroundColor(.red)
+                    }
+                }
+
+                Section {
+                    Button {
+                        let cleanName = nameText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !cleanName.isEmpty else {
+                            errorMsg = "Vui lòng nhập tên phiên kiểm."
+                            return
+                        }
+                        errorMsg = nil
+                        isSubmitting = true
+                        model.createCheckSession(
+                            name: cleanName,
+                            description: descText,
+                            allowedEmailsRaw: allowedEmailsText
+                        ) { ok, msg in
+                            isSubmitting = false
+                            if ok {
+                                onCreated()
+                            } else {
+                                errorMsg = msg
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            Spacer()
+                            if isSubmitting {
+                                ProgressView()
+                            } else {
+                                Text("Bắt đầu phiên kiểm")
+                                    .fontWeight(.bold)
+                            }
+                            Spacer()
+                        }
+                    }
+                    .disabled(isSubmitting)
+                }
+            }
+            .navigationTitle("Tạo phiên kiểm mới")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Hủy") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+struct SessionInviteQrSheet: View {
+    let channelId: String
+    let sessionId: String
+    let sessionName: String
+    let ownerName: String
+    @Environment(\\.dismiss) private var dismiss
+
+    private func buildJoinUri() -> String {
+        var comps = URLComponents()
+        comps.scheme = "qrbatch"
+        comps.host = "join"
+        var items: [URLQueryItem] = [
+            URLQueryItem(name: "c", value: channelId),
+            URLQueryItem(name: "s", value: String(sessionName.prefix(60))),
+            URLQueryItem(name: "o", value: String(ownerName.prefix(60)))
+        ]
+        if BarcodeSharedStore.shared.isValidCheckSessionId(sessionId) {
+            items.append(URLQueryItem(name: "sid", value: sessionId))
+        }
+        comps.queryItems = items
+        return comps.string ?? ("qrbatch://join?c=" + channelId + "&sid=" + sessionId)
+    }
+
+    private func generateQrImage(from text: String) -> UIImage? {
+        guard let data = text.data(using: .utf8),
+              let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
+        filter.setValue(data, forKey: "inputMessage")
+        filter.setValue("M", forKey: "inputCorrectionLevel")
+        guard let output = filter.outputImage else { return nil }
+        let scaled = output.transformed(by: CGAffineTransform(scaleX: 8, y: 8))
+        let ctx = CIContext()
+        guard let cgImg = ctx.createCGImage(scaled, from: scaled.extent) else { return nil }
+        return UIImage(cgImage: cgImg)
+    }
+
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 16) {
+                Text(sessionName)
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+
+                if let qrImg = generateQrImage(from: buildJoinUri()) {
+                    Image(uiImage: qrImg)
+                        .interpolation(.none)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 220, height: 220)
+                        .padding(14)
+                        .background(Color.white)
+                        .cornerRadius(16)
+                        .shadow(radius: 3)
+                }
+
+                Text("Thành viên quét mã này chỉ nhìn thấy đúng phiên kiểm này để kiểm chung. Chỉ người mở phiên mới có quyền kết thúc phiên.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
+
+                Spacer()
+            }
+            .padding(20)
+            .navigationTitle("QR mời tham gia")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Đóng") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
 struct AccountQrTabView: View {
     @ObservedObject var model: AppViewModel
     @State private var showScanner: Bool = false
@@ -3644,16 +5196,16 @@ struct AccountQrTabView: View {
         NavigationView {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    // Card 1: Web QR Login Scanner
+                    // Card 1: Session Join & Web QR Login Scanner
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 10) {
                             Image(systemName: "qrcode.viewfinder")
                                 .font(.title2)
                                 .foregroundColor(Color(red: 0.114, green: 0.306, blue: 0.847))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Quét QR Đăng nhập Web")
+                                Text("Quét QR · Phiên kiểm / Web")
                                     .font(.subheadline.bold())
-                                Text("Quét mã QR trên trình duyệt máy tính để đăng nhập ngay, hoặc quét mã ghép nối kênh mới.")
+                                Text("Quét mã QR phiên kiểm của đồng đội để tham gia kiểm chung, hoặc quét QR đăng nhập trình duyệt Web.")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             }
@@ -3662,7 +5214,7 @@ struct AccountQrTabView: View {
                         Button {
                             showScanner = true
                         } label: {
-                            Label("Mở Camera quét mã QR", systemImage: "camera.viewfinder")
+                            Label("Quét QR tham gia phiên kiểm / Web", systemImage: "camera.viewfinder")
                                 .font(.subheadline.bold())
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 12)
@@ -3736,6 +5288,32 @@ struct AccountQrTabView: View {
                         .padding(10)
                         .background(Color(UIColor.systemBackground))
                         .cornerRadius(10)
+
+                        if model.isInJoinedSession {
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Đang kiểm chung: \\(model.joinedSessionName)")
+                                        .font(.caption.bold())
+                                        .foregroundColor(Color(red: 0.02, green: 0.47, blue: 0.34))
+                                    Text("Tiến độ: \\(model.currentCursorIndex)/\\(model.queueCount) lượt")
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                }
+                                Spacer()
+                                Button("Rời phiên") {
+                                    model.leaveJoinedSession()
+                                }
+                                .font(.caption.bold())
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .background(Color.red.opacity(0.12))
+                                .foregroundColor(.red)
+                                .cornerRadius(8)
+                            }
+                            .padding(10)
+                            .background(Color(red: 0.063, green: 0.725, blue: 0.506).opacity(0.14))
+                            .cornerRadius(10)
+                        }
                     }
                     .padding(16)
                     .background(Color(UIColor.secondarySystemBackground))

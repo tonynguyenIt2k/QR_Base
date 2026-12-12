@@ -26,6 +26,13 @@
           "pattern": "^[a-zA-Z0-9_.\\-/]*$",
           "description": "Optional GitHub repository (owner/repo) hosting auto-built APK Releases."
         },
+        "ownerSecret": {
+          "type": "string",
+          "minLength": 28,
+          "maxLength": 64,
+          "pattern": "^own_[a-zA-Z0-9_\\-]{24,60}$",
+          "description": "Private high-entropy opener secret shared only with the owner's own paired mobile devices to list and end their own check sessions."
+        },
         "items": {
           "type": "array",
           "description": "Bounded list (max 500) of Excel/table product SKU items ({id, code, quantity, name})."
@@ -453,6 +460,161 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "CheckSession": {
+      "title": "Check Session",
+      "description": "An active or completed inventory check session scoped to a sync channel, storing session name, optional description, status, progress, and participating member labels.",
+      "type": "object",
+      "properties": {
+        "channelId": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64,
+          "description": "Parent syncChannel capability ID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name of the check session."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Optional notes or description for the check session."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "completed"],
+          "description": "Whether the check session is currently active or has ended."
+        },
+        "createdByLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Non-PII display label of the member or device that created the session."
+        },
+        "createdBySource": {
+          "type": "string",
+          "enum": ["web", "android", "ios"],
+          "description": "Platform that created the check session."
+        },
+        "totalSteps": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000,
+          "description": "Total barcode/QR check steps in this session."
+        },
+        "completedSteps": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000,
+          "description": "Completed check steps in this session."
+        },
+        "members": {
+          "type": "array",
+          "maxItems": 30,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "description": "Non-PII display labels of members participating in this check session."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128,
+          "description": "Optional Firebase Auth UID of the check session opener."
+        },
+        "allowedEmails": {
+          "type": "array",
+          "maxItems": 30,
+          "items": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 120
+          },
+          "description": "Normalized lowercase account emails explicitly added by the opener to view and join this check session."
+        },
+        "endKeyHash": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64,
+          "pattern": "^(|[a-f0-9]{64})$",
+          "description": "Optional SHA-256 hex digest of the per-session derived endProof so only the opener's paired mobile device can cryptographically end this session."
+        },
+        "endProof": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "One-time per-session SHA-256 proof submitted by the opener's mobile device exclusively when marking this session completed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the check session was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        },
+        "endedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the check session was marked completed."
+        }
+      },
+      "required": [
+        "channelId",
+        "name",
+        "description",
+        "status",
+        "createdByLabel",
+        "createdBySource",
+        "totalSteps",
+        "completedSteps",
+        "members",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SessionRegistry": {
+      "title": "Session Registry",
+      "description": "Private index of check session IDs keyed by the opener's high-entropy ownerSecret so the opener's paired mobile devices can list only their own sessions while joined members cannot list other sessions.",
+      "type": "object",
+      "properties": {
+        "channelId": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner's SyncChannel ID."
+        },
+        "sessionIds": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "string",
+            "minLength": 22,
+            "maxLength": 52
+          },
+          "description": "Ordered list of high-entropy CheckSession IDs opened by this account."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the registry was last updated."
+        }
+      },
+      "required": [
+        "channelId",
+        "sessionIds",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -467,6 +629,14 @@
     "/syncChannels/{channelId}/live/{docId}": {
       "schema": { "$ref": "#/entities/LiveRunSignal" },
       "description": "Real-time operational documents: docId = 'run' (LiveRunSignal) and docId = 'progress' (CheckProgress for cross-device pause/resume sync)."
+    },
+    "/syncChannels/{channelId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/CheckSession" },
+      "description": "Active and completed check sessions visible only to the opener and explicitly added members, and endable exclusively by the opener."
+    },
+    "/sessionRegistries/{ownerSecret}": {
+      "schema": { "$ref": "#/entities/SessionRegistry" },
+      "description": "Private per-opener check session index keyed by high-entropy ownerSecret."
     },
     "/qrLoginSessions/{sessionId}": {
       "schema": { "$ref": "#/entities/QrLoginSession" },

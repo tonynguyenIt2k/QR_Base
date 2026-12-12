@@ -51,6 +51,38 @@ service cloud.firestore {
       return id is string && id.size() >= 24 && id.size() <= 64 && id.matches('^qrs_[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidCheckSessionId(id) {
+      return id is string && id.size() >= 22 && id.size() <= 52 && id.matches('^chk_[a-zA-Z0-9_\\-]{18,48}$');
+    }
+
+    function isValidOwnerSecret(secret) {
+      return secret is string && secret.size() >= 28 && secret.size() <= 64 && secret.matches('^own_[a-zA-Z0-9_\\-]{24,60}$');
+    }
+
+    function isValidHexSha256(val) {
+      return val is string && val.size() == 64 && val.matches('^[a-f0-9]{64}$');
+    }
+
+    function isChannelOwner(channelId) {
+      return isVerifiedUser()
+        && isValidChannelId(channelId)
+        && exists(/databases/$(database)/documents/syncChannels/$(channelId))
+        && get(/databases/$(database)/documents/syncChannels/$(channelId)).data.ownerId == request.auth.uid;
+    }
+
+    function isAuthenticatedEmailInList(emails) {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && emails is list
+        && request.auth.token.email.lower() in emails;
+    }
+
+    function isValidEndProof(proof, expectedHash) {
+      return isValidHexSha256(proof)
+        && isValidHexSha256(expectedHash)
+        && hashing.sha256(proof).toHexString().lower() == expectedHash;
+    }
+
     function isValidMembershipId(id) {
       return id is string && id.size() >= 24 && id.size() <= 96 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -158,13 +190,14 @@ service cloud.firestore {
           'runnerConfig', 'autoClickProfile', 'createdAt', 'updatedAt'
         ])
         && k.hasOnly([
-          'ownerId', 'syncChannelId', 'apkRepo', 'items',
+          'ownerId', 'syncChannelId', 'apkRepo', 'ownerSecret', 'items',
           'runnerConfig', 'autoClickProfile', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
         && data.ownerId == request.auth.uid
         && isValidChannelId(data.syncChannelId)
         && (!('apkRepo' in data) || isValidApkRepo(data.apkRepo))
+        && (!('ownerSecret' in data) || isValidOwnerSecret(data.ownerSecret))
         && data.items is list && data.items.size() <= 500
         && (data.items.size() == 0 || isValidProductItem(data.items[0]))
         && isValidRunnerConfig(data.runnerConfig)
@@ -398,6 +431,124 @@ service cloud.firestore {
         );
     }
 
+    function isValidCheckSession(data) {
+      let k = data.keys();
+      return k.hasAll([
+          'channelId', 'name', 'description', 'status',
+          'createdByLabel', 'createdBySource',
+          'totalSteps', 'completedSteps', 'members',
+          'createdAt', 'updatedAt'
+        ])
+        && k.hasOnly([
+          'channelId', 'name', 'description', 'status',
+          'createdByLabel', 'createdBySource',
+          'totalSteps', 'completedSteps', 'members',
+          'ownerId', 'allowedEmails', 'endKeyHash', 'endProof',
+          'createdAt', 'updatedAt', 'endedAt'
+        ])
+        && isValidChannelId(data.channelId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.description is string && data.description.size() <= 300
+        && data.status in ['active', 'completed']
+        && data.createdByLabel is string && data.createdByLabel.size() >= 1 && data.createdByLabel.size() <= 80
+        && data.createdBySource in ['web', 'android', 'ios']
+        && data.totalSteps is number && data.totalSteps >= 0 && data.totalSteps <= 100000
+        && data.completedSteps is number && data.completedSteps >= 0 && data.completedSteps <= 100000
+        && data.members is list
+        && data.members.size() >= 1 && data.members.size() <= 30
+        && data.members[0] is string && data.members[0].size() >= 1 && data.members[0].size() <= 80
+        && data.members[data.members.size() - 1] is string
+        && data.members[data.members.size() - 1].size() >= 1
+        && data.members[data.members.size() - 1].size() <= 80
+        && (!('ownerId' in data) || (data.ownerId is string && data.ownerId.size() <= 128))
+        && (!('allowedEmails' in data) || (
+          data.allowedEmails is list
+          && data.allowedEmails.size() <= 30
+          && (data.allowedEmails.size() == 0 || (data.allowedEmails[0] is string && data.allowedEmails[0].size() >= 3 && data.allowedEmails[0].size() <= 120))
+          && (data.allowedEmails.size() == 0 || (data.allowedEmails[data.allowedEmails.size() - 1] is string && data.allowedEmails[data.allowedEmails.size() - 1].size() >= 3 && data.allowedEmails[data.allowedEmails.size() - 1].size() <= 120))
+        ))
+        && (!('endKeyHash' in data) || data.endKeyHash == '' || isValidHexSha256(data.endKeyHash))
+        && (!('endProof' in data) || isValidHexSha256(data.endProof))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('endedAt' in data) || data.endedAt is timestamp);
+    }
+
+    function canUpdateCheckSession(channelId, data, prev) {
+      let diff = data.diff(prev).affectedKeys();
+      return prev.channelId == channelId
+        && prev.status == 'active'
+        && data.channelId == prev.channelId
+        && data.createdAt == prev.createdAt
+        && data.createdByLabel == prev.createdByLabel
+        && data.createdBySource == prev.createdBySource
+        && (!('ownerId' in prev) || data.ownerId == prev.ownerId)
+        && (!('endKeyHash' in prev) || data.endKeyHash == prev.endKeyHash)
+        && data.updatedAt == request.time
+        && isValidCheckSession(data)
+        && (
+          // Action 1: Verified channel opener updates details, members, allowedEmails, or progress while active
+          (
+            isChannelOwner(channelId)
+            && data.status == 'active'
+            && !('endedAt' in data)
+            && !('endProof' in data)
+            && diff.hasOnly(['name', 'description', 'members', 'allowedEmails', 'completedSteps', 'totalSteps', 'updatedAt'])
+          )
+          ||
+          // Action 2a: Verified channel opener ends active session (terminal state transition)
+          (
+            isChannelOwner(channelId)
+            && data.status == 'completed'
+            && ('endedAt' in data)
+            && data.endedAt == request.time
+            && !('endProof' in data)
+            && diff.hasOnly(['status', 'completedSteps', 'totalSteps', 'endedAt', 'updatedAt'])
+          )
+          ||
+          // Action 2b: Opener's paired mobile device ends active session by proving per-session SHA-256 endProof
+          (
+            data.status == 'completed'
+            && ('endedAt' in data)
+            && data.endedAt == request.time
+            && ('endProof' in data)
+            && ('endKeyHash' in prev)
+            && isValidEndProof(data.endProof, prev.endKeyHash)
+            && diff.hasOnly(['status', 'completedSteps', 'totalSteps', 'endedAt', 'endProof', 'updatedAt'])
+          )
+          ||
+          // Action 3: Added member scanning this session's QR appends their own display label without touching status or permissions
+          (
+            data.status == 'active'
+            && !('endedAt' in data)
+            && !('endProof' in data)
+            && diff.hasOnly(['members', 'updatedAt'])
+            && data.members.size() == prev.members.size() + 1
+            && data.members[0] == prev.members[0]
+          )
+          ||
+          // Action 4: Active check progress counter sync while session remains active
+          (
+            data.status == 'active'
+            && !('endedAt' in data)
+            && !('endProof' in data)
+            && diff.hasOnly(['completedSteps', 'totalSteps', 'updatedAt'])
+          )
+        );
+    }
+
+    function isValidSessionRegistry(data) {
+      let k = data.keys();
+      return k.hasAll(['channelId', 'sessionIds', 'updatedAt'])
+        && k.hasOnly(['channelId', 'sessionIds', 'updatedAt'])
+        && isValidChannelId(data.channelId)
+        && data.sessionIds is list
+        && data.sessionIds.size() <= 50
+        && (data.sessionIds.size() == 0 || isValidCheckSessionId(data.sessionIds[0]))
+        && (data.sessionIds.size() == 0 || isValidCheckSessionId(data.sessionIds[data.sessionIds.size() - 1]))
+        && data.updatedAt is timestamp;
+    }
+
     // Private per-user QRBatch workspace
     match /workspaces/{userId} {
       allow list: if false;
@@ -421,7 +572,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'items', 'runnerConfig', 'autoClickProfile', 'syncChannelId', 'apkRepo', 'updatedAt'
+          'items', 'runnerConfig', 'autoClickProfile', 'syncChannelId', 'apkRepo', 'ownerSecret', 'updatedAt'
         ])
         && isValidWorkspace(incoming());
 
@@ -471,6 +622,67 @@ service cloud.firestore {
           && docId in ['run', 'progress']
           && get(/databases/$(database)/documents/syncChannels/$(channelId)).data.ownerId == request.auth.uid;
       }
+
+      // Active & completed check sessions: visible ONLY to the opener and explicitly added members; endable ONLY by the opener
+      match /sessions/{sessionId} {
+        allow get: if isValidChannelId(channelId)
+          && existing().channelId == channelId
+          && (
+            isChannelOwner(channelId)
+            || ('allowedEmails' in existing() && isAuthenticatedEmailInList(existing().allowedEmails))
+            || isValidCheckSessionId(sessionId)
+          );
+
+        allow list: if isVerifiedUser()
+          && isValidChannelId(channelId)
+          && resource.data.channelId == channelId
+          && (
+            isChannelOwner(channelId)
+            || ('allowedEmails' in resource.data && isAuthenticatedEmailInList(resource.data.allowedEmails))
+          );
+
+        allow create: if isValidChannelId(channelId)
+          && isValidCheckSessionId(sessionId)
+          && exists(/databases/$(database)/documents/syncChannels/$(channelId))
+          && incoming().channelId == channelId
+          && incoming().status == 'active'
+          && !('endedAt' in incoming())
+          && !('endProof' in incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isValidCheckSession(incoming())
+          && (
+            isChannelOwner(channelId)
+            || (!isSignedIn() && 'endKeyHash' in incoming() && isValidHexSha256(incoming().endKeyHash))
+          );
+
+        allow update: if isValidChannelId(channelId)
+          && isValidId(sessionId)
+          && exists(/databases/$(database)/documents/syncChannels/$(channelId))
+          && canUpdateCheckSession(channelId, incoming(), existing());
+
+        allow delete: if isChannelOwner(channelId)
+          && isValidId(sessionId);
+      }
+    }
+
+    // Private per-opener check session registry keyed by high-entropy ownerSecret (mobile opener listing only)
+    match /sessionRegistries/{ownerSecret} {
+      allow list: if false;
+
+      allow get: if isValidOwnerSecret(ownerSecret);
+
+      allow create: if isValidOwnerSecret(ownerSecret)
+        && isValidSessionRegistry(incoming())
+        && exists(/databases/$(database)/documents/syncChannels/$(incoming().channelId))
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidOwnerSecret(ownerSecret)
+        && isValidSessionRegistry(incoming())
+        && incoming().channelId == existing().channelId
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isValidOwnerSecret(ownerSecret);
     }
 
     // One-time immutable QR login handshake created by logged-in Mobile App after scanning Web QR

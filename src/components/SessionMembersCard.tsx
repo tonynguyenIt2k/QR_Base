@@ -1,12 +1,15 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import {
   Check,
+  Copy,
   Crown,
   Loader2,
   LogIn,
   LogOut,
   MailCheck,
+  QrCode,
   ShieldCheck,
+  Smartphone,
   Trash2,
   UserPlus,
   Users,
@@ -20,10 +23,14 @@ import {
   type SessionMemberRole,
   type SessionMembership,
 } from '../utils/firebaseSync';
+import { buildSessionJoinQrUri } from '../utils/qrAuth';
+import { copyTextToClipboard } from '../utils/compat';
+import { QrCanvas } from './QrCanvas';
 
 interface SessionMembersCardProps {
   authUser: User | null;
   ownChannelId: string;
+  apkRepo?: string;
   activeSharedSession: SessionMembership | null;
   ownedMembers: SessionMembership[];
   sharedSessions: SessionMembership[];
@@ -43,6 +50,7 @@ function formatProgressSource(source: 'web' | 'android' | 'ios'): string {
 export function SessionMembersCard({
   authUser,
   ownChannelId,
+  apkRepo,
   activeSharedSession,
   ownedMembers,
   sharedSessions,
@@ -62,6 +70,37 @@ export function SessionMembersCard({
     text: string;
   } | null>(null);
   const [sendingVerify, setSendingVerify] = useState(false);
+  const [copiedJoinUri, setCopiedJoinUri] = useState(false);
+
+  const activeQrChannelId = activeSharedSession?.channelId || ownChannelId;
+  const activeQrSessionName =
+    activeSharedSession?.sessionName ||
+    sessionName.trim() ||
+    'Phiên kiểm chung';
+  const activeQrOwnerName =
+    activeSharedSession?.ownerName ||
+    authUser?.displayName ||
+    authUser?.email ||
+    'Chủ phiên';
+
+  const sessionJoinQrUri = useMemo(() => {
+    if (!activeQrChannelId) return '';
+    return buildSessionJoinQrUri({
+      channelId: activeQrChannelId,
+      sessionName: activeQrSessionName,
+      ownerName: activeQrOwnerName,
+      apkRepo,
+    });
+  }, [activeQrChannelId, activeQrSessionName, activeQrOwnerName, apkRepo]);
+
+  const handleCopyJoinUri = async () => {
+    if (!sessionJoinQrUri) return;
+    const ok = await copyTextToClipboard(sessionJoinQrUri);
+    if (ok) {
+      setCopiedJoinUri(true);
+      window.setTimeout(() => setCopiedJoinUri(false), 2000);
+    }
+  };
 
   const handleInviteSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -339,6 +378,66 @@ export function SessionMembersCard({
               })
             )}
           </div>
+
+          {/* Instant QR Code to Join Check Session on Android / iOS App */}
+          {sessionJoinQrUri && (
+            <div className="p-3.5 sm:p-4 rounded-xl bg-[#f2f3ff]/80 dark:bg-[#172033]/75 border border-[#c3c6d7]/90 dark:border-[#2a364f] flex flex-col sm:flex-row items-center gap-4">
+              <div className="p-2.5 bg-white rounded-xl border border-[#c3c6d7] dark:border-[#334155] shadow-xs shrink-0">
+                <QrCanvas
+                  value={sessionJoinQrUri}
+                  size={144}
+                  errorCorrectionLevel="M"
+                />
+              </div>
+
+              <div className="min-w-0 flex-1 space-y-2 text-center sm:text-left">
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#003ea8] dark:text-[#93c5fd] bg-[#dbe1ff] dark:bg-[#1e3258] px-2 py-0.5 rounded-md">
+                    <QrCode className="w-3 h-3" />
+                    <span>Quét QR tham gia phiên kiểm trên App</span>
+                  </span>
+                  {liveProgress && liveProgress.totalSteps > 0 && (
+                    <span className="text-[11px] font-mono font-semibold text-[#005236] dark:text-[#6ee7b7] bg-[#6cf8bb]/35 dark:bg-[#0d2b22] px-2 py-0.5 rounded-md">
+                      {liveProgress.cursorIndex}/{liveProgress.totalSteps}
+                    </span>
+                  )}
+                </div>
+
+                <div className="text-xs font-bold text-[#131b2e] dark:text-[#f1f5f9] truncate">
+                  {activeQrSessionName}
+                </div>
+
+                <p className="text-[11.5px] leading-relaxed text-[#434655] dark:text-[#b6c2d9]">
+                  Mở app <strong className="text-[#131b2e] dark:text-[#f1f5f9]">QRBatch (Android / iPhone)</strong> → chọn{' '}
+                  <strong className="text-[#004ac6] dark:text-[#60a5fa]">Quét QR tham gia phiên kiểm</strong> để nhận bảng mã và tiếp tục ngay tại vị trí tạm dừng mà không mất tài khoản cá nhân.
+                </p>
+
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyJoinUri()}
+                    className="inline-flex items-center gap-1.5 h-8 px-2.5 text-[11px] font-semibold rounded-lg bg-white dark:bg-[#111827] border border-[#c3c6d7] dark:border-[#2a364f] text-[#131b2e] dark:text-[#f1f5f9] hover:bg-[#eaedff] dark:hover:bg-[#1f2a40] transition-colors cursor-pointer"
+                  >
+                    {copiedJoinUri ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-[#006c49] dark:text-[#6ee7b7]" />
+                        <span>Đã sao chép liên kết phiên</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Chép liên kết tham gia</span>
+                      </>
+                    )}
+                  </button>
+                  <span className="inline-flex items-center gap-1 text-[11px] text-[#737686] dark:text-[#8494b2]">
+                    <Smartphone className="w-3.5 h-3.5" />
+                    <span>Android &amp; iOS</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 

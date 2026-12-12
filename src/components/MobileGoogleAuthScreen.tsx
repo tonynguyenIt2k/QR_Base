@@ -19,6 +19,7 @@ interface MobileGoogleAuthScreenProps {
   cloudSyncStatus: CloudSyncStatus;
   cloudSyncError: string | null;
   syncChannelId: string;
+  ownerSecret?: string;
   apkRepo: string;
   onSignInGoogle: () => void | Promise<void>;
   onSignOutGoogle: () => void | Promise<void>;
@@ -33,6 +34,7 @@ export function MobileGoogleAuthScreen({
   cloudSyncStatus,
   cloudSyncError,
   syncChannelId,
+  ownerSecret,
   apkRepo,
   onSignInGoogle,
   onSignOutGoogle,
@@ -58,9 +60,12 @@ export function MobileGoogleAuthScreen({
       80
     );
     params.set('n', label);
+    if (ownerSecret && ownerSecret.trim().startsWith('own_')) {
+      params.set('k', ownerSecret.trim());
+    }
     params.set('provider', 'google');
     return `qrbatch://pair?${params.toString()}`;
-  }, [authUser, syncChannelId, apkRepo]);
+  }, [authUser, syncChannelId, ownerSecret, apkRepo]);
 
   // Ensure Firestore syncChannel exists before bouncing back to Android
   useEffect(() => {

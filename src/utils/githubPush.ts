@@ -482,14 +482,16 @@ export async function tryAutoPushLatestApk(params: {
       };
       emitAutoPushSnapshot(pushingSnap);
 
+      // NEVER embed a personal syncChannelId into the shared public GitHub Release APK/IPA;
+      // every device must obtain its own channel exclusively via login or QR session join.
       const androidFiles = getAndroidProjectFiles(
         params.profile,
         params.effectiveIntervalMs,
         params.effectiveTotalClicks,
-        params.syncChannelId,
+        '',
         repo
       );
-      const iosFiles = getIosProjectFiles(params.syncChannelId, repo);
+      const iosFiles = getIosProjectFiles('', repo);
       const allFiles = [
         ...androidFiles.map((f) => ({ path: f.path, content: f.content })),
         ...iosFiles.map((f) => ({

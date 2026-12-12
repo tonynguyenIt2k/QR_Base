@@ -1133,6 +1133,7 @@ export function AccountSyncView({
         <SessionMembersCard
           authUser={authUser}
           ownChannelId={ownChannelId}
+          apkRepo={apkRepo}
           activeSharedSession={activeSharedSession}
           ownedMembers={ownedMembers}
           sharedSessions={sharedSessions}

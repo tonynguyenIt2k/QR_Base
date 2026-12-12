@@ -27,6 +27,7 @@ import type {
 export interface WorkspaceSnapshot {
   syncChannelId: string;
   apkRepo?: string;
+  ownerSecret?: string;
   items: ProductItem[];
   runnerConfig: RunnerConfig;
   autoClickProfile: AutoClickProfile;
@@ -76,6 +77,53 @@ export function generateSyncChannelId(): string {
 
 export function isValidChannelIdFormat(id: string): boolean {
   return /^[a-zA-Z0-9_-]{16,64}$/.test(id);
+}
+
+export function isValidOwnerSecretFormat(secret: string): boolean {
+  return /^own_[a-zA-Z0-9_-]{24,60}$/.test(secret);
+}
+
+export function isValidCheckSessionIdFormat(id: string): boolean {
+  return /^chk_[a-zA-Z0-9_-]{18,48}$/.test(id);
+}
+
+export function generateOwnerSecret(): string {
+  const bytes = new Uint8Array(28);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  let suffix = '';
+  for (let i = 0; i < bytes.length; i++) {
+    suffix += CHANNEL_ALPHABET[bytes[i] % CHANNEL_ALPHABET.length];
+  }
+  return `own_${suffix}`;
+}
+
+export async function sha256Hex(input: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(input);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function computeCheckSessionEndProof(
+  ownerSecret: string,
+  sessionId: string
+): Promise<string> {
+  return sha256Hex(`${ownerSecret}:${sessionId}`);
+}
+
+export async function computeCheckSessionEndKeyHash(
+  ownerSecret: string,
+  sessionId: string
+): Promise<string> {
+  const proof = await computeCheckSessionEndProof(ownerSecret, sessionId);
+  return sha256Hex(proof);
 }
 
 function clampInt(
@@ -234,6 +282,11 @@ function parseWorkspaceDoc(raw: Record<string, unknown>): WorkspaceSnapshot {
       typeof raw.apkRepo === 'string'
         ? sanitizeApkRepo(raw.apkRepo)
         : undefined,
+    ownerSecret:
+      typeof raw.ownerSecret === 'string' &&
+      isValidOwnerSecretFormat(raw.ownerSecret.trim())
+        ? raw.ownerSecret.trim()
+        : undefined,
     items: Array.isArray(raw.items)
       ? sanitizeProductItems(raw.items as ProductItem[])
       : [],
@@ -329,6 +382,7 @@ export async function saveUserWorkspace(
   data: {
     syncChannelId: string;
     apkRepo?: string;
+    ownerSecret?: string;
     items: ProductItem[];
     runnerConfig: RunnerConfig;
     autoClickProfile: AutoClickProfile;
@@ -344,7 +398,7 @@ export async function saveUserWorkspace(
     ? data.syncChannelId
     : generateSyncChannelId();
 
-  const body = {
+  const body: Record<string, unknown> = {
     syncChannelId: safeChannelId,
     apkRepo: sanitizeApkRepo(data.apkRepo),
     items: sanitizeProductItems(data.items),
@@ -352,6 +406,9 @@ export async function saveUserWorkspace(
     autoClickProfile: sanitizeAutoClickProfile(data.autoClickProfile),
     updatedAt: serverTimestamp(),
   };
+  if (data.ownerSecret && isValidOwnerSecretFormat(data.ownerSecret.trim())) {
+    body.ownerSecret = data.ownerSecret.trim();
+  }
 
   let docExists = knownWorkspaceDocs.has(uid);
   if (!docExists) {
@@ -1358,4 +1415,510 @@ export async function updateSyncChannelAsEditor(
   }
 }
 
+// ============================================================================
+// Check Sessions (/syncChannels/{channelId}/sessions/{sessionId})
+// ============================================================================
 
+export type CheckSessionStatus = 'active' | 'completed';
+export type CheckSessionSource = 'web' | 'android' | 'ios';
+
+export interface CheckSessionRecord {
+  id: string;
+  channelId: string;
+  name: string;
+  description: string;
+  status: CheckSessionStatus;
+  createdByLabel: string;
+  createdBySource: CheckSessionSource;
+  totalSteps: number;
+  completedSteps: number;
+  members: string[];
+  ownerId?: string;
+  allowedEmails: string[];
+  endKeyHash?: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+  endedAtMs: number | null;
+}
+
+function generateCheckSessionId(): string {
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  let suffix = '';
+  for (let i = 0; i < bytes.length; i++) {
+    suffix += CHANNEL_ALPHABET[bytes[i] % CHANNEL_ALPHABET.length];
+  }
+  return `chk_${Date.now().toString(36)}_${suffix}`;
+}
+
+function sanitizeAllowedEmailsList(emails: string[]): string[] {
+  const seen = new Set<string>();
+  const clean: string[] = [];
+  for (const raw of emails) {
+    const normalized = raw.trim().toLowerCase().slice(0, 120);
+    if (!normalized || !normalized.includes('@') || normalized.length < 3) {
+      continue;
+    }
+    if (seen.has(normalized)) continue;
+    seen.add(normalized);
+    clean.push(normalized);
+    if (clean.length >= 30) break;
+  }
+  return clean;
+}
+
+function sanitizeMembersList(
+  members: string[],
+  fallbackLabel: string
+): string[] {
+  const seen = new Set<string>();
+  const clean: string[] = [];
+  for (const raw of members) {
+    const trimmed = raw.trim().slice(0, 80);
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    clean.push(trimmed);
+    if (clean.length >= 30) break;
+  }
+  if (clean.length === 0) {
+    clean.push((fallbackLabel.trim() || 'Thành viên').slice(0, 80));
+  }
+  return clean;
+}
+
+function parseCheckSessionDoc(
+  id: string,
+  channelId: string,
+  raw: Record<string, unknown>
+): CheckSessionRecord | null {
+  const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+  if (!name) return null;
+  const status: CheckSessionStatus =
+    raw.status === 'completed' ? 'completed' : 'active';
+  const sourceRaw = raw.createdBySource;
+  const createdBySource: CheckSessionSource =
+    sourceRaw === 'android' || sourceRaw === 'ios' || sourceRaw === 'web'
+      ? sourceRaw
+      : 'web';
+  const createdByLabel =
+    typeof raw.createdByLabel === 'string' && raw.createdByLabel.trim()
+      ? raw.createdByLabel.trim().slice(0, 80)
+      : 'Chủ phiên';
+  const rawMembers = Array.isArray(raw.members)
+    ? raw.members.filter((m): m is string => typeof m === 'string')
+    : [];
+  const rawAllowedEmails = Array.isArray(raw.allowedEmails)
+    ? raw.allowedEmails.filter((e): e is string => typeof e === 'string')
+    : [];
+  const createdTs = raw.createdAt instanceof Timestamp ? raw.createdAt : null;
+  const updatedTs = raw.updatedAt instanceof Timestamp ? raw.updatedAt : null;
+  const endedTs = raw.endedAt instanceof Timestamp ? raw.endedAt : null;
+
+  return {
+    id,
+    channelId,
+    name: name.slice(0, 80),
+    description:
+      typeof raw.description === 'string'
+        ? raw.description.trim().slice(0, 300)
+        : '',
+    status,
+    createdByLabel,
+    createdBySource,
+    totalSteps: clampInt(Number(raw.totalSteps), 0, 100000, 0),
+    completedSteps: clampInt(Number(raw.completedSteps), 0, 100000, 0),
+    members: sanitizeMembersList(rawMembers, createdByLabel),
+    ownerId: typeof raw.ownerId === 'string' ? raw.ownerId.trim() : undefined,
+    allowedEmails: sanitizeAllowedEmailsList(rawAllowedEmails),
+    endKeyHash:
+      typeof raw.endKeyHash === 'string' && /^[a-f0-9]{64}$/.test(raw.endKeyHash)
+        ? raw.endKeyHash
+        : undefined,
+    createdAtMs: createdTs ? createdTs.toMillis() : Date.now(),
+    updatedAtMs: updatedTs ? updatedTs.toMillis() : Date.now(),
+    endedAtMs: endedTs ? endedTs.toMillis() : null,
+  };
+}
+
+export async function syncSessionRegistry(
+  ownerSecret: string,
+  channelId: string,
+  sessionIds: string[]
+): Promise<void> {
+  if (
+    !isValidOwnerSecretFormat(ownerSecret) ||
+    !isValidChannelIdFormat(channelId)
+  ) {
+    return;
+  }
+  const cleanIds = Array.from(
+    new Set(sessionIds.filter((id) => isValidCheckSessionIdFormat(id)))
+  ).slice(0, 50);
+  const ref = doc(db, 'sessionRegistries', ownerSecret);
+  try {
+    await setDoc(ref, {
+      channelId,
+      sessionIds: cleanIds,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-blocking registry mirror for mobile opener
+  }
+}
+
+export function subscribeOwnedCheckSessions(
+  channelId: string,
+  onSessions: (sessions: CheckSessionRecord[]) => void,
+  onFailure?: (err: Error) => void
+): Unsubscribe {
+  if (!isValidChannelIdFormat(channelId) || !auth.currentUser) {
+    onSessions([]);
+    return () => {};
+  }
+  const path = `syncChannels/${channelId}/sessions`;
+  const q = query(
+    collection(db, 'syncChannels', channelId, 'sessions'),
+    where('channelId', '==', channelId),
+    limit(50)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: CheckSessionRecord[] = [];
+      snap.forEach((docSnap) => {
+        const parsed = parseCheckSessionDoc(
+          docSnap.id,
+          channelId,
+          docSnap.data() as Record<string, unknown>
+        );
+        if (parsed) list.push(parsed);
+      });
+      list.sort((a, b) => {
+        if (a.status !== b.status) {
+          return a.status === 'active' ? -1 : 1;
+        }
+        return b.updatedAtMs - a.updatedAtMs;
+      });
+      onSessions(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onFailure && wrapped instanceof Error) {
+          onFailure(wrapped);
+        }
+      }
+    }
+  );
+}
+
+export function subscribeInvitedCheckSessions(
+  channelId: string,
+  memberEmail: string,
+  onSessions: (sessions: CheckSessionRecord[]) => void,
+  onFailure?: (err: Error) => void
+): Unsubscribe {
+  const normalizedEmail = memberEmail.trim().toLowerCase();
+  if (
+    !isValidChannelIdFormat(channelId) ||
+    !normalizedEmail ||
+    !auth.currentUser
+  ) {
+    onSessions([]);
+    return () => {};
+  }
+  const path = `syncChannels/${channelId}/sessions`;
+  const q = query(
+    collection(db, 'syncChannels', channelId, 'sessions'),
+    where('channelId', '==', channelId),
+    where('allowedEmails', 'array-contains', normalizedEmail),
+    limit(50)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: CheckSessionRecord[] = [];
+      snap.forEach((docSnap) => {
+        const parsed = parseCheckSessionDoc(
+          docSnap.id,
+          channelId,
+          docSnap.data() as Record<string, unknown>
+        );
+        if (parsed) list.push(parsed);
+      });
+      list.sort((a, b) => {
+        if (a.status !== b.status) {
+          return a.status === 'active' ? -1 : 1;
+        }
+        return b.updatedAtMs - a.updatedAtMs;
+      });
+      onSessions(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onFailure && wrapped instanceof Error) {
+          onFailure(wrapped);
+        }
+      }
+    }
+  );
+}
+
+export async function createCheckSession(
+  channelId: string,
+  input: {
+    name: string;
+    description?: string;
+    createdByLabel: string;
+    createdBySource?: CheckSessionSource;
+    totalSteps?: number;
+    members?: string[];
+    allowedEmails?: string[];
+    ownerId?: string;
+    ownerSecret?: string;
+  }
+): Promise<string> {
+  if (!isValidChannelIdFormat(channelId)) {
+    throw new Error('Mã kênh phiên kiểm chưa sẵn sàng.');
+  }
+  const cleanName = input.name.trim().slice(0, 80);
+  if (!cleanName) {
+    throw new Error('Vui lòng nhập tên phiên kiểm.');
+  }
+  const cleanDesc = (input.description ?? '').trim().slice(0, 300);
+  const safeCreator = (input.createdByLabel.trim() || 'Chủ phiên').slice(0, 80);
+  const allowedEmails = sanitizeAllowedEmailsList(input.allowedEmails ?? []);
+  const members = sanitizeMembersList(
+    [safeCreator, ...(input.members ?? [])],
+    safeCreator
+  );
+  const sessionId = generateCheckSessionId();
+  const path = `syncChannels/${channelId}/sessions/${sessionId}`;
+  const ref = doc(db, 'syncChannels', channelId, 'sessions', sessionId);
+
+  const validOwnerSecret =
+    input.ownerSecret && isValidOwnerSecretFormat(input.ownerSecret.trim())
+      ? input.ownerSecret.trim()
+      : '';
+  const endKeyHash = validOwnerSecret
+    ? await computeCheckSessionEndKeyHash(validOwnerSecret, sessionId)
+    : '';
+
+  const payload: Record<string, unknown> = {
+    channelId,
+    name: cleanName,
+    description: cleanDesc,
+    status: 'active',
+    createdByLabel: safeCreator,
+    createdBySource: input.createdBySource ?? 'web',
+    totalSteps: clampInt(input.totalSteps ?? 0, 0, 100000, 0),
+    completedSteps: 0,
+    members,
+    allowedEmails,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (input.ownerId && input.ownerId.trim()) {
+    payload.ownerId = input.ownerId.trim().slice(0, 128);
+  }
+  if (endKeyHash) {
+    payload.endKeyHash = endKeyHash;
+  }
+
+  try {
+    await setDoc(ref, payload);
+    if (validOwnerSecret) {
+      // Prepend into private opener registry for paired mobile devices
+      try {
+        const regRef = doc(db, 'sessionRegistries', validOwnerSecret);
+        const regSnap = await getDoc(regRef);
+        const existingIds =
+          regSnap.exists() && Array.isArray(regSnap.data()?.sessionIds)
+            ? (regSnap.data().sessionIds as unknown[]).filter(
+                (v): v is string =>
+                  typeof v === 'string' && isValidCheckSessionIdFormat(v)
+              )
+            : [];
+        const nextIds = [
+          sessionId,
+          ...existingIds.filter((id) => id !== sessionId),
+        ].slice(0, 50);
+        await setDoc(regRef, {
+          channelId,
+          sessionIds: nextIds,
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // Non-blocking registry update
+      }
+    }
+    return sessionId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function addMemberToCheckSession(
+  channelId: string,
+  session: CheckSessionRecord,
+  input: {
+    email: string;
+    label?: string;
+  }
+): Promise<void> {
+  if (!isValidChannelIdFormat(channelId) || !session.id.trim()) return;
+  const normalizedEmail = input.email.trim().toLowerCase().slice(0, 120);
+  if (!normalizedEmail || !normalizedEmail.includes('@')) {
+    throw new Error('Vui lòng nhập email thành viên hợp lệ.');
+  }
+  const nextAllowedEmails = sanitizeAllowedEmailsList([
+    ...session.allowedEmails,
+    normalizedEmail,
+  ]);
+  const displayLabel = (
+    input.label?.trim() ||
+    normalizedEmail.split('@')[0] ||
+    normalizedEmail
+  ).slice(0, 80);
+  const nextMembers = sanitizeMembersList(
+    [...session.members, displayLabel],
+    session.createdByLabel
+  );
+  const path = `syncChannels/${channelId}/sessions/${session.id}`;
+  const ref = doc(db, 'syncChannels', channelId, 'sessions', session.id);
+  try {
+    await updateDoc(ref, {
+      allowedEmails: nextAllowedEmails,
+      members: nextMembers,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function removeMemberFromCheckSession(
+  channelId: string,
+  session: CheckSessionRecord,
+  emailToRemove: string
+): Promise<void> {
+  if (!isValidChannelIdFormat(channelId) || !session.id.trim()) return;
+  const normalized = emailToRemove.trim().toLowerCase();
+  const nextAllowedEmails = session.allowedEmails.filter(
+    (e) => e.toLowerCase() !== normalized
+  );
+  const emailPrefix = normalized.split('@')[0] || '';
+  const opener = session.members[0] || session.createdByLabel;
+  const restMembers = session.members.slice(1).filter((m) => {
+    const lower = m.toLowerCase();
+    return lower !== normalized && (emailPrefix === '' || lower !== emailPrefix);
+  });
+  const nextMembers = sanitizeMembersList([opener, ...restMembers], opener);
+  const path = `syncChannels/${channelId}/sessions/${session.id}`;
+  const ref = doc(db, 'syncChannels', channelId, 'sessions', session.id);
+  try {
+    await updateDoc(ref, {
+      allowedEmails: nextAllowedEmails,
+      members: nextMembers,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateCheckSessionProgress(
+  channelId: string,
+  sessionId: string,
+  input: {
+    completedSteps?: number;
+    totalSteps?: number;
+    members?: string[];
+  }
+): Promise<void> {
+  if (!isValidChannelIdFormat(channelId) || !sessionId.trim()) return;
+  const path = `syncChannels/${channelId}/sessions/${sessionId}`;
+  const ref = doc(db, 'syncChannels', channelId, 'sessions', sessionId);
+  const body: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof input.completedSteps === 'number') {
+    body.completedSteps = clampInt(input.completedSteps, 0, 100000, 0);
+  }
+  if (typeof input.totalSteps === 'number') {
+    body.totalSteps = clampInt(input.totalSteps, 0, 100000, 0);
+  }
+  if (Array.isArray(input.members) && input.members.length > 0) {
+    body.members = sanitizeMembersList(input.members, 'Thành viên');
+  }
+  try {
+    await updateDoc(ref, body);
+  } catch {
+    // Non-blocking progress sync for check session card
+  }
+}
+
+export async function endCheckSession(
+  channelId: string,
+  sessionId: string,
+  input?: {
+    completedSteps?: number;
+    totalSteps?: number;
+    ownerSecret?: string;
+  }
+): Promise<void> {
+  if (!isValidChannelIdFormat(channelId) || !sessionId.trim()) return;
+  const path = `syncChannels/${channelId}/sessions/${sessionId}`;
+  const ref = doc(db, 'syncChannels', channelId, 'sessions', sessionId);
+  const body: Record<string, unknown> = {
+    status: 'completed',
+    endedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof input?.completedSteps === 'number') {
+    body.completedSteps = clampInt(input.completedSteps, 0, 100000, 0);
+  }
+  if (typeof input?.totalSteps === 'number') {
+    body.totalSteps = clampInt(input.totalSteps, 0, 100000, 0);
+  }
+  if (
+    !auth.currentUser &&
+    input?.ownerSecret &&
+    isValidOwnerSecretFormat(input.ownerSecret.trim())
+  ) {
+    body.endProof = await computeCheckSessionEndProof(
+      input.ownerSecret.trim(),
+      sessionId
+    );
+  }
+  try {
+    await updateDoc(ref, body);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCheckSession(
+  channelId: string,
+  sessionId: string
+): Promise<void> {
+  if (!isValidChannelIdFormat(channelId) || !sessionId.trim()) return;
+  const path = `syncChannels/${channelId}/sessions/${sessionId}`;
+  const ref = doc(db, 'syncChannels', channelId, 'sessions', sessionId);
+  try {
+    await deleteDoc(ref);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}

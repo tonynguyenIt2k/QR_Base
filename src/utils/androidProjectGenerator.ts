@@ -222,6 +222,7 @@ dependencies {
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="qrbatch" android:host="pair" />
+                <data android:scheme="qrbatch" android:host="join" />
             </intent-filter>
         </activity>
 
@@ -555,6 +556,18 @@ class QrScanActivity : CaptureActivity() {
     <path
         android:fillColor="#FFFFFF"
         android:pathData="M4,13h6c0.55,0 1,-0.45 1,-1V4c0,-0.55 -0.45,-1 -1,-1H4C3.45,3 3,3.45 3,4v8C3,12.55 3.45,13 4,13zM4,21h6c0.55,0 1,-0.45 1,-1v-4c0,-0.55 -0.45,-1 -1,-1H4c-0.55,0 -1,0.45 -1,1v4C3,20.55 3.45,21 4,21zM14,21h6c0.55,0 1,-0.45 1,-1v-8c0,-0.55 -0.45,-1 -1,-1h-6c-0.55,0 -1,0.45 -1,1v8C13,20.55 13.45,21 14,21zM13,4v4c0,0.55 0.45,1 1,1h6c0.55,0 1,-0.45 1,-1V4c0,-0.55 -0.45,-1 -1,-1h-6C13.45,3 13,3.45 13,4z" />
+</vector>
+`;
+
+  const icSessionsXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M19,3h-4.18C14.4,1.84 13.3,1 12,1c-1.3,0 -2.4,0.84 -2.82,2H5C3.9,3 3,3.9 3,5v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2V5C21,3.9 20.1,3 19,3zM12,3c0.55,0 1,0.45 1,1s-0.45,1 -1,1 -1,-0.45 -1,-1 0.45,-1 1,-1zM7,7h10v2H7V7zM7,11h10v2H7v-2zM7,15h7v2H7v-2z" />
 </vector>
 `;
 
@@ -1024,6 +1037,15 @@ object BarcodeQueueStore {
             editor.putInt(KEY_CURSOR, 0)
         }
         editor.apply()
+    }
+
+    fun clearQueue(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_ITEMS_JSON)
+            .remove(KEY_SIGNATURE)
+            .putInt(KEY_CURSOR, 0)
+            .apply()
     }
 
     fun hasSavedQueue(context: Context): Boolean {
@@ -3015,6 +3037,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -3055,6 +3078,7 @@ object FirebaseSyncClient {
         val channelId: String = "",
         val apkRepo: String = "",
         val email: String = "",
+        val ownerSecret: String = "",
         val message: String = ""
     )
 
@@ -3199,10 +3223,10 @@ object FirebaseSyncClient {
             }
 
             val parsedItems = mutableListOf<ProductBarcodeItem>()
-            val itemValues = fields
+            val itemsArrayObj = fields
                 .optJSONObject("items")
                 ?.optJSONObject("arrayValue")
-                ?.optJSONArray("values")
+            val itemValues = itemsArrayObj?.optJSONArray("values")
             if (itemValues != null) {
                 for (i in 0 until itemValues.length()) {
                     val itemFields = itemValues
@@ -3239,7 +3263,7 @@ object FirebaseSyncClient {
             } else {
                 "|"
             }
-            if (parsedItems.isNotEmpty() || itemValues != null) {
+            if (parsedItems.isNotEmpty() || itemsArrayObj != null) {
                 BarcodeQueueStore.saveSyncedItems(
                     context = context,
                     items = parsedItems,
@@ -3700,6 +3724,651 @@ object FirebaseSyncClient {
         }
     }
 
+    data class CheckSessionItem(
+        val id: String,
+        val channelId: String,
+        val name: String,
+        val description: String,
+        val status: String,
+        val createdByLabel: String,
+        val createdBySource: String,
+        val totalSteps: Int,
+        val completedSteps: Int,
+        val members: List<String>,
+        val createdAtIso: String,
+        val updatedAtIso: String,
+        val endedAtIso: String
+    )
+
+    private fun randomSessionSuffix(len: Int): String {
+        val alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+        val rng = SecureRandom()
+        val sb = StringBuilder(len)
+        for (i in 0 until len) {
+            sb.append(alphabet[rng.nextInt(alphabet.length)])
+        }
+        return sb.toString()
+    }
+
+    private fun readStringList(fields: JSONObject, key: String): List<String> {
+        val out = mutableListOf<String>()
+        val arr = fields.optJSONObject(key)
+            ?.optJSONObject("arrayValue")
+            ?.optJSONArray("values") ?: return out
+        for (i in 0 until arr.length()) {
+            val s = arr.optJSONObject(i)?.optString("stringValue", "").orEmpty().trim()
+            if (s.isNotEmpty()) out.add(s)
+        }
+        return out
+    }
+
+    private fun readTimestampIso(fields: JSONObject, key: String): String {
+        return fields.optJSONObject(key)?.optString("timestampValue", "").orEmpty()
+    }
+
+    private fun sha256Hex(input: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+        val sb = StringBuilder(64)
+        for (b in digest) {
+            sb.append(String.format(Locale.US, "%02x", b.toInt() and 0xff))
+        }
+        return sb.toString()
+    }
+
+    private fun computeEndProof(ownerSecret: String, sessionId: String): String {
+        return sha256Hex("\$ownerSecret:\$sessionId")
+    }
+
+    private fun computeEndKeyHash(ownerSecret: String, sessionId: String): String {
+        return sha256Hex(computeEndProof(ownerSecret, sessionId))
+    }
+
+    private fun parseCheckSessionDocument(
+        docObj: JSONObject,
+        fallbackChannelId: String
+    ): CheckSessionItem? {
+        val fullName = docObj.optString("name", "")
+        val docId = fullName.substringAfterLast("/", "")
+        val fields = docObj.optJSONObject("fields") ?: return null
+        val sessionName = readString(fields, "name", "").trim()
+        if (docId.isEmpty() || sessionName.isEmpty()) return null
+        val creator = readString(fields, "createdByLabel", "Chủ phiên").ifBlank { "Chủ phiên" }
+        val rawMembers = readStringList(fields, "members")
+        return CheckSessionItem(
+            id = docId,
+            channelId = readString(fields, "channelId", fallbackChannelId),
+            name = sessionName,
+            description = readString(fields, "description", ""),
+            status = if (readString(fields, "status", "active") == "completed") "completed" else "active",
+            createdByLabel = creator,
+            createdBySource = readString(fields, "createdBySource", "web"),
+            totalSteps = readInt(fields, "totalSteps", 0).coerceAtLeast(0),
+            completedSteps = readInt(fields, "completedSteps", 0).coerceAtLeast(0),
+            members = if (rawMembers.isNotEmpty()) rawMembers else listOf(creator),
+            createdAtIso = readTimestampIso(fields, "createdAt"),
+            updatedAtIso = readTimestampIso(fields, "updatedAt"),
+            endedAtIso = readTimestampIso(fields, "endedAt")
+        )
+    }
+
+    fun fetchCheckSessions(
+        context: Context,
+        onResult: (List<CheckSessionItem>, String?) -> Unit
+    ) {
+        val appCtx = context.applicationContext
+        val channelId = getChannelId(appCtx).trim()
+        if (!QrAuthHelper.isValidChannelId(channelId)) {
+            mainHandler.post { onResult(emptyList(), "Chưa có kênh phiên kiểm.") }
+            return
+        }
+        val isJoined = QrAuthHelper.isInJoinedSession(appCtx)
+        val joinedSessionId = QrAuthHelper.getJoinedSessionId(appCtx)
+        val ownerSecret = QrAuthHelper.getOwnerSecret(appCtx)
+
+        executor.execute {
+            val (list, err) = if (isJoined) {
+                if (QrAuthHelper.isValidCheckSessionId(joinedSessionId)) {
+                    val (single, singleErr) = fetchSingleCheckSessionBlocking(channelId, joinedSessionId)
+                    Pair(if (single != null) listOf(single) else emptyList(), singleErr)
+                } else {
+                    Pair(emptyList(), null)
+                }
+            } else {
+                if (QrAuthHelper.isValidOwnerSecret(ownerSecret)) {
+                    fetchOpenerCheckSessionsBlocking(channelId, ownerSecret)
+                } else {
+                    Pair(emptyList(), null)
+                }
+            }
+            mainHandler.post { onResult(list, err) }
+        }
+    }
+
+    private fun fetchSingleCheckSessionBlocking(
+        channelId: String,
+        sessionId: String
+    ): Pair<CheckSessionItem?, String?> {
+        var conn: HttpURLConnection? = null
+        return try {
+            val encodedDb = URLEncoder.encode(DATABASE_ID, "UTF-8")
+            val encodedCh = URLEncoder.encode(channelId, "UTF-8")
+            val encodedSid = URLEncoder.encode(sessionId, "UTF-8")
+            val encodedKey = URLEncoder.encode(API_KEY, "UTF-8")
+            val urlStr =
+                "https://firestore.googleapis.com/v1/projects/\$PROJECT_ID/databases/\$encodedDb/documents/syncChannels/\$encodedCh/sessions/\$encodedSid?key=\$encodedKey"
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 5000
+                readTimeout = 5000
+                setRequestProperty("Accept", "application/json")
+            }
+            val code = conn.responseCode
+            if (code == 404) {
+                return Pair(null, null)
+            }
+            val respText = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                return Pair(null, "Không thể tải phiên kiểm này (HTTP \$code).")
+            }
+            val docObj = JSONObject(respText)
+            Pair(parseCheckSessionDocument(docObj, channelId), null)
+        } catch (e: Exception) {
+            Pair(null, "Không thể tải phiên kiểm: \${e.message ?: "lỗi mạng"}")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun fetchSessionRegistryIdsBlocking(ownerSecret: String): Pair<List<String>, String?> {
+        var conn: HttpURLConnection? = null
+        return try {
+            val encodedDb = URLEncoder.encode(DATABASE_ID, "UTF-8")
+            val encodedSecret = URLEncoder.encode(ownerSecret, "UTF-8")
+            val encodedKey = URLEncoder.encode(API_KEY, "UTF-8")
+            val urlStr =
+                "https://firestore.googleapis.com/v1/projects/\$PROJECT_ID/databases/\$encodedDb/documents/sessionRegistries/\$encodedSecret?key=\$encodedKey"
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 5000
+                readTimeout = 5000
+                setRequestProperty("Accept", "application/json")
+            }
+            val code = conn.responseCode
+            if (code == 404) {
+                return Pair(emptyList(), null)
+            }
+            val respText = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                return Pair(emptyList(), "Lỗi tải danh sách phiên của bạn (HTTP \$code).")
+            }
+            val fields = JSONObject(respText).optJSONObject("fields") ?: return Pair(emptyList(), null)
+            val ids = readStringList(fields, "sessionIds").filter { QrAuthHelper.isValidCheckSessionId(it) }
+            Pair(ids, null)
+        } catch (e: Exception) {
+            Pair(emptyList(), "Không thể tải danh sách phiên kiểm: \${e.message ?: "lỗi mạng"}")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun syncSessionRegistryBlocking(
+        ownerSecret: String,
+        channelId: String,
+        newSessionId: String
+    ) {
+        if (!QrAuthHelper.isValidOwnerSecret(ownerSecret) || !QrAuthHelper.isValidCheckSessionId(newSessionId)) return
+        var conn: HttpURLConnection? = null
+        try {
+            val (existingIds, _) = fetchSessionRegistryIdsBlocking(ownerSecret)
+            val merged = mutableListOf(newSessionId)
+            for (id in existingIds) {
+                if (id != newSessionId && merged.size < 50) {
+                    merged.add(id)
+                }
+            }
+            val encodedDb = URLEncoder.encode(DATABASE_ID, "UTF-8")
+            val encodedKey = URLEncoder.encode(API_KEY, "UTF-8")
+            val urlStr =
+                "https://firestore.googleapis.com/v1/projects/\$PROJECT_ID/databases/\$encodedDb/documents:commit?key=\$encodedKey"
+            val idValues = JSONArray()
+            for (id in merged) {
+                idValues.put(JSONObject().put("stringValue", id))
+            }
+            val fieldsObj = JSONObject().apply {
+                put("channelId", JSONObject().put("stringValue", channelId))
+                put("sessionIds", JSONObject().put("arrayValue", JSONObject().put("values", idValues)))
+            }
+            val updateObj = JSONObject().apply {
+                put("name", "projects/\$PROJECT_ID/databases/\$DATABASE_ID/documents/sessionRegistries/\$ownerSecret")
+                put("fields", fieldsObj)
+            }
+            val writeObj = JSONObject().apply {
+                put("update", updateObj)
+                put(
+                    "updateTransforms",
+                    JSONArray().put(
+                        JSONObject().put("fieldPath", "updatedAt").put("setToServerValue", "REQUEST_TIME")
+                    )
+                )
+            }
+            val bodyBytes = JSONObject()
+                .put("writes", JSONArray().put(writeObj))
+                .toString()
+                .toByteArray(Charsets.UTF_8)
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 5000
+                readTimeout = 5000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+            }
+            conn.outputStream.use { it.write(bodyBytes) }
+            conn.responseCode
+        } catch (_: Exception) {
+            // Non-blocking registry update
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun fetchOpenerCheckSessionsBlocking(
+        channelId: String,
+        ownerSecret: String
+    ): Pair<List<CheckSessionItem>, String?> {
+        val (sessionIds, regErr) = fetchSessionRegistryIdsBlocking(ownerSecret)
+        if (regErr != null) {
+            return Pair(emptyList(), regErr)
+        }
+        if (sessionIds.isEmpty()) {
+            return Pair(emptyList(), null)
+        }
+        var conn: HttpURLConnection? = null
+        return try {
+            val encodedDb = URLEncoder.encode(DATABASE_ID, "UTF-8")
+            val encodedKey = URLEncoder.encode(API_KEY, "UTF-8")
+            val urlStr =
+                "https://firestore.googleapis.com/v1/projects/\$PROJECT_ID/databases/\$encodedDb/documents:batchGet?key=\$encodedKey"
+            val docPaths = JSONArray()
+            for (sid in sessionIds.take(50)) {
+                docPaths.put("projects/\$PROJECT_ID/databases/\$DATABASE_ID/documents/syncChannels/\$channelId/sessions/\$sid")
+            }
+            val bodyBytes = JSONObject()
+                .put("documents", docPaths)
+                .toString()
+                .toByteArray(Charsets.UTF_8)
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 5000
+                readTimeout = 5000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+            }
+            conn.outputStream.use { it.write(bodyBytes) }
+            val code = conn.responseCode
+            val respText = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                return Pair(emptyList(), "Lỗi tải phiên kiểm (HTTP \$code).")
+            }
+            val rows = JSONArray(respText)
+            val parsed = mutableListOf<CheckSessionItem>()
+            for (i in 0 until rows.length()) {
+                val docObj = rows.optJSONObject(i)?.optJSONObject("found") ?: continue
+                val item = parseCheckSessionDocument(docObj, channelId)
+                if (item != null) parsed.add(item)
+            }
+            parsed.sortWith(
+                compareBy<CheckSessionItem> { if (it.status == "active") 0 else 1 }
+                    .thenByDescending { it.updatedAtIso.ifBlank { it.createdAtIso } }
+            )
+            Pair(parsed, null)
+        } catch (e: Exception) {
+            Pair(emptyList(), "Không thể tải danh sách phiên kiểm: \${e.message ?: "lỗi mạng"}")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    fun createCheckSession(
+        context: Context,
+        name: String,
+        description: String,
+        totalSteps: Int,
+        allowedEmailsRaw: String = "",
+        onResult: (Boolean, String) -> Unit
+    ) {
+        val appCtx = context.applicationContext
+        if (QrAuthHelper.isInJoinedSession(appCtx)) {
+            mainHandler.post { onResult(false, "Hãy rời phiên chung để tạo phiên mới trên tài khoản của bạn.") }
+            return
+        }
+        val channelId = getChannelId(appCtx).trim()
+        val cleanName = name.trim().take(80)
+        val cleanDesc = description.trim().take(300)
+        if (!QrAuthHelper.isValidChannelId(channelId)) {
+            mainHandler.post { onResult(false, "Chưa đăng nhập hoặc chưa có kênh đồng bộ.") }
+            return
+        }
+        if (cleanName.isEmpty()) {
+            mainHandler.post { onResult(false, "Vui lòng nhập tên phiên kiểm.") }
+            return
+        }
+        val creator = QrAuthHelper.getAccountLabel(appCtx).trim().ifBlank { "Android" }.take(80)
+        val ownerSecret = QrAuthHelper.getOrCreateOwnerSecret(appCtx)
+        val safeTotal = totalSteps.coerceIn(0, 100000)
+        val sessionId = "chk_\${System.currentTimeMillis().toString(36)}_\${randomSessionSuffix(16)}"
+        val allowedEmails = allowedEmailsRaw
+            .split(",", ";", " ", "\\n")
+            .map { it.trim().lowercase(Locale.US).take(120) }
+            .filter { it.length >= 3 && it.contains("@") }
+            .distinct()
+            .take(30)
+
+        executor.execute {
+            val (ok, msg) = createCheckSessionBlocking(
+                channelId = channelId,
+                sessionId = sessionId,
+                ownerSecret = ownerSecret,
+                name = cleanName,
+                description = cleanDesc,
+                creator = creator,
+                totalSteps = safeTotal,
+                allowedEmails = allowedEmails
+            )
+            if (ok) {
+                syncSessionRegistryBlocking(ownerSecret, channelId, sessionId)
+            }
+            mainHandler.post { onResult(ok, msg) }
+        }
+    }
+
+    private fun createCheckSessionBlocking(
+        channelId: String,
+        sessionId: String,
+        ownerSecret: String,
+        name: String,
+        description: String,
+        creator: String,
+        totalSteps: Int,
+        allowedEmails: List<String>
+    ): Pair<Boolean, String> {
+        var conn: HttpURLConnection? = null
+        return try {
+            val encodedDb = URLEncoder.encode(DATABASE_ID, "UTF-8")
+            val encodedKey = URLEncoder.encode(API_KEY, "UTF-8")
+            val urlStr =
+                "https://firestore.googleapis.com/v1/projects/\$PROJECT_ID/databases/\$encodedDb/documents:commit?key=\$encodedKey"
+
+            val memberValues = JSONArray().put(JSONObject().put("stringValue", creator))
+            for (em in allowedEmails) {
+                val shortLabel = em.substringBefore("@").ifBlank { em }.take(80)
+                if (!shortLabel.equals(creator, ignoreCase = true) && memberValues.length() < 30) {
+                    memberValues.put(JSONObject().put("stringValue", shortLabel))
+                }
+            }
+            val emailValues = JSONArray()
+            for (em in allowedEmails) {
+                emailValues.put(JSONObject().put("stringValue", em))
+            }
+            val endKeyHash = computeEndKeyHash(ownerSecret, sessionId)
+
+            val fieldsObj = JSONObject().apply {
+                put("channelId", JSONObject().put("stringValue", channelId))
+                put("name", JSONObject().put("stringValue", name))
+                put("description", JSONObject().put("stringValue", description))
+                put("status", JSONObject().put("stringValue", "active"))
+                put("createdByLabel", JSONObject().put("stringValue", creator))
+                put("createdBySource", JSONObject().put("stringValue", "android"))
+                put("totalSteps", JSONObject().put("integerValue", totalSteps.toString()))
+                put("completedSteps", JSONObject().put("integerValue", "0"))
+                put("members", JSONObject().put("arrayValue", JSONObject().put("values", memberValues)))
+                put(
+                    "allowedEmails",
+                    JSONObject().put(
+                        "arrayValue",
+                        if (emailValues.length() > 0) JSONObject().put("values", emailValues) else JSONObject()
+                    )
+                )
+                put("endKeyHash", JSONObject().put("stringValue", endKeyHash))
+            }
+
+            val updateObj = JSONObject().apply {
+                put(
+                    "name",
+                    "projects/\$PROJECT_ID/databases/\$DATABASE_ID/documents/syncChannels/\$channelId/sessions/\$sessionId"
+                )
+                put("fields", fieldsObj)
+            }
+
+            val transforms = JSONArray().apply {
+                put(JSONObject().put("fieldPath", "createdAt").put("setToServerValue", "REQUEST_TIME"))
+                put(JSONObject().put("fieldPath", "updatedAt").put("setToServerValue", "REQUEST_TIME"))
+            }
+
+            val writeObj = JSONObject().apply {
+                put("update", updateObj)
+                put("updateTransforms", transforms)
+            }
+
+            val bodyBytes = JSONObject()
+                .put("writes", JSONArray().put(writeObj))
+                .toString()
+                .toByteArray(Charsets.UTF_8)
+
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 5000
+                readTimeout = 5000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+            }
+            conn.outputStream.use { it.write(bodyBytes) }
+            val code = conn.responseCode
+            if (code in 200..299) {
+                Pair(true, "Đã tạo phiên kiểm: \$name")
+            } else {
+                Pair(false, "Không thể tạo phiên kiểm (HTTP \$code). Hãy chắc chắn tài khoản đã đồng bộ ít nhất 1 lần.")
+            }
+        } catch (e: Exception) {
+            Pair(false, "Lỗi tạo phiên kiểm: \${e.message ?: "lỗi mạng"}")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    fun endCheckSession(
+        context: Context,
+        sessionId: String,
+        completedSteps: Int,
+        totalSteps: Int,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        val appCtx = context.applicationContext
+        if (QrAuthHelper.isInJoinedSession(appCtx)) {
+            mainHandler.post { onResult(false, "Chỉ người mở phiên mới có quyền kết thúc phiên kiểm này.") }
+            return
+        }
+        val channelId = getChannelId(appCtx).trim()
+        val ownerSecret = QrAuthHelper.getOwnerSecret(appCtx)
+        if (!QrAuthHelper.isValidChannelId(channelId) || sessionId.isBlank()) {
+            mainHandler.post { onResult(false, "Thiếu thông tin phiên kiểm.") }
+            return
+        }
+        if (!QrAuthHelper.isValidOwnerSecret(ownerSecret)) {
+            mainHandler.post { onResult(false, "Chỉ thiết bị người mở phiên mới có thể kết thúc phiên này.") }
+            return
+        }
+        val safeDone = completedSteps.coerceIn(0, 100000)
+        val safeTotal = totalSteps.coerceIn(0, 100000)
+        val endProof = computeEndProof(ownerSecret, sessionId)
+        executor.execute {
+            val (ok, msg) = endCheckSessionBlocking(channelId, sessionId, safeDone, safeTotal, endProof)
+            mainHandler.post { onResult(ok, msg) }
+        }
+    }
+
+    private fun endCheckSessionBlocking(
+        channelId: String,
+        sessionId: String,
+        completedSteps: Int,
+        totalSteps: Int,
+        endProof: String
+    ): Pair<Boolean, String> {
+        var conn: HttpURLConnection? = null
+        return try {
+            val encodedDb = URLEncoder.encode(DATABASE_ID, "UTF-8")
+            val encodedKey = URLEncoder.encode(API_KEY, "UTF-8")
+            val urlStr =
+                "https://firestore.googleapis.com/v1/projects/\$PROJECT_ID/databases/\$encodedDb/documents:commit?key=\$encodedKey"
+
+            val fieldsObj = JSONObject().apply {
+                put("status", JSONObject().put("stringValue", "completed"))
+                put("completedSteps", JSONObject().put("integerValue", completedSteps.toString()))
+                put("totalSteps", JSONObject().put("integerValue", totalSteps.toString()))
+                put("endProof", JSONObject().put("stringValue", endProof))
+            }
+
+            val updateObj = JSONObject().apply {
+                put(
+                    "name",
+                    "projects/\$PROJECT_ID/databases/\$DATABASE_ID/documents/syncChannels/\$channelId/sessions/\$sessionId"
+                )
+                put("fields", fieldsObj)
+            }
+
+            val maskPaths = JSONArray().apply {
+                put("status")
+                put("completedSteps")
+                put("totalSteps")
+                put("endProof")
+            }
+
+            val transforms = JSONArray().apply {
+                put(JSONObject().put("fieldPath", "endedAt").put("setToServerValue", "REQUEST_TIME"))
+                put(JSONObject().put("fieldPath", "updatedAt").put("setToServerValue", "REQUEST_TIME"))
+            }
+
+            val writeObj = JSONObject().apply {
+                put("update", updateObj)
+                put("updateMask", JSONObject().put("fieldPaths", maskPaths))
+                put("updateTransforms", transforms)
+            }
+
+            val bodyBytes = JSONObject()
+                .put("writes", JSONArray().put(writeObj))
+                .toString()
+                .toByteArray(Charsets.UTF_8)
+
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 5000
+                readTimeout = 5000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+            }
+            conn.outputStream.use { it.write(bodyBytes) }
+            val code = conn.responseCode
+            if (code in 200..299) {
+                Pair(true, "Đã kết thúc phiên kiểm.")
+            } else {
+                Pair(false, "Chỉ người mở phiên mới có quyền kết thúc phiên này (HTTP \$code).")
+            }
+        } catch (e: Exception) {
+            Pair(false, "Lỗi kết thúc phiên: \${e.message ?: "lỗi mạng"}")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    fun appendMemberToSpecificSession(context: Context, sessionId: String, rawLabel: String) {
+        val appCtx = context.applicationContext
+        val channelId = getChannelId(appCtx).trim()
+        val cleanLabel = rawLabel.trim().take(80)
+        if (
+            !QrAuthHelper.isValidChannelId(channelId) ||
+            !QrAuthHelper.isValidCheckSessionId(sessionId) ||
+            cleanLabel.isEmpty()
+        ) {
+            return
+        }
+        executor.execute {
+            val (sess, _) = fetchSingleCheckSessionBlocking(channelId, sessionId)
+            if (sess == null || sess.status != "active") return@execute
+            val alreadyIn = sess.members.any { it.equals(cleanLabel, ignoreCase = true) }
+            if (alreadyIn || sess.members.size >= 30) return@execute
+            val nextMembers = (sess.members + cleanLabel).take(30)
+            updateSessionMembersBlocking(channelId, sess.id, nextMembers)
+        }
+    }
+
+    private fun updateSessionMembersBlocking(
+        channelId: String,
+        sessionId: String,
+        members: List<String>
+    ): Boolean {
+        var conn: HttpURLConnection? = null
+        return try {
+            val encodedDb = URLEncoder.encode(DATABASE_ID, "UTF-8")
+            val encodedKey = URLEncoder.encode(API_KEY, "UTF-8")
+            val urlStr =
+                "https://firestore.googleapis.com/v1/projects/\$PROJECT_ID/databases/\$encodedDb/documents:commit?key=\$encodedKey"
+
+            val memberValues = JSONArray()
+            for (m in members) {
+                val clean = m.trim().take(80)
+                if (clean.isNotEmpty()) {
+                    memberValues.put(JSONObject().put("stringValue", clean))
+                }
+            }
+            val fieldsObj = JSONObject().put(
+                "members",
+                JSONObject().put("arrayValue", JSONObject().put("values", memberValues))
+            )
+            val updateObj = JSONObject().apply {
+                put(
+                    "name",
+                    "projects/\$PROJECT_ID/databases/\$DATABASE_ID/documents/syncChannels/\$channelId/sessions/\$sessionId"
+                )
+                put("fields", fieldsObj)
+            }
+            val writeObj = JSONObject().apply {
+                put("update", updateObj)
+                put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("members")))
+                put(
+                    "updateTransforms",
+                    JSONArray().put(
+                        JSONObject().put("fieldPath", "updatedAt").put("setToServerValue", "REQUEST_TIME")
+                    )
+                )
+            }
+            val bodyBytes = JSONObject()
+                .put("writes", JSONArray().put(writeObj))
+                .toString()
+                .toByteArray(Charsets.UTF_8)
+
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 4000
+                readTimeout = 4000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+            }
+            conn.outputStream.use { it.write(bodyBytes) }
+            conn.responseCode in 200..299
+        } catch (_: Exception) {
+            false
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
     fun authenticateWithEmailPassword(
         context: Context,
         email: String,
@@ -3844,6 +4513,7 @@ object FirebaseSyncClient {
                 if (fields != null) {
                     val existingChannel = readString(fields, "syncChannelId", "")
                     val existingRepo = readString(fields, "apkRepo", defaultRepo)
+                    val existingOwnerSecret = readString(fields, "ownerSecret", "")
                     if (QrAuthHelper.isValidChannelId(existingChannel)) {
                         ensureSyncChannelMirrorsWorkspace(
                             uid = uid,
@@ -3857,6 +4527,7 @@ object FirebaseSyncClient {
                             channelId = existingChannel,
                             apkRepo = existingRepo,
                             email = email,
+                            ownerSecret = existingOwnerSecret,
                             message = "Đăng nhập thành công!"
                         )
                     }
@@ -3875,6 +4546,7 @@ object FirebaseSyncClient {
 
             // Brand-new account: create both /workspaces/{uid} and /syncChannels/{channelId} atomically
             val newChannelId = generateRandomChannelId()
+            val newOwnerSecret = QrAuthHelper.generateOwnerSecret()
             val safeRepo = defaultRepo.replace(Regex("[^a-zA-Z0-9_./-]"), "").take(120)
             val commitUrl =
                 "https://firestore.googleapis.com/v1/projects/\$PROJECT_ID/databases/\$encodedDb/documents:commit?key=\$encodedKey"
@@ -3940,6 +4612,7 @@ object FirebaseSyncClient {
                 put("ownerId", JSONObject().put("stringValue", uid))
                 put("syncChannelId", JSONObject().put("stringValue", newChannelId))
                 put("apkRepo", JSONObject().put("stringValue", safeRepo))
+                put("ownerSecret", JSONObject().put("stringValue", newOwnerSecret))
                 put("items", JSONObject().put("arrayValue", JSONObject()))
                 put("runnerConfig", runnerConfigMap)
                 put("autoClickProfile", autoClickProfileMap)
@@ -4012,6 +4685,7 @@ object FirebaseSyncClient {
                     channelId = newChannelId,
                     apkRepo = safeRepo,
                     email = email,
+                    ownerSecret = newOwnerSecret,
                     message = "Khởi tạo tài khoản & đăng nhập thành công!"
                 )
             } else {
@@ -5175,16 +5849,34 @@ object QrAuthHelper {
     private const val KEY_ACCOUNT_LABEL = "qr_account_label"
     private const val KEY_LOGGED_IN = "qr_logged_in"
     private const val KEY_AUTH_PROVIDER = "qr_auth_provider"
+    private const val KEY_OWNER_SECRET = "qr_owner_secret"
+    private const val KEY_PERSONAL_CHANNEL = "qr_personal_channel_id"
+    private const val KEY_PERSONAL_REPO = "qr_personal_apk_repo"
+    private const val KEY_JOINED_SESSION_ACTIVE = "qr_joined_session_active"
+    private const val KEY_JOINED_SESSION_ID = "qr_joined_session_id"
+    private const val KEY_JOINED_SESSION_NAME = "qr_joined_session_name"
+    private const val KEY_JOINED_SESSION_OWNER = "qr_joined_session_owner"
 
     data class QrAccountData(
         val channelId: String,
         val apkRepo: String = "",
         val accountLabel: String = "",
-        val provider: String = "qr"
+        val provider: String = "qr",
+        val ownerSecret: String = ""
+    )
+
+    data class JoinedSessionData(
+        val channelId: String,
+        val sessionId: String = "",
+        val sessionName: String = "Phiên kiểm chung",
+        val ownerName: String = "",
+        val apkRepo: String = ""
     )
 
     private val channelRegex = Regex("^[a-zA-Z0-9_-]{16,64}\$")
     private val webSessionRegex = Regex("^qrs_[a-zA-Z0-9_-]{20,60}\$")
+    private val ownerSecretRegex = Regex("^own_[a-zA-Z0-9_-]{24,60}\$")
+    private val checkSessionIdRegex = Regex("^chk_[a-zA-Z0-9_-]{18,48}\$")
 
     fun buildGoogleAuthUrl(): String {
         val base = DEFAULT_WEB_APP_URL.trim().trimEnd('/')
@@ -5194,6 +5886,62 @@ object QrAuthHelper {
     fun isValidChannelId(id: String): Boolean = channelRegex.matches(id.trim())
 
     fun isValidWebSessionId(id: String): Boolean = webSessionRegex.matches(id.trim())
+
+    fun isValidOwnerSecret(secret: String): Boolean = ownerSecretRegex.matches(secret.trim())
+
+    fun isValidCheckSessionId(id: String): Boolean = checkSessionIdRegex.matches(id.trim())
+
+    fun generateOwnerSecret(): String {
+        val alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+        val rnd = java.security.SecureRandom()
+        val sb = StringBuilder("own_")
+        repeat(28) {
+            sb.append(alphabet[rnd.nextInt(alphabet.length)])
+        }
+        return sb.toString()
+    }
+
+    fun getOwnerSecret(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_OWNER_SECRET, "").orEmpty().trim()
+        return if (isValidOwnerSecret(raw)) raw else ""
+    }
+
+    fun getOrCreateOwnerSecret(context: Context): String {
+        val existing = getOwnerSecret(context)
+        if (existing.isNotEmpty()) return existing
+        val created = generateOwnerSecret()
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_OWNER_SECRET, created)
+            .apply()
+        return created
+    }
+
+    fun parseSessionJoinPayload(raw: String): JoinedSessionData? {
+        val text = raw.trim()
+        if (text.isEmpty()) return null
+        if (!text.startsWith("qrbatch://join", ignoreCase = true)) return null
+        return try {
+            val uri = Uri.parse(text)
+            val channel = (uri.getQueryParameter("c") ?: uri.getQueryParameter("channel") ?: "").trim()
+            if (!isValidChannelId(channel)) return null
+            val rawSid = (uri.getQueryParameter("sid") ?: "").trim()
+            val sid = if (isValidCheckSessionId(rawSid)) rawSid else ""
+            val sessionName = (uri.getQueryParameter("s") ?: "").trim().take(60).ifBlank { "Phiên kiểm chung" }
+            val ownerName = (uri.getQueryParameter("o") ?: "").trim().take(60)
+            val repo = (uri.getQueryParameter("r") ?: "").trim()
+            JoinedSessionData(
+                channelId = channel,
+                sessionId = sid,
+                sessionName = sessionName,
+                ownerName = ownerName,
+                apkRepo = repo
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     fun parseWebLoginSessionId(raw: String): String? {
         val text = raw.trim()
@@ -5220,7 +5968,7 @@ object QrAuthHelper {
             return QrAccountData(channelId = text)
         }
 
-        // 2. URI format: qrbatch://pair?c=...&r=...&n=...&provider=google
+        // 2. URI format: qrbatch://pair?c=...&r=...&n=...&k=...&provider=google
         if (text.startsWith("qrbatch://") || text.startsWith("http://") || text.startsWith("https://")) {
             return try {
                 val uri = Uri.parse(text)
@@ -5229,11 +5977,14 @@ object QrAuthHelper {
                 val repo = (uri.getQueryParameter("r") ?: "").trim()
                 val label = (uri.getQueryParameter("n") ?: "").trim().take(80)
                 val provider = (uri.getQueryParameter("provider") ?: "qr").trim().lowercase()
+                val rawSecret = (uri.getQueryParameter("k") ?: "").trim()
+                val secret = if (isValidOwnerSecret(rawSecret)) rawSecret else ""
                 QrAccountData(
                     channelId = channel,
                     apkRepo = repo,
                     accountLabel = label,
-                    provider = if (provider == "google") "google" else "qr"
+                    provider = if (provider == "google") "google" else "qr",
+                    ownerSecret = secret
                 )
             } catch (_: Exception) {
                 null
@@ -5249,11 +6000,14 @@ object QrAuthHelper {
                 val repo = obj.optString("r", obj.optString("apkRepo", "")).trim()
                 val label = obj.optString("n", obj.optString("accountLabel", "")).trim().take(80)
                 val provider = obj.optString("provider", "qr").trim().lowercase()
+                val rawSecret = obj.optString("k", obj.optString("ownerSecret", "")).trim()
+                val secret = if (isValidOwnerSecret(rawSecret)) rawSecret else ""
                 QrAccountData(
                     channelId = channel,
                     apkRepo = repo,
                     accountLabel = label,
-                    provider = if (provider == "google") "google" else "qr"
+                    provider = if (provider == "google") "google" else "qr",
+                    ownerSecret = secret
                 )
             } catch (_: Exception) {
                 null
@@ -5264,22 +6018,126 @@ object QrAuthHelper {
     }
 
     fun saveAccount(context: Context, data: QrAccountData) {
-        FirebaseSyncClient.saveChannelId(context, data.channelId)
+        val prevChannel = FirebaseSyncClient.getChannelId(context).trim()
+        val nextChannel = data.channelId.trim()
+        if (prevChannel != nextChannel) {
+            BarcodeQueueStore.clearQueue(context)
+        }
+        FirebaseSyncClient.saveChannelId(context, nextChannel)
         if (data.apkRepo.contains("/")) {
             AppUpdater.saveGithubRepo(context, data.apkRepo)
         }
-        val label = data.accountLabel.ifBlank { "Tài khoản QRBatch (\${data.channelId.take(10)})" }
+        val label = data.accountLabel.ifBlank { "Tài khoản QRBatch (\${nextChannel.take(10)})" }
         val normalizedProvider = when (data.provider.trim().lowercase()) {
             "google" -> "google"
             "password" -> "password"
             else -> "qr"
         }
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_LOGGED_IN, true)
             .putString(KEY_ACCOUNT_LABEL, label)
             .putString(KEY_AUTH_PROVIDER, normalizedProvider)
+            .putBoolean(KEY_JOINED_SESSION_ACTIVE, false)
+            .remove(KEY_JOINED_SESSION_ID)
+            .remove(KEY_JOINED_SESSION_NAME)
+            .remove(KEY_JOINED_SESSION_OWNER)
+            .remove(KEY_PERSONAL_CHANNEL)
+            .remove(KEY_PERSONAL_REPO)
+        if (isValidOwnerSecret(data.ownerSecret)) {
+            editor.putString(KEY_OWNER_SECRET, data.ownerSecret.trim())
+        } else if (prevChannel != nextChannel) {
+            editor.remove(KEY_OWNER_SECRET)
+        }
+        editor.apply()
+    }
+
+    fun enterJoinedSession(context: Context, data: JoinedSessionData) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val alreadyJoined = prefs.getBoolean(KEY_JOINED_SESSION_ACTIVE, false)
+        val currentChannel = FirebaseSyncClient.getChannelId(context).trim()
+        val nextChannel = data.channelId.trim()
+        if (currentChannel != nextChannel) {
+            BarcodeQueueStore.clearQueue(context)
+        }
+        val editor = prefs.edit()
+        if (!alreadyJoined) {
+            if (isValidChannelId(currentChannel) && currentChannel != nextChannel) {
+                editor.putString(KEY_PERSONAL_CHANNEL, currentChannel)
+                editor.putString(KEY_PERSONAL_REPO, AppUpdater.getGithubRepo(context))
+            }
+        }
+        val existingLabel = prefs.getString(KEY_ACCOUNT_LABEL, "").orEmpty().trim()
+        if (existingLabel.isEmpty()) {
+            editor.putString(KEY_ACCOUNT_LABEL, "Thành viên (Android)")
+            editor.putString(KEY_AUTH_PROVIDER, "qr")
+        }
+        editor
+            .putBoolean(KEY_LOGGED_IN, true)
+            .putBoolean(KEY_JOINED_SESSION_ACTIVE, true)
+            .putString(KEY_JOINED_SESSION_ID, if (isValidCheckSessionId(data.sessionId)) data.sessionId.trim() else "")
+            .putString(KEY_JOINED_SESSION_NAME, data.sessionName.ifBlank { "Phiên kiểm chung" })
+            .putString(KEY_JOINED_SESSION_OWNER, data.ownerName)
             .apply()
+
+        FirebaseSyncClient.saveChannelId(context, nextChannel)
+        if (data.apkRepo.contains("/")) {
+            AppUpdater.saveGithubRepo(context, data.apkRepo)
+        }
+    }
+
+    fun leaveJoinedSession(context: Context): Boolean {
+        BarcodeQueueStore.clearQueue(context)
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val personalChannel = prefs.getString(KEY_PERSONAL_CHANNEL, "").orEmpty().trim()
+        val personalRepo = prefs.getString(KEY_PERSONAL_REPO, "").orEmpty().trim()
+        val editor = prefs.edit()
+            .putBoolean(KEY_JOINED_SESSION_ACTIVE, false)
+            .remove(KEY_JOINED_SESSION_ID)
+            .remove(KEY_JOINED_SESSION_NAME)
+            .remove(KEY_JOINED_SESSION_OWNER)
+            .remove(KEY_PERSONAL_CHANNEL)
+            .remove(KEY_PERSONAL_REPO)
+
+        return if (isValidChannelId(personalChannel)) {
+            editor.apply()
+            FirebaseSyncClient.saveChannelId(context, personalChannel)
+            if (personalRepo.contains("/")) {
+                AppUpdater.saveGithubRepo(context, personalRepo)
+            }
+            true
+        } else {
+            editor
+                .putBoolean(KEY_LOGGED_IN, false)
+                .remove(KEY_ACCOUNT_LABEL)
+                .remove(KEY_AUTH_PROVIDER)
+                .remove(KEY_OWNER_SECRET)
+                .apply()
+            FirebaseSyncClient.saveChannelId(context, "")
+            false
+        }
+    }
+
+    fun isInJoinedSession(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_JOINED_SESSION_ACTIVE, false) &&
+            isValidChannelId(FirebaseSyncClient.getChannelId(context))
+    }
+
+    fun getJoinedSessionId(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_JOINED_SESSION_ID, "").orEmpty().trim()
+        return if (isValidCheckSessionId(raw)) raw else ""
+    }
+
+    fun getJoinedSessionName(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_JOINED_SESSION_NAME, "").orEmpty().trim().ifBlank { "Phiên kiểm chung" }
+    }
+
+    fun getJoinedSessionOwner(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_JOINED_SESSION_OWNER, "").orEmpty().trim()
     }
 
     fun getAuthProvider(context: Context): String {
@@ -5302,11 +6160,19 @@ object QrAuthHelper {
     }
 
     fun clearAccount(context: Context) {
+        BarcodeQueueStore.clearQueue(context)
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_LOGGED_IN, false)
+            .putBoolean(KEY_JOINED_SESSION_ACTIVE, false)
             .remove(KEY_ACCOUNT_LABEL)
             .remove(KEY_AUTH_PROVIDER)
+            .remove(KEY_OWNER_SECRET)
+            .remove(KEY_JOINED_SESSION_ID)
+            .remove(KEY_JOINED_SESSION_NAME)
+            .remove(KEY_JOINED_SESSION_OWNER)
+            .remove(KEY_PERSONAL_CHANNEL)
+            .remove(KEY_PERSONAL_REPO)
             .apply()
         FirebaseSyncClient.saveChannelId(context, "")
     }
@@ -5323,6 +6189,12 @@ object QrAuthHelper {
         }
         if (label.isNotBlank()) {
             sb.append("&n=").append(URLEncoder.encode(label, "UTF-8"))
+        }
+        if (!isInJoinedSession(context)) {
+            val secret = getOwnerSecret(context)
+            if (isValidOwnerSecret(secret)) {
+                sb.append("&k=").append(URLEncoder.encode(secret, "UTF-8"))
+            }
         }
         return sb.toString()
     }
@@ -5483,6 +6355,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rootFrame: FrameLayout
     private lateinit var mainWorkspaceFrame: FrameLayout
     private lateinit var dashboardTabContainer: LinearLayout
+    private lateinit var sessionsTabContainer: LinearLayout
     private lateinit var qrAccountTabContainer: LinearLayout
 
     // Dashboard Views
@@ -5515,6 +6388,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var updateNotesText: TextView
     private lateinit var updateActionBtn: TextView
 
+    // Joined Check Session Banner Views
+    private lateinit var joinedSessionBanner: LinearLayout
+    private lateinit var joinedSessionTitleText: TextView
+    private lateinit var joinedSessionSubText: TextView
+
     // Floating Launch CTA (Tab 0) & Liquid Glass Dock
     private lateinit var floatingLaunchBtn: LinearLayout
     private lateinit var floatingLaunchIcon: ImageView
@@ -5522,9 +6400,23 @@ class MainActivity : AppCompatActivity() {
     private lateinit var dockTabDashboard: LinearLayout
     private lateinit var dockTabDashboardIcon: ImageView
     private lateinit var dockTabDashboardText: TextView
+    private lateinit var dockTabSessions: LinearLayout
+    private lateinit var dockTabSessionsIcon: ImageView
+    private lateinit var dockTabSessionsText: TextView
     private lateinit var dockTabQr: LinearLayout
     private lateinit var dockTabQrIcon: ImageView
     private lateinit var dockTabQrText: TextView
+
+    // Tab 1 (Check Sessions) Views
+    private lateinit var sessionsSummaryBadge: TextView
+    private lateinit var sessionsCreateBtn: TextView
+    private lateinit var sessionsListContainer: LinearLayout
+    private lateinit var sessionsFilterAllBtn: TextView
+    private lateinit var sessionsFilterActiveBtn: TextView
+    private lateinit var sessionsFilterEndedBtn: TextView
+    private var sessionsFilterMode: String = "all"
+    private var cachedCheckSessions: List<FirebaseSyncClient.CheckSessionItem> = emptyList()
+    private var isLoadingSessions: Boolean = false
 
     // Tab 2 (QR & Account) Views
     private lateinit var profileAvatarInitial: TextView
@@ -5564,28 +6456,52 @@ class MainActivity : AppCompatActivity() {
         val raw = result.contents?.trim().orEmpty()
         if (raw.isEmpty()) return@registerForActivityResult
 
+        // 1. Scan QR to join a check session (qrbatch://join?c=...&s=...&o=...)
+        val joinSession = QrAuthHelper.parseSessionJoinPayload(raw)
+        if (joinSession != null) {
+            handleJoinCheckSession(joinSession)
+            return@registerForActivityResult
+        }
+
+        // 2. Scan QR to approve Web login (qrbatch://weblogin?s=...)
         val webSessionId = QrAuthHelper.parseWebLoginSessionId(raw)
-        if (webSessionId == null) {
+        if (webSessionId != null) {
+            if (!QrAuthHelper.isLoggedIn(this)) {
+                AlertDialog.Builder(this)
+                    .setTitle("App điện thoại chưa đăng nhập")
+                    .setMessage(
+                        "Vui lòng đăng nhập trên ứng dụng bằng Email/Mật khẩu hoặc Google trước khi phê duyệt QR cho Web."
+                    )
+                    .setPositiveButton("Đã hiểu", null)
+                    .show()
+                return@registerForActivityResult
+            }
+            promptConfirmWebQrLogin(webSessionId)
+            return@registerForActivityResult
+        }
+
+        // 3. Scan QR to pair/sign in directly (qrbatch://pair?c=... or raw qrb_...)
+        val pairPayload = QrAuthHelper.parseQrPayload(raw)
+        if (pairPayload != null) {
+            QrAuthHelper.saveAccount(this, pairPayload)
+            channelInput.setText(pairPayload.channelId)
+            refreshQrAccountUi()
+            dismissWelcomeScreen()
+            updateAccessGates()
             Toast.makeText(
                 this,
-                "Mã QR không phải mã đăng nhập Web QRBatch. Hãy mở mục Quét QR trên trình duyệt Web.",
-                Toast.LENGTH_LONG
+                "Đã kết nối kênh đồng bộ! Đang tải danh sách mã...",
+                Toast.LENGTH_SHORT
             ).show()
+            triggerFirebaseSync(forceApply = true, showToast = false)
             return@registerForActivityResult
         }
 
-        if (!QrAuthHelper.isLoggedIn(this)) {
-            AlertDialog.Builder(this)
-                .setTitle("App điện thoại chưa đăng nhập")
-                .setMessage(
-                    "Vui lòng đăng nhập trên ứng dụng bằng Email/Mật khẩu hoặc Google trước khi phê duyệt QR cho Web."
-                )
-                .setPositiveButton("Đã hiểu", null)
-                .show()
-            return@registerForActivityResult
-        }
-
-        promptConfirmWebQrLogin(webSessionId)
+        Toast.makeText(
+            this,
+            "Mã QR không phải mã tham gia phiên kiểm hoặc mã đăng nhập Web QRBatch.",
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     private val pollRunnable = object : Runnable {
@@ -5630,12 +6546,15 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // Build Tab 0 (Dashboard) & Tab 1 (QR & Account)
+        // Build Tab 0 (Dashboard), Tab 1 (Check Sessions) & Tab 2 (QR & Account)
         dashboardTabContainer = buildDashboardTab()
+        sessionsTabContainer = buildSessionsTab()
+        sessionsTabContainer.visibility = View.GONE
         qrAccountTabContainer = buildQrAccountTab()
         qrAccountTabContainer.visibility = View.GONE
 
         mainWorkspaceFrame.addView(dashboardTabContainer)
+        mainWorkspaceFrame.addView(sessionsTabContainer)
         mainWorkspaceFrame.addView(qrAccountTabContainer)
 
         // Floating Primary Action Button (above Liquid Glass Dock on Tab 0)
@@ -5768,7 +6687,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 rightMargin = dp(8f)
             }
-            setOnClickListener { switchMainTab(1) }
+            setOnClickListener { switchMainTab(2) }
         }
         dashStatusDot = View(this).apply {
             background = GradientDrawable().apply {
@@ -5803,6 +6722,55 @@ class MainActivity : AppCompatActivity() {
         statusStrip.addView(dashSyncPill)
         statusStrip.addView(versionChip)
         content.addView(statusStrip)
+
+        // Joined Check Session Banner (Visible when participating in a shared session via QR)
+        joinedSessionBanner = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = makeRoundedBg(colEmeraldBg, 14f, colEmeraldBorder, 1.2f)
+            setPadding(dp(14f), dp(12f), dp(12f), dp(12f))
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(14f) }
+        }
+        val joinedTextCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = dp(10f)
+            }
+        }
+        joinedSessionTitleText = TextView(this).apply {
+            text = "Đang kiểm chung"
+            textSize = 13.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colEmeraldText))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        joinedSessionSubText = TextView(this).apply {
+            text = "Đồng bộ trực tiếp tiến độ & bảng mã"
+            textSize = 11.5f
+            setTextColor(Color.parseColor(colEmeraldText))
+            setPadding(0, dp(2f), 0, 0)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        joinedTextCol.addView(joinedSessionTitleText)
+        joinedTextCol.addView(joinedSessionSubText)
+        val leaveSessionBtn = TextView(this).apply {
+            text = "Rời phiên"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colError))
+            background = makeRoundedBg(colSurfaceCard, 10f, colError, 1f)
+            setPadding(dp(11f), dp(7f), dp(11f), dp(7f))
+            setOnClickListener { leaveJoinedSessionAndSync() }
+        }
+        joinedSessionBanner.addView(joinedTextCol)
+        joinedSessionBanner.addView(leaveSessionBtn)
+        content.addView(joinedSessionBanner)
 
         // Update Banner (Visible only when newer release exists)
         updateBannerCard = LinearLayout(this).apply {
@@ -5938,6 +6906,36 @@ class MainActivity : AppCompatActivity() {
         imeBtnRow.addView(enableImeBtn)
         imeBtnRow.addView(selectImeBtn)
         imeCard.addView(imeBtnRow)
+
+        val joinSessionQrBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = makeRoundedBg(colPrimaryFixed, 11f, colPrimaryBtn, 1f)
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(12f), dp(11f), dp(12f), dp(11f))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10f) }
+            setOnClickListener {
+                launchQrLoginScanner("Đưa mã QR tham gia phiên kiểm vào khung vuông")
+            }
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_qr_scanner)
+                setColorFilter(Color.parseColor(colPrimary))
+                layoutParams = LinearLayout.LayoutParams(dp(18f), dp(18f)).apply {
+                    rightMargin = dp(8f)
+                }
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Quét QR tham gia phiên kiểm"
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor(colPrimary))
+            })
+        }
+        imeCard.addView(joinSessionQrBtn)
         content.addView(imeCard)
 
         // CARD 1: TRẠNG THÁI HỆ THỐNG
@@ -6447,7 +7445,7 @@ class MainActivity : AppCompatActivity() {
             ).apply { bottomMargin = dp(12f) }
         }
         qrHeader.addView(TextView(this).apply {
-            text = "Phê duyệt đăng nhập Web"
+            text = "Quét QR · Phiên kiểm / Web"
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor(colInk))
@@ -6462,6 +7460,13 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(10f), dp(4f), dp(10f), dp(4f))
         })
         qrCard.addView(qrHeader)
+
+        qrCard.addView(TextView(this).apply {
+            text = "Quét mã QR tham gia phiên kiểm của đồng đội để dùng chung danh sách & tiến độ, hoặc quét QR phê duyệt đăng nhập Web."
+            textSize = 12f
+            setTextColor(Color.parseColor(colInkMuted))
+            setPadding(0, 0, 0, dp(10f))
+        })
 
         // Dark Scanner Preview Box (#283044) with Corner Brackets
         val scannerBox = FrameLayout(this).apply {
@@ -6927,6 +7932,640 @@ class MainActivity : AppCompatActivity() {
     }
 
     // =========================================================================
+    // TAB 1: CHECK SESSIONS (ĐANG KIỂM / ĐÃ KẾT THÚC / THÀNH VIÊN / TẠO PHIÊN)
+    // =========================================================================
+    private fun buildSessionsTab(): LinearLayout {
+        val tabRoot = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor(colBg))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+        }
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16f), dp(16f), dp(16f), dp(112f))
+        }
+
+        // Header Card
+        val headerCard = makeCardContainer()
+        val headerTop = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        titleCol.addView(TextView(this).apply {
+            text = "Phiên kiểm hàng"
+            textSize = 19f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colInk))
+        })
+        sessionsSummaryBadge = TextView(this).apply {
+            text = "Đang tải danh sách phiên kiểm..."
+            textSize = 12f
+            setTextColor(Color.parseColor(colInkMuted))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(2f) }
+        }
+        titleCol.addView(sessionsSummaryBadge)
+        headerTop.addView(titleCol)
+
+        val refreshBtn = TextView(this).apply {
+            text = "Làm mới"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colPrimary))
+            background = makeRoundedBg(colSurfaceLow, 10f, colOutline)
+            setPadding(dp(11f), dp(7f), dp(11f), dp(7f))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { refreshCheckSessions(showLoadingState = true) }
+        }
+        headerTop.addView(refreshBtn)
+        headerCard.addView(headerTop)
+
+        // Action Buttons Row: Create Session + Scan QR Join
+        val actionsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12f) }
+        }
+        sessionsCreateBtn = TextView(this).apply {
+            text = "+ Tạo phiên kiểm"
+            textSize = 13.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = makeRoundedBg(colPrimaryBtn, 12f)
+            setPadding(dp(12f), dp(11f), dp(12f), dp(11f))
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = dp(8f)
+            }
+            setOnClickListener { showCreateCheckSessionDialog() }
+        }
+        val scanJoinBtn = TextView(this).apply {
+            text = "Quét QR tham gia"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colInk))
+            gravity = Gravity.CENTER
+            background = makeRoundedBg(colSurfaceLow, 12f, colOutline)
+            setPadding(dp(12f), dp(11f), dp(12f), dp(11f))
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener { launchQrLoginScanner("Quét mã QR để tham gia phiên kiểm") }
+        }
+        actionsRow.addView(sessionsCreateBtn)
+        actionsRow.addView(scanJoinBtn)
+        headerCard.addView(actionsRow)
+
+        content.addView(headerCard)
+
+        // Filter Pills Row (Tất cả / Đang kiểm / Đã kết thúc)
+        val filterRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12f) }
+        }
+        sessionsFilterAllBtn = buildSessionFilterChip("Tất cả", "all")
+        sessionsFilterActiveBtn = buildSessionFilterChip("Đang kiểm", "active")
+        sessionsFilterEndedBtn = buildSessionFilterChip("Đã kết thúc", "completed")
+        filterRow.addView(sessionsFilterAllBtn)
+        filterRow.addView(sessionsFilterActiveBtn)
+        filterRow.addView(sessionsFilterEndedBtn)
+        content.addView(filterRow)
+
+        sessionsListContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        content.addView(sessionsListContainer)
+
+        updateSessionFilterButtons()
+        renderCheckSessionsList()
+
+        scroll.addView(content)
+        tabRoot.addView(scroll)
+        return tabRoot
+    }
+
+    private fun buildSessionFilterChip(label: String, mode: String): TextView {
+        return TextView(this).apply {
+            text = label
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(10f), dp(8f), dp(10f), dp(8f))
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (mode != "completed") rightMargin = dp(6f)
+            }
+            setOnClickListener {
+                sessionsFilterMode = mode
+                updateSessionFilterButtons()
+                renderCheckSessionsList()
+            }
+        }
+    }
+
+    private fun updateSessionFilterButtons() {
+        val activeCount = cachedCheckSessions.count { it.status == "active" }
+        val endedCount = cachedCheckSessions.count { it.status == "completed" }
+        sessionsFilterAllBtn.text = "Tất cả (\${cachedCheckSessions.size})"
+        sessionsFilterActiveBtn.text = "Đang kiểm (\$activeCount)"
+        sessionsFilterEndedBtn.text = "Kết thúc (\$endedCount)"
+
+        val pairs = listOf(
+            Pair("all", sessionsFilterAllBtn),
+            Pair("active", sessionsFilterActiveBtn),
+            Pair("completed", sessionsFilterEndedBtn)
+        )
+        for ((mode, btn) in pairs) {
+            val selected = sessionsFilterMode == mode
+            if (selected) {
+                btn.background = makeRoundedBg(colPrimaryBtn, 10f)
+                btn.setTextColor(Color.WHITE)
+            } else {
+                btn.background = makeRoundedBg(colSurfaceCard, 10f, colOutline)
+                btn.setTextColor(Color.parseColor(colInkMuted))
+            }
+        }
+    }
+
+    private fun refreshCheckSessions(showLoadingState: Boolean = false) {
+        if (!QrAuthHelper.isLoggedIn(this)) {
+            cachedCheckSessions = emptyList()
+            isLoadingSessions = false
+            sessionsSummaryBadge.text = "Đăng nhập để xem và tạo phiên kiểm."
+            updateSessionFilterButtons()
+            renderCheckSessionsList()
+            return
+        }
+        if (showLoadingState) {
+            isLoadingSessions = true
+            sessionsSummaryBadge.text = "Đang tải phiên kiểm..."
+            renderCheckSessionsList()
+        }
+        FirebaseSyncClient.fetchCheckSessions(this) { list, err ->
+            isLoadingSessions = false
+            if (err != null) {
+                sessionsSummaryBadge.text = err
+            } else {
+                cachedCheckSessions = list
+                val activeCnt = list.count { it.status == "active" }
+                val endedCnt = list.count { it.status == "completed" }
+                sessionsSummaryBadge.text = "\$activeCnt đang kiểm · \$endedCnt đã kết thúc"
+            }
+            updateSessionFilterButtons()
+            renderCheckSessionsList()
+        }
+    }
+
+    private fun formatIsoDateShort(iso: String): String {
+        if (iso.length < 16) return ""
+        val month = iso.substring(5, 7)
+        val day = iso.substring(8, 10)
+        val hhmm = iso.substring(11, 16)
+        return "\$day/\$month \$hhmm"
+    }
+
+    private fun renderCheckSessionsList() {
+        sessionsListContainer.removeAllViews()
+        val isJoinedMember = QrAuthHelper.isInJoinedSession(this)
+        if (::sessionsCreateBtn.isInitialized) {
+            sessionsCreateBtn.visibility = if (isJoinedMember) View.GONE else View.VISIBLE
+        }
+
+        if (isLoadingSessions && cachedCheckSessions.isEmpty()) {
+            val loadingCard = makeCardContainer()
+            loadingCard.addView(TextView(this).apply {
+                text = "Đang tải danh sách phiên kiểm từ đám mây..."
+                textSize = 13f
+                setTextColor(Color.parseColor(colInkMuted))
+                gravity = Gravity.CENTER
+                setPadding(dp(8f), dp(14f), dp(8f), dp(14f))
+            })
+            sessionsListContainer.addView(loadingCard)
+            return
+        }
+
+        val filtered = when (sessionsFilterMode) {
+            "active" -> cachedCheckSessions.filter { it.status == "active" }
+            "completed" -> cachedCheckSessions.filter { it.status == "completed" }
+            else -> cachedCheckSessions
+        }
+
+        if (filtered.isEmpty()) {
+            val emptyCard = makeCardContainer()
+            emptyCard.addView(TextView(this).apply {
+                text = when (sessionsFilterMode) {
+                    "active" -> "Chưa có phiên nào đang kiểm"
+                    "completed" -> "Chưa có phiên nào kết thúc"
+                    else -> "Chưa có phiên kiểm nào"
+                }
+                textSize = 14.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor(colInk))
+                gravity = Gravity.CENTER
+            })
+            emptyCard.addView(TextView(this).apply {
+                text = if (isJoinedMember) {
+                    "Bạn chỉ nhìn thấy phiên kiểm mà người mở đã mời bạn tham gia."
+                } else {
+                    "Chỉ người mở và thành viên được thêm mới nhìn thấy phiên kiểm. Nhấn '+ Tạo phiên kiểm' để mở phiên mới."
+                }
+                textSize = 12.5f
+                setTextColor(Color.parseColor(colInkMuted))
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(4f) }
+            })
+            sessionsListContainer.addView(emptyCard)
+            return
+        }
+
+        for (session in filtered) {
+            val isActive = session.status == "active"
+            val canManageSession = !isJoinedMember
+            val card = makeCardContainer().apply {
+                if (isActive) {
+                    background = makeRoundedBg(colSurfaceCard, 16f, colPrimary, 1.4f)
+                }
+            }
+
+            // Title + Status Badge Row
+            val topRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            }
+            topRow.addView(TextView(this).apply {
+                text = session.name
+                textSize = 15.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor(colInk))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    rightMargin = dp(8f)
+                }
+            })
+            topRow.addView(TextView(this).apply {
+                text = if (isActive) "Đang kiểm" else "Đã kết thúc"
+                textSize = 11f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor(if (isActive) colEmeraldText else colInkMuted))
+                background = makeRoundedBg(
+                    if (isActive) colEmeraldBg else colSurfaceLow,
+                    8f,
+                    if (isActive) colEmeraldBorder else colOutline
+                )
+                setPadding(dp(8f), dp(4f), dp(8f), dp(4f))
+            })
+            card.addView(topRow)
+
+            // Optional Description
+            if (session.description.isNotBlank()) {
+                card.addView(TextView(this).apply {
+                    text = session.description
+                    textSize = 13f
+                    setTextColor(Color.parseColor(colInkMuted))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(5f) }
+                })
+            }
+
+            // Metadata line
+            val createdShort = formatIsoDateShort(session.createdAtIso)
+            val endedShort = formatIsoDateShort(session.endedAtIso)
+            val srcName = when (session.createdBySource) {
+                "android" -> "Android"
+                "ios" -> "iOS"
+                else -> "Web"
+            }
+            val metaParts = mutableListOf<String>()
+            metaParts.add(if (canManageSession) "Bạn là người mở (\$srcName)" else "Người mở: \${session.createdByLabel} (\$srcName)")
+            if (createdShort.isNotEmpty()) metaParts.add(createdShort)
+            if (!isActive && endedShort.isNotEmpty()) metaParts.add("Kết thúc: \$endedShort")
+            if (session.totalSteps > 0) metaParts.add("Tiến độ: \${session.completedSteps}/\${session.totalSteps}")
+
+            card.addView(TextView(this).apply {
+                text = metaParts.joinToString(" · ")
+                textSize = 11.5f
+                setTextColor(Color.parseColor(colInkSubtle))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6f) }
+            })
+
+            // Members Section
+            card.addView(TextView(this).apply {
+                text = "Thành viên trong phiên (\${session.members.size}):"
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor(colInkMuted))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(10f); bottomMargin = dp(6f) }
+            })
+
+            // Render member chips in clean rows of 2-3
+            var currentChipRow: LinearLayout? = null
+            var rowCharLen = 0
+            for (member in session.members) {
+                if (currentChipRow == null || rowCharLen + member.length > 28) {
+                    currentChipRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = dp(5f) }
+                    }
+                    card.addView(currentChipRow)
+                    rowCharLen = 0
+                }
+                val chip = TextView(this).apply {
+                    text = "• \$member"
+                    textSize = 11.5f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.parseColor(colInk))
+                    background = makeRoundedBg(colSurfaceLow, 8f, colOutline)
+                    setPadding(dp(9f), dp(4f), dp(9f), dp(4f))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { rightMargin = dp(6f) }
+                }
+                currentChipRow.addView(chip)
+                rowCharLen += member.length + 4
+            }
+
+            // Active Session Actions: ONLY Opener can invite via QR or end session
+            if (isActive) {
+                if (canManageSession) {
+                    val btnRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = dp(8f) }
+                    }
+                    val qrInviteBtn = TextView(this).apply {
+                        text = "QR mời kiểm"
+                        textSize = 12.5f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(Color.parseColor(colPrimary))
+                        gravity = Gravity.CENTER
+                        background = makeRoundedBg(colSurfaceLow, 10f, colOutline)
+                        setPadding(dp(10f), dp(9f), dp(10f), dp(9f))
+                        isClickable = true
+                        isFocusable = true
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                            rightMargin = dp(8f)
+                        }
+                        setOnClickListener { showSessionInviteQrDialog(session) }
+                    }
+                    val endBtn = TextView(this).apply {
+                        text = "Kết thúc phiên"
+                        textSize = 12.5f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(Color.parseColor(colEmeraldText))
+                        gravity = Gravity.CENTER
+                        background = makeRoundedBg(colEmeraldBg, 10f, colEmeraldBorder)
+                        setPadding(dp(10f), dp(9f), dp(10f), dp(9f))
+                        isClickable = true
+                        isFocusable = true
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        setOnClickListener { confirmEndCheckSession(session) }
+                    }
+                    btnRow.addView(qrInviteBtn)
+                    btnRow.addView(endBtn)
+                    card.addView(btnRow)
+                } else {
+                    card.addView(TextView(this).apply {
+                        text = "Thành viên được thêm · Chỉ người mở mới có thể kết thúc phiên này."
+                        textSize = 11.5f
+                        setTextColor(Color.parseColor(colInkMuted))
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = dp(8f) }
+                    })
+                }
+            }
+
+            sessionsListContainer.addView(card)
+        }
+    }
+
+    private fun showCreateCheckSessionDialog() {
+        if (!QrAuthHelper.isLoggedIn(this)) {
+            Toast.makeText(this, "Vui lòng đăng nhập tài khoản trước khi tạo phiên kiểm.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (QrAuthHelper.isInJoinedSession(this)) {
+            Toast.makeText(this, "Hãy rời phiên chung trước khi tạo phiên kiểm riêng của bạn.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20f), dp(14f), dp(20f), dp(6f))
+        }
+        val nameLabel = TextView(this).apply {
+            text = "Tên phiên kiểm *"
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colInk))
+        }
+        val nameInput = EditText(this).apply {
+            hint = "VD: Kiểm kho sáng - Kệ A"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setSingleLine(true)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4f); bottomMargin = dp(12f) }
+        }
+        val descLabel = TextView(this).apply {
+            text = "Mô tả (không bắt buộc)"
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colInk))
+        }
+        val descInput = EditText(this).apply {
+            hint = "Ghi chú ca kiểm, khu vực, lô hàng..."
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            minLines = 2
+            maxLines = 4
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4f); bottomMargin = dp(12f) }
+        }
+        val emailsLabel = TextView(this).apply {
+            text = "Email thành viên được xem (tùy chọn)"
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(colInk))
+        }
+        val emailsInput = EditText(this).apply {
+            hint = "email1@gmail.com, email2@gmail.com"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            setSingleLine(true)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4f) }
+        }
+        box.addView(nameLabel)
+        box.addView(nameInput)
+        box.addView(descLabel)
+        box.addView(descInput)
+        box.addView(emailsLabel)
+        box.addView(emailsInput)
+
+        AlertDialog.Builder(this)
+            .setTitle("Tạo phiên kiểm mới")
+            .setView(box)
+            .setNegativeButton("Hủy", null)
+            .setPositiveButton("Tạo phiên") { _, _ ->
+                val cleanName = nameInput.text.toString().trim()
+                val cleanDesc = descInput.text.toString().trim()
+                val rawEmails = emailsInput.text.toString().trim()
+                if (cleanName.isEmpty()) {
+                    Toast.makeText(this, "Vui lòng nhập tên phiên kiểm.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val queueSize = BarcodeQueueStore.loadExpandedQueue(this).size
+                Toast.makeText(this, "Đang tạo phiên kiểm...", Toast.LENGTH_SHORT).show()
+                FirebaseSyncClient.createCheckSession(
+                    context = this,
+                    name = cleanName,
+                    description = cleanDesc,
+                    totalSteps = queueSize,
+                    allowedEmailsRaw = rawEmails
+                ) { ok, msg ->
+                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                    if (ok) {
+                        sessionsFilterMode = "active"
+                        refreshCheckSessions(showLoadingState = false)
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun showSessionInviteQrDialog(session: FirebaseSyncClient.CheckSessionItem) {
+        if (QrAuthHelper.isInJoinedSession(this)) return
+        val ch = FirebaseSyncClient.getChannelId(this).trim()
+        if (!QrAuthHelper.isValidChannelId(ch)) return
+        val owner = QrAuthHelper.getAccountLabel(this).trim().ifBlank { session.createdByLabel }
+        val joinUri = Uri.Builder()
+            .scheme("qrbatch")
+            .authority("join")
+            .appendQueryParameter("c", ch)
+            .appendQueryParameter("sid", session.id)
+            .appendQueryParameter("s", session.name.take(60))
+            .appendQueryParameter("o", owner.take(60))
+            .build()
+            .toString()
+
+        val qrBmp = QrAuthHelper.generateQrBitmap(joinUri, dp(220f))
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20f), dp(16f), dp(20f), dp(10f))
+        }
+        if (qrBmp != null) {
+            val qrView = ImageView(this).apply {
+                setImageBitmap(qrBmp)
+                setBackgroundColor(Color.WHITE)
+                setPadding(dp(10f), dp(10f), dp(10f), dp(10f))
+                layoutParams = LinearLayout.LayoutParams(dp(220f), dp(220f))
+            }
+            container.addView(qrView)
+        }
+        container.addView(TextView(this).apply {
+            text = "Thành viên quét mã QR này sẽ chỉ thấy đúng phiên '\${session.name}' và không thể kết thúc phiên thay bạn."
+            textSize = 12.5f
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor(colInkMuted))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12f) }
+        })
+
+        AlertDialog.Builder(this)
+            .setTitle("QR mời tham gia phiên")
+            .setView(container)
+            .setPositiveButton("Đóng", null)
+            .show()
+    }
+
+    private fun confirmEndCheckSession(session: FirebaseSyncClient.CheckSessionItem) {
+        if (QrAuthHelper.isInJoinedSession(this)) {
+            Toast.makeText(this, "Chỉ người mở phiên mới có thể kết thúc phiên này.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Kết thúc phiên kiểm?")
+            .setMessage("Chuyển phiên '\${session.name}' sang trạng thái Đã kết thúc?")
+            .setNegativeButton("Hủy", null)
+            .setPositiveButton("Kết thúc") { _, _ ->
+                val queueSize = BarcodeQueueStore.loadExpandedQueue(this).size
+                val cursorNow = BarcodeQueueStore.getCursor(this)
+                val finalDone = maxOf(session.completedSteps, cursorNow)
+                val finalTotal = maxOf(session.totalSteps, queueSize)
+                FirebaseSyncClient.endCheckSession(this, session.id, finalDone, finalTotal) { ok, msg ->
+                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                    if (ok) {
+                        refreshCheckSessions(showLoadingState = false)
+                    }
+                }
+            }
+            .show()
+    }
+
+    // =========================================================================
     // FLOATING LAUNCH CTA & LIQUID GLASS FLOATING BOTTOM NAVIGATION DOCK
     // =========================================================================
     private fun buildFloatingLaunchCta(): LinearLayout {
@@ -6971,7 +8610,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = makeLiquidGlassCapsuleBg()
-            setPadding(dp(8f), dp(7f), dp(8f), dp(7f))
+            setPadding(dp(7f), dp(7f), dp(7f), dp(7f))
             elevation = dp(16f).toFloat()
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -6984,45 +8623,71 @@ class MainActivity : AppCompatActivity() {
 
         dockTabDashboardIcon = ImageView(this).apply {
             setImageResource(R.drawable.ic_dashboard)
-            layoutParams = LinearLayout.LayoutParams(dp(20f), dp(20f)).apply {
-                rightMargin = dp(7f)
+            layoutParams = LinearLayout.LayoutParams(dp(18f), dp(18f)).apply {
+                rightMargin = dp(5f)
             }
         }
         dockTabDashboardText = TextView(this).apply {
             text = "Điều khiển"
-            textSize = 13f
+            textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
         }
         dockTabDashboard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(18f), dp(10f), dp(18f), dp(10f))
+            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
             isClickable = true
             isFocusable = true
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.MATCH_PARENT
-            ).apply { rightMargin = dp(4f) }
+            ).apply { rightMargin = dp(3f) }
             addView(dockTabDashboardIcon)
             addView(dockTabDashboardText)
             setOnClickListener { switchMainTab(0) }
         }
 
+        dockTabSessionsIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_sessions)
+            layoutParams = LinearLayout.LayoutParams(dp(18f), dp(18f)).apply {
+                rightMargin = dp(5f)
+            }
+        }
+        dockTabSessionsText = TextView(this).apply {
+            text = "Phiên kiểm"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        dockTabSessions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.MATCH_PARENT
+            ).apply { rightMargin = dp(3f) }
+            addView(dockTabSessionsIcon)
+            addView(dockTabSessionsText)
+            setOnClickListener { switchMainTab(1) }
+        }
+
         dockTabQrIcon = ImageView(this).apply {
             setImageResource(R.drawable.ic_qr_scanner)
-            layoutParams = LinearLayout.LayoutParams(dp(20f), dp(20f)).apply {
-                rightMargin = dp(7f)
+            layoutParams = LinearLayout.LayoutParams(dp(18f), dp(18f)).apply {
+                rightMargin = dp(5f)
             }
         }
         dockTabQrText = TextView(this).apply {
             text = "Quét QR"
-            textSize = 13f
+            textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
         }
         dockTabQr = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(18f), dp(10f), dp(18f), dp(10f))
+            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
             isClickable = true
             isFocusable = true
             layoutParams = LinearLayout.LayoutParams(
@@ -7031,10 +8696,11 @@ class MainActivity : AppCompatActivity() {
             )
             addView(dockTabQrIcon)
             addView(dockTabQrText)
-            setOnClickListener { switchMainTab(1) }
+            setOnClickListener { switchMainTab(2) }
         }
 
         dock.addView(dockTabDashboard)
+        dock.addView(dockTabSessions)
         dock.addView(dockTabQr)
         return dock
     }
@@ -7085,33 +8751,41 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun switchMainTab(tabIndex: Int) {
-        activeTabIndex = if (tabIndex == 1) 1 else 0
+        activeTabIndex = tabIndex.coerceIn(0, 2)
         getSharedPreferences("qrbatch_ui_prefs", MODE_PRIVATE)
             .edit()
             .putInt("active_tab_idx", activeTabIndex)
             .apply()
 
         val isDashboard = activeTabIndex == 0
+        val isSessions = activeTabIndex == 1
+        val isQr = activeTabIndex == 2
+
         dashboardTabContainer.visibility = if (isDashboard) View.VISIBLE else View.GONE
-        qrAccountTabContainer.visibility = if (isDashboard) View.GONE else View.VISIBLE
+        sessionsTabContainer.visibility = if (isSessions) View.VISIBLE else View.GONE
+        qrAccountTabContainer.visibility = if (isQr) View.VISIBLE else View.GONE
         floatingLaunchBtn.visibility = if (isDashboard) View.VISIBLE else View.GONE
 
-        if (isDashboard) {
-            dockTabDashboard.background = makeLiquidGlassActivePill()
-            dockTabDashboardIcon.setColorFilter(Color.WHITE)
-            dockTabDashboardText.setTextColor(Color.WHITE)
+        val inactiveTint = Color.parseColor("#B8DBE1FF")
+        val tabs = listOf(
+            Triple(isDashboard, dockTabDashboard, Pair(dockTabDashboardIcon, dockTabDashboardText)),
+            Triple(isSessions, dockTabSessions, Pair(dockTabSessionsIcon, dockTabSessionsText)),
+            Triple(isQr, dockTabQr, Pair(dockTabQrIcon, dockTabQrText))
+        )
+        for ((active, container, iconText) in tabs) {
+            if (active) {
+                container.background = makeLiquidGlassActivePill()
+                iconText.first.setColorFilter(Color.WHITE)
+                iconText.second.setTextColor(Color.WHITE)
+            } else {
+                container.background = null
+                iconText.first.setColorFilter(inactiveTint)
+                iconText.second.setTextColor(inactiveTint)
+            }
+        }
 
-            dockTabQr.background = null
-            dockTabQrIcon.setColorFilter(Color.parseColor("#B8DBE1FF"))
-            dockTabQrText.setTextColor(Color.parseColor("#B8DBE1FF"))
-        } else {
-            dockTabDashboard.background = null
-            dockTabDashboardIcon.setColorFilter(Color.parseColor("#B8DBE1FF"))
-            dockTabDashboardText.setTextColor(Color.parseColor("#B8DBE1FF"))
-
-            dockTabQr.background = makeLiquidGlassActivePill()
-            dockTabQrIcon.setColorFilter(Color.WHITE)
-            dockTabQrText.setTextColor(Color.WHITE)
+        if (isSessions) {
+            refreshCheckSessions(showLoadingState = cachedCheckSessions.isEmpty())
         }
     }
 
@@ -7145,7 +8819,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleIncomingAuthIntent(incomingIntent: Intent?) {
         val rawUri = incomingIntent?.data?.toString()?.trim().orEmpty()
-        if (rawUri.isEmpty() || !rawUri.startsWith("qrbatch://pair")) return
+        if (rawUri.isEmpty()) return
+
+        if (rawUri.startsWith("qrbatch://join", ignoreCase = true)) {
+            val joinInfo = QrAuthHelper.parseSessionJoinPayload(rawUri) ?: return
+            handleJoinCheckSession(joinInfo)
+            incomingIntent?.data = null
+            return
+        }
+
+        if (!rawUri.startsWith("qrbatch://pair", ignoreCase = true)) return
 
         val parsed = QrAuthHelper.parseQrPayload(rawUri) ?: return
         QrAuthHelper.saveAccount(this, parsed)
@@ -7165,6 +8848,68 @@ class MainActivity : AppCompatActivity() {
         incomingIntent?.data = null
     }
 
+    private fun handleJoinCheckSession(info: QrAuthHelper.JoinedSessionData) {
+        val myMemberLabel = QrAuthHelper.getAccountLabel(this).trim().ifBlank { "Android" }
+        QrAuthHelper.enterJoinedSession(this, info)
+        channelInput.setText(info.channelId)
+        refreshQrAccountUi()
+        dismissWelcomeScreen()
+        updateAccessGates()
+        if (QrAuthHelper.isValidCheckSessionId(info.sessionId)) {
+            FirebaseSyncClient.appendMemberToSpecificSession(this, info.sessionId, myMemberLabel)
+        }
+
+        Toast.makeText(
+            this,
+            "Đang tham gia phiên kiểm: \${info.sessionName}...",
+            Toast.LENGTH_SHORT
+        ).show()
+
+        FirebaseSyncClient.fetchLatest(this, true) { res ->
+            if (res.success) {
+                if (res.changed) {
+                    applyConfigToInputs()
+                }
+                FirebaseSyncClient.fetchCheckProgress(this) { remote ->
+                    val queueSize = BarcodeQueueStore.loadExpandedQueue(this).size
+                    if (remote != null && queueSize > 0) {
+                        val clamped = remote.cursorIndex.coerceIn(0, queueSize)
+                        BarcodeQueueStore.setCursor(this, clamped)
+                    }
+                    refreshBarcodeImeUi()
+                    refreshQrAccountUi()
+                    if (activeTabIndex == 1) {
+                        refreshCheckSessions(showLoadingState = false)
+                    }
+                    val cursorNow = BarcodeQueueStore.getCursor(this)
+                    val progressMsg = if (queueSize > 0) " · Tiến độ \$cursorNow/\$queueSize" else ""
+                    Toast.makeText(
+                        this,
+                        "Đã tham gia phiên: \${info.sessionName}\$progressMsg",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } else {
+                refreshBarcodeImeUi()
+                refreshQrAccountUi()
+                Toast.makeText(this, res.message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun leaveJoinedSessionAndSync() {
+        val stayedLoggedIn = QrAuthHelper.leaveJoinedSession(this)
+        channelInput.setText(FirebaseSyncClient.getChannelId(this))
+        refreshQrAccountUi()
+        updateAccessGates()
+        if (stayedLoggedIn) {
+            Toast.makeText(this, "Đã rời phiên chung và quay về tài khoản cá nhân.", Toast.LENGTH_SHORT).show()
+            triggerFirebaseSync(forceApply = true, showToast = false)
+        } else {
+            Toast.makeText(this, "Đã rời phiên kiểm.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun launchGoogleSignIn() {
         try {
             val authUrl = QrAuthHelper.buildGoogleAuthUrl()
@@ -7175,11 +8920,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun launchQrLoginScanner() {
+    private fun launchQrLoginScanner(promptText: String = "Đưa mã QR phiên kiểm hoặc QR Web vào khung vuông") {
         val options = ScanOptions().apply {
             setCaptureActivity(QrScanActivity::class.java)
             setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-            setPrompt("Đưa mã QR Web vào khung hình vuông")
+            setPrompt(promptText)
             setBeepEnabled(true)
             setOrientationLocked(true)
         }
@@ -7511,7 +9256,8 @@ class MainActivity : AppCompatActivity() {
                             channelId = res.channelId,
                             apkRepo = res.apkRepo,
                             accountLabel = res.email.ifBlank { emailVal },
-                            provider = "password"
+                            provider = "password",
+                            ownerSecret = res.ownerSecret
                         )
                     )
                     channelInput.setText(res.channelId)
@@ -7562,9 +9308,38 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 dp(48f)
-            )
+            ).apply { bottomMargin = dp(10f) }
         }
         card.addView(googleBtn)
+
+        val scanJoinBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = makeRoundedBg(colEmeraldBg, 12f, colEmeraldBorder, 1f)
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(48f)
+            )
+            setOnClickListener {
+                launchQrLoginScanner("Quét mã QR tham gia phiên kiểm hoặc ghép nối")
+            }
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_qr_scanner)
+                setColorFilter(Color.parseColor(colEmeraldText))
+                layoutParams = LinearLayout.LayoutParams(dp(18f), dp(18f)).apply {
+                    rightMargin = dp(8f)
+                }
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Quét QR tham gia phiên kiểm"
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor(colEmeraldText))
+            })
+        }
+        card.addView(scanJoinBtn)
 
         col.addView(card)
 
@@ -7844,21 +9619,42 @@ class MainActivity : AppCompatActivity() {
         val label = QrAuthHelper.getAccountLabel(this)
         val provider = QrAuthHelper.getAuthProvider(this)
         val ch = FirebaseSyncClient.getChannelId(this)
+        val inJoinedSession = QrAuthHelper.isInJoinedSession(this)
 
         channelCodePreview.text = ch.ifBlank { "Chưa có mã kênh" }
+
+        if (inJoinedSession) {
+            val sessionName = QrAuthHelper.getJoinedSessionName(this)
+            val ownerName = QrAuthHelper.getJoinedSessionOwner(this)
+            val queueSize = BarcodeQueueStore.loadExpandedQueue(this).size
+            val cursorNow = BarcodeQueueStore.getCursor(this).coerceIn(0, queueSize)
+            joinedSessionBanner.visibility = View.VISIBLE
+            joinedSessionTitleText.text = "Phiên chung: \$sessionName"
+            val ownerPart = if (ownerName.isNotBlank()) "Chủ phiên: \$ownerName" else "Đã kết nối phiên kiểm"
+            val progressPart = if (queueSize > 0) " · Tiến độ \$cursorNow/\$queueSize" else ""
+            joinedSessionSubText.text = "\$ownerPart\$progressPart"
+        } else {
+            joinedSessionBanner.visibility = View.GONE
+        }
 
         if (loggedIn && label.isNotBlank()) {
             profileAvatarInitial.text = label.trim().take(1).uppercase()
             profileAccountName.text = label
-            profileProviderSubtitle.text = when (provider) {
-                "google" -> "Đăng nhập bằng Google"
-                "password" -> "Đăng nhập bằng Email & Mật khẩu"
-                else -> "Tài khoản QRBatch"
+            profileProviderSubtitle.text = if (inJoinedSession) {
+                "Đang tham gia phiên: \${QrAuthHelper.getJoinedSessionName(this)}"
+            } else {
+                when (provider) {
+                    "google" -> "Đăng nhập bằng Google"
+                    "password" -> "Đăng nhập bằng Email & Mật khẩu"
+                    else -> "Tài khoản QRBatch"
+                }
             }
-            profileSyncBadge.text = "Đang đồng bộ"
+            profileSyncBadge.text = if (inJoinedSession) "Phiên chung" else "Đang đồng bộ"
             profileSyncBadge.setTextColor(Color.parseColor(colEmeraldText))
             profileSyncBadge.background = makeRoundedBg(colEmeraldBg, 99f)
-            if (dashSyncAccountText.text.startsWith("Đang chờ")) {
+            if (inJoinedSession) {
+                dashSyncAccountText.text = "Phiên chung · \${QrAuthHelper.getJoinedSessionName(this)}"
+            } else if (dashSyncAccountText.text.startsWith("Đang chờ") || dashSyncAccountText.text.startsWith("Phiên chung")) {
                 dashSyncAccountText.text = "Đã đồng bộ · \$label"
             }
         } else {
@@ -8646,7 +10442,20 @@ class MainActivity : AppCompatActivity() {
                 if (res.changed) {
                     applyConfigToInputs()
                 }
-                refreshBarcodeImeUi()
+                if (forceApply) {
+                    FirebaseSyncClient.fetchCheckProgress(this) { remote ->
+                        val queueSize = BarcodeQueueStore.loadExpandedQueue(this).size
+                        if (remote != null && queueSize > 0) {
+                            val clamped = remote.cursorIndex.coerceIn(0, queueSize)
+                            BarcodeQueueStore.setCursor(this, clamped)
+                        }
+                        refreshBarcodeImeUi()
+                        refreshQrAccountUi()
+                    }
+                } else {
+                    refreshBarcodeImeUi()
+                    refreshQrAccountUi()
+                }
                 val prodInfo = if (res.productCount > 0) " · \${res.productCount} mã SP" else ""
                 firebaseStatusText.text = "\${res.message}\$prodInfo"
                 firebaseStatusText.setTextColor(Color.parseColor(colEmeraldText))
@@ -8654,7 +10463,11 @@ class MainActivity : AppCompatActivity() {
                 if (res.syncedAtLabel.isNotBlank()) {
                     lastSyncTimeLabel.text = res.syncedAtLabel
                 }
-                dashSyncAccountText.text = "Đã đồng bộ · \$label"
+                dashSyncAccountText.text = if (QrAuthHelper.isInJoinedSession(this)) {
+                    "Phiên chung · \${QrAuthHelper.getJoinedSessionName(this)}"
+                } else {
+                    "Đã đồng bộ · \$label"
+                }
                 dashSyncAccountText.setTextColor(Color.parseColor(colEmeraldText))
                 dashSyncPill.background = makeRoundedBg(colEmeraldBg, 99f)
                 dashStatusDot.background = GradientDrawable().apply {
@@ -9492,6 +11305,11 @@ jobs:
       path: 'app/src/main/res/drawable/ic_dashboard.xml',
       label: 'ic_dashboard.xml',
       content: icDashboardXml,
+    },
+    {
+      path: 'app/src/main/res/drawable/ic_sessions.xml',
+      label: 'ic_sessions.xml',
+      content: icSessionsXml,
     },
     {
       path: 'app/src/main/res/drawable/ic_qr_scanner.xml',

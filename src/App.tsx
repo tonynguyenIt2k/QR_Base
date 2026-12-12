@@ -10,6 +10,7 @@ import {
 import {
   AlertCircle,
   BookOpen,
+  ClipboardList,
   Cloud,
   Moon,
   Printer,
@@ -45,27 +46,39 @@ import {
   CHANNEL_OWNER_MISMATCH_CODE,
   QR_SESSION_INVALID_CODE,
   acceptSessionMembership,
+  addMemberToCheckSession,
   computeQueueSignature,
+  createCheckSession,
+  deleteCheckSession,
   deleteSyncChannel,
+  endCheckSession,
   fetchSyncChannelOnce,
   fetchUserWorkspaceAuthoritative,
+  generateOwnerSecret,
   generateSyncChannelId,
+  inviteSessionMember,
   isValidChannelIdFormat,
+  isValidOwnerSecretFormat,
   publishCheckProgress,
   publishLiveRunSignal,
   publishSyncChannel,
+  removeMemberFromCheckSession,
   removeSessionMember,
   saveUserWorkspace,
   subscribeCheckProgress,
+  subscribeInvitedCheckSessions,
   subscribeLiveRunSignal,
+  subscribeOwnedCheckSessions,
   subscribeOwnedSessionMembers,
   subscribeSharedSessionsForEmail,
   subscribeSyncChannel,
   subscribeUserWorkspace,
+  syncSessionRegistry,
   updateSyncChannelAsEditor,
   updateSyncChannelViaQrSession,
   type CheckProgressSnapshot,
   type CheckProgressStatus,
+  type CheckSessionRecord,
   type LiveRunSignal,
   type SessionMembership,
   type SyncChannelSnapshot,
@@ -78,10 +91,14 @@ import {
 } from './utils/githubRelease';
 import { tryAutoPushLatestApk } from './utils/githubPush';
 import { buildQrPayload, getTotalTicksForItem, playStepBeep } from './utils/qr';
-import type { QrLinkedSession } from './utils/qrAuth';
+import { buildSessionJoinQrUri, type QrLinkedSession } from './utils/qrAuth';
 import { AccountSyncView } from './components/AccountSyncView';
 import { AuthModal } from './components/AuthModal';
 import { AutoClickView, type CloudSyncStatus } from './components/AutoClickView';
+import {
+  CheckSessionsView,
+  type VisibleCheckSession,
+} from './components/CheckSessionsView';
 import { ExcelMappingModal } from './components/ExcelMappingModal';
 import { FullscreenRunner } from './components/FullscreenRunner';
 import { GuideView } from './components/GuideView';
@@ -118,6 +135,7 @@ function loadInitialTheme(): 'light' | 'dark' {
 interface StoredScopedWorkspace {
   syncChannelId: string;
   apkRepo: string;
+  ownerSecret?: string;
   items: ProductItem[];
   runnerConfig: RunnerConfig;
   autoClickProfile: AutoClickProfile;
@@ -139,6 +157,11 @@ function readScopedWorkspace(key: string): StoredScopedWorkspace | null {
       typeof parsed.apkRepo === 'string' && normalizeGithubRepo(parsed.apkRepo)
         ? normalizeGithubRepo(parsed.apkRepo)
         : DEFAULT_APK_GITHUB_REPO;
+    const ownerSecret =
+      typeof parsed.ownerSecret === 'string' &&
+      isValidOwnerSecretFormat(parsed.ownerSecret.trim())
+        ? parsed.ownerSecret.trim()
+        : undefined;
     const items = Array.isArray(parsed.items)
       ? (parsed.items as ProductItem[])
       : [];
@@ -157,6 +180,7 @@ function readScopedWorkspace(key: string): StoredScopedWorkspace | null {
     return {
       syncChannelId,
       apkRepo,
+      ownerSecret,
       items,
       runnerConfig,
       autoClickProfile,
@@ -233,7 +257,7 @@ const DEFAULT_CONFIG: RunnerConfig = {
 function loadInitialGridRows(): GridRow[] {
   try {
     const raw = localStorage.getItem(STORAGE_ITEMS_KEY);
-    if (!raw) return productsToGridRows(DEFAULT_SAMPLE_ITEMS);
+    if (!raw) return createBlankGridRows(MIN_SPREADSHEET_ROWS);
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
       if (parsed.length === 0) {
@@ -242,9 +266,9 @@ function loadInitialGridRows(): GridRow[] {
       return productsToGridRows(parsed as ProductItem[]);
     }
   } catch {
-    // Fallback to default sample with trailing blank rows
+    // Fallback to clean blank spreadsheet rows
   }
-  return productsToGridRows(DEFAULT_SAMPLE_ITEMS);
+  return createBlankGridRows(MIN_SPREADSHEET_ROWS);
 }
 
 function loadInitialConfig(): RunnerConfig {
@@ -401,6 +425,7 @@ export default function App() {
   const [syncChannelId, setSyncChannelId] = useState<string>(
     loadInitialSyncChannelId
   );
+  const [ownerSecret, setOwnerSecret] = useState<string>('');
   const [apkRepo, setApkRepo] = useState<string>(loadInitialApkRepo);
   const [detectedRelease, setDetectedRelease] = useState<ApkReleaseInfo | null>(
     null
@@ -456,6 +481,11 @@ export default function App() {
     useState<SessionMembership | null>(null);
   const [liveCheckProgress, setLiveCheckProgress] =
     useState<CheckProgressSnapshot | null>(null);
+  const [ownCheckSessions, setOwnCheckSessions] = useState<
+    CheckSessionRecord[]
+  >([]);
+  const [invitedCheckSessionsByChannel, setInvitedCheckSessionsByChannel] =
+    useState<Record<string, CheckSessionRecord[]>>({});
   const sharedEditTimerRef = useRef<number | null>(null);
   const lastSharedChannelSigRef = useRef<string>('');
   const lastLocalProgressPushMsRef = useRef<number>(0);
@@ -623,6 +653,7 @@ export default function App() {
     config,
     autoClickProfile,
     syncChannelId,
+    ownerSecret,
     apkRepo,
     overallStepTotal,
     detectedRelease,
@@ -634,6 +665,7 @@ export default function App() {
     config,
     autoClickProfile,
     syncChannelId,
+    ownerSecret,
     apkRepo,
     overallStepTotal,
     detectedRelease,
@@ -703,9 +735,18 @@ export default function App() {
         ) {
           return;
         }
+        const secretToSave = isValidOwnerSecretFormat(
+          latestStateRef.current.ownerSecret
+        )
+          ? latestStateRef.current.ownerSecret
+          : generateOwnerSecret();
+        if (secretToSave !== latestStateRef.current.ownerSecret) {
+          setOwnerSecret(secretToSave);
+        }
         await saveUserWorkspace(uid, {
           syncChannelId: channelToWrite,
           apkRepo: repoToSave,
+          ownerSecret: secretToSave,
           items: itemsToSave,
           runnerConfig: configToSave,
           autoClickProfile: profileToSave,
@@ -1047,8 +1088,15 @@ export default function App() {
         runnerConfig: workspace.runnerConfig,
         autoClickProfile: workspace.autoClickProfile,
       });
+      const resolvedOwnerSecret =
+        workspace.ownerSecret && isValidOwnerSecretFormat(workspace.ownerSecret)
+          ? workspace.ownerSecret
+          : isValidOwnerSecretFormat(latestStateRef.current.ownerSecret)
+            ? latestStateRef.current.ownerSecret
+            : generateOwnerSecret();
       lastSyncedSignatureRef.current = sig;
       setSyncChannelId(workspace.syncChannelId);
+      setOwnerSecret(resolvedOwnerSecret);
       setApkRepo(resolvedRepo);
       setGridRows(
         workspace.items.length > 0
@@ -1066,6 +1114,7 @@ export default function App() {
       writeScopedWorkspace(`${STORAGE_ACCOUNT_WORKSPACE_PREFIX}${uid}`, {
         syncChannelId: workspace.syncChannelId,
         apkRepo: resolvedRepo,
+        ownerSecret: resolvedOwnerSecret,
         items: workspace.items,
         runnerConfig: workspace.runnerConfig,
         autoClickProfile: workspace.autoClickProfile,
@@ -1098,21 +1147,20 @@ export default function App() {
           lastSyncedSignatureRef.current = '';
           lastPublishedReleaseRef.current = '';
           setLastSyncedAt(null);
-          if (prevUid !== null) {
-            // Direct account switch (uidA -> uidB): clear uidA data immediately so it can never bleed into uidB
-            setActiveSharedSession(null);
-            setOwnedMembers([]);
-            setSharedSessions([]);
-            setLiveCheckProgress(null);
-            setIsPlaying(false);
-            setActiveIndex(0);
-            setTickIndex(0);
-            setPreviousGridRows(null);
-            setGridRows(createBlankGridRows(MIN_SPREADSHEET_ROWS));
-            setConfig(DEFAULT_CONFIG);
-            setAutoClickProfile(DEFAULT_AUTOCLICK_PROFILE);
-            setApkRepo(DEFAULT_APK_GITHUB_REPO);
-          }
+          // Always clear previous/guest state immediately on any sign-in or account switch
+          // so stale or guest items can NEVER bleed into the newly signed-in account.
+          setActiveSharedSession(null);
+          setOwnedMembers([]);
+          setSharedSessions([]);
+          setLiveCheckProgress(null);
+          setIsPlaying(false);
+          setActiveIndex(0);
+          setTickIndex(0);
+          setPreviousGridRows(null);
+          setGridRows(createBlankGridRows(MIN_SPREADSHEET_ROWS));
+          setConfig(DEFAULT_CONFIG);
+          setAutoClickProfile(DEFAULT_AUTOCLICK_PROFILE);
+          setApkRepo(DEFAULT_APK_GITHUB_REPO);
         }
         setQrSession(null);
       } else {
@@ -1377,6 +1425,14 @@ export default function App() {
             // Non-fatal channel pre-check error
           }
 
+          if (!effectiveWorkspace.ownerSecret) {
+            effectiveWorkspace = {
+              ...effectiveWorkspace,
+              ownerSecret: generateOwnerSecret(),
+            };
+            needsWorkspaceBackfill = true;
+          }
+
           applyAccountWorkspaceToState(uid, effectiveWorkspace, true);
           if (effectiveWorkspace.updatedAtMs) {
             setLastSyncedAt(effectiveWorkspace.updatedAtMs);
@@ -1395,22 +1451,32 @@ export default function App() {
 
           attachChannelListener(effectiveWorkspace.syncChannelId);
         } else {
-          // Brand-new account (confirmed on server): initialize cleanly with its own fresh channel ID
+          // Brand-new account (confirmed on server): ALWAYS start with a fresh empty workspace
+          // (never copy guest/sample or previous-account items from browser state!)
           const freshChannelId = generateSyncChannelId();
-          const initialItems = localAccountCache
-            ? localAccountCache.items
-            : latestStateRef.current.validItems;
+          const initialItems = localAccountCache ? localAccountCache.items : [];
           const initialConfig = localAccountCache
             ? localAccountCache.runnerConfig
-            : latestStateRef.current.config;
+            : DEFAULT_CONFIG;
           const initialProfile = localAccountCache
             ? localAccountCache.autoClickProfile
-            : latestStateRef.current.autoClickProfile;
+            : DEFAULT_AUTOCLICK_PROFILE;
           const initialRepo = localAccountCache
             ? localAccountCache.apkRepo
-            : latestStateRef.current.apkRepo;
+            : DEFAULT_APK_GITHUB_REPO;
 
-          setSyncChannelId(freshChannelId);
+          applyAccountWorkspaceToState(
+            uid,
+            {
+              syncChannelId: freshChannelId,
+              apkRepo: initialRepo,
+              items: initialItems,
+              runnerConfig: initialConfig,
+              autoClickProfile: initialProfile,
+              updatedAtMs: Date.now(),
+            },
+            true
+          );
           setHydratedUid(uid);
           await pushWorkspaceToFirebase(uid, freshChannelId, {
             items: initialItems,
@@ -2354,6 +2420,232 @@ export default function App() {
     return () => unsub();
   }, [authReady, activeLiveChannelId, jumpToGlobalStep]);
 
+  // Subscribe to ONLY the signed-in opener's own check sessions (/syncChannels/{ownChannelId}/sessions)
+  useEffect(() => {
+    if (!authReady || !authUser || !syncChannelId || !cloudHydrated) {
+      setOwnCheckSessions([]);
+      return;
+    }
+    const unsub = subscribeOwnedCheckSessions(
+      syncChannelId,
+      (list) => setOwnCheckSessions(list),
+      () => {
+        // Non-fatal sessions listener error
+      }
+    );
+    return () => unsub();
+  }, [authReady, authUser, syncChannelId, cloudHydrated]);
+
+  // Keep private /sessionRegistries/{ownerSecret} synced so opener's paired Android/iOS app lists only their own sessions
+  useEffect(() => {
+    if (
+      !authUser ||
+      !cloudHydrated ||
+      !syncChannelId ||
+      !isValidOwnerSecretFormat(ownerSecret)
+    ) {
+      return;
+    }
+    const ids = ownCheckSessions.map((s) => s.id);
+    void syncSessionRegistry(ownerSecret, syncChannelId, ids);
+  }, [authUser, cloudHydrated, syncChannelId, ownerSecret, ownCheckSessions]);
+
+  // Subscribe ONLY to check sessions in shared channels where this account's email was explicitly added
+  const sharedChannelIdsKey = useMemo(() => {
+    const ids = Array.from(
+      new Set(
+        sharedSessions
+          .map((m) => m.channelId)
+          .filter((id) => id && id !== syncChannelId)
+      )
+    ).sort();
+    return ids.join(',');
+  }, [sharedSessions, syncChannelId]);
+
+  useEffect(() => {
+    const myEmail = authUser?.email?.trim().toLowerCase() ?? '';
+    if (!authReady || !authUser || !myEmail || !sharedChannelIdsKey) {
+      setInvitedCheckSessionsByChannel({});
+      return;
+    }
+    const channelIds = sharedChannelIdsKey.split(',').filter(Boolean);
+    const unsubs = channelIds.map((chId) =>
+      subscribeInvitedCheckSessions(
+        chId,
+        myEmail,
+        (list) => {
+          setInvitedCheckSessionsByChannel((prev) => ({
+            ...prev,
+            [chId]: list,
+          }));
+        },
+        () => {
+          // Non-fatal invited sessions listener error
+        }
+      )
+    );
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [authReady, authUser, sharedChannelIdsKey]);
+
+  const visibleCheckSessions = useMemo<VisibleCheckSession[]>(() => {
+    const map = new Map<string, VisibleCheckSession>();
+    for (const s of ownCheckSessions) {
+      map.set(`${s.channelId}:${s.id}`, { ...s, isOwner: true });
+    }
+    for (const list of Object.values(invitedCheckSessionsByChannel)) {
+      for (const s of list) {
+        const key = `${s.channelId}:${s.id}`;
+        if (!map.has(key)) {
+          map.set(key, { ...s, isOwner: false });
+        }
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.status !== b.status) {
+        return a.status === 'active' ? -1 : 1;
+      }
+      return b.updatedAtMs - a.updatedAtMs;
+    });
+  }, [ownCheckSessions, invitedCheckSessionsByChannel]);
+
+  const activeCheckSessionsCount = useMemo(
+    () => visibleCheckSessions.filter((s) => s.status === 'active').length,
+    [visibleCheckSessions]
+  );
+
+  const ensureChannelMembershipForEmail = useCallback(
+    async (memberEmail: string, sessionName: string) => {
+      if (!authUser || !syncChannelId) return;
+      const normalized = memberEmail.trim().toLowerCase();
+      if (!normalized || !normalized.includes('@')) return;
+      const myEmail = authUser.email?.trim().toLowerCase() ?? '';
+      if (myEmail && normalized === myEmail) return;
+      const alreadyInvited = ownedMembers.some(
+        (m) => m.memberEmail.trim().toLowerCase() === normalized
+      );
+      if (alreadyInvited) return;
+      try {
+        await inviteSessionMember({
+          channelId: syncChannelId,
+          ownerId: authUser.uid,
+          ownerEmail: myEmail,
+          ownerName:
+            authUser.displayName || myEmail.split('@')[0] || 'Chủ phiên',
+          sessionName,
+          memberEmail: normalized,
+          role: 'member',
+        });
+      } catch {
+        // Non-blocking: membership might already exist
+      }
+    },
+    [authUser, syncChannelId, ownedMembers]
+  );
+
+  const handleCreateCheckSession = useCallback(
+    async (name: string, description: string, allowedEmails: string[]) => {
+      if (!authUser || !syncChannelId) {
+        throw new Error('Vui lòng đăng nhập tài khoản để tạo phiên kiểm.');
+      }
+      const creatorLabel = (
+        authUser.displayName ||
+        authUser.email?.split('@')[0] ||
+        'Chủ phiên'
+      ).trim();
+      const myEmail = authUser.email?.trim().toLowerCase() ?? '';
+      const cleanEmails = Array.from(
+        new Set(
+          allowedEmails
+            .map((e) => e.trim().toLowerCase())
+            .filter((e) => e.includes('@') && e !== myEmail)
+        )
+      );
+      const memberLabels = cleanEmails.map((email) => {
+        const matched = ownedMembers.find(
+          (m) => m.memberEmail.trim().toLowerCase() === email
+        );
+        return (matched?.memberName || email.split('@')[0] || email).trim();
+      });
+      await createCheckSession(syncChannelId, {
+        name,
+        description,
+        createdByLabel: creatorLabel,
+        createdBySource: 'web',
+        totalSteps: overallStepTotal,
+        members: [creatorLabel, ...memberLabels],
+        allowedEmails: cleanEmails,
+        ownerId: authUser.uid,
+        ownerSecret,
+      });
+      for (const email of cleanEmails) {
+        void ensureChannelMembershipForEmail(email, name);
+      }
+    },
+    [
+      authUser,
+      syncChannelId,
+      ownerSecret,
+      ownedMembers,
+      overallStepTotal,
+      ensureChannelMembershipForEmail,
+    ]
+  );
+
+  const handleAddMemberToCheckSession = useCallback(
+    async (session: VisibleCheckSession, email: string) => {
+      if (!session.isOwner || !authUser) return;
+      const normalized = email.trim().toLowerCase();
+      const myEmail = authUser.email?.trim().toLowerCase() ?? '';
+      if (myEmail && normalized === myEmail) {
+        throw new Error('Bạn đã là người mở phiên kiểm này.');
+      }
+      const matched = ownedMembers.find(
+        (m) => m.memberEmail.trim().toLowerCase() === normalized
+      );
+      await addMemberToCheckSession(session.channelId, session, {
+        email: normalized,
+        label: matched?.memberName || normalized.split('@')[0],
+      });
+      await ensureChannelMembershipForEmail(normalized, session.name);
+    },
+    [authUser, ownedMembers, ensureChannelMembershipForEmail]
+  );
+
+  const handleRemoveMemberFromCheckSession = useCallback(
+    async (session: VisibleCheckSession, email: string) => {
+      if (!session.isOwner || !authUser) return;
+      await removeMemberFromCheckSession(session.channelId, session, email);
+    },
+    [authUser]
+  );
+
+  const handleEndCheckSession = useCallback(
+    async (session: VisibleCheckSession) => {
+      if (!session.isOwner) return;
+      const doneSteps = Math.max(
+        session.completedSteps,
+        liveCheckProgress?.cursorIndex ?? 0
+      );
+      const total = Math.max(session.totalSteps, overallStepTotal);
+      await endCheckSession(session.channelId, session.id, {
+        completedSteps: doneSteps,
+        totalSteps: total,
+        ownerSecret,
+      });
+    },
+    [liveCheckProgress?.cursorIndex, overallStepTotal, ownerSecret]
+  );
+
+  const handleDeleteCheckSession = useCallback(
+    async (session: VisibleCheckSession) => {
+      if (!session.isOwner) return;
+      await deleteCheckSession(session.channelId, session.id);
+    },
+    []
+  );
+
   const handleResumeFromProgress = useCallback(() => {
     if (!liveCheckProgress || overallStepTotal <= 0) return;
     const targetStep = Math.min(
@@ -2896,6 +3188,7 @@ export default function App() {
         cloudSyncStatus={cloudSyncStatus}
         cloudSyncError={cloudSyncError}
         syncChannelId={syncChannelId}
+        ownerSecret={ownerSecret}
         apkRepo={apkRepo}
         onSignInGoogle={handleSignInGoogle}
         onSignOutGoogle={handleSignOutGoogle}
@@ -2975,6 +3268,25 @@ export default function App() {
               }`}
             >
               Trình chạy QR
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsPlaying(false);
+                setActiveView('sessions');
+              }}
+              className={`h-full flex items-center gap-1.5 border-b-2 text-[13.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeView === 'sessions'
+                  ? 'border-[#004ac6] text-[#004ac6] dark:border-[#60a5fa] dark:text-[#60a5fa] font-semibold'
+                  : 'border-transparent text-[#434655] dark:text-[#b6c2d9] font-medium hover:text-[#131b2e] dark:hover:text-[#f1f5f9]'
+              }`}
+            >
+              <span>Phiên kiểm</span>
+              {activeCheckSessionsCount > 0 && (
+                <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-500 text-white text-[10px] font-bold leading-none">
+                  {activeCheckSessionsCount}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -3313,11 +3625,70 @@ export default function App() {
                     onOpenFullscreen={() => setIsFullscreen(true)}
                     liveProgress={liveCheckProgress}
                     onResumeFromProgress={handleResumeFromProgress}
+                    sessionJoinQrUri={
+                      effectiveSyncChannelId
+                        ? buildSessionJoinQrUri({
+                            channelId: effectiveSyncChannelId,
+                            sessionName:
+                              activeSharedSession?.sessionName || 'Phiên kiểm chung',
+                            ownerName:
+                              activeSharedSession?.ownerName ||
+                              authUser?.displayName ||
+                              authUser?.email ||
+                              qrSession?.accountLabel ||
+                              'Chủ phiên',
+                            apkRepo,
+                          })
+                        : undefined
+                    }
+                    sessionJoinTitle={
+                      activeSharedSession?.sessionName || 'Phiên kiểm hiện tại'
+                    }
                   />
                 </div>
               )}
             </div>
           </div>
+        )}
+
+        {activeView === 'sessions' && (
+          <CheckSessionsView
+            ownChannelId={syncChannelId}
+            sessions={visibleCheckSessions}
+            ownedMembers={ownedMembers}
+            ownerLabel={
+              authUser?.displayName ||
+              authUser?.email?.split('@')[0] ||
+              qrSession?.accountLabel ||
+              'Chủ phiên'
+            }
+            canCreateSessions={Boolean(authUser && syncChannelId)}
+            totalSteps={overallStepTotal}
+            completedSteps={liveCheckProgress?.cursorIndex ?? 0}
+            isSignedIn={Boolean(authUser)}
+            onCreateSession={handleCreateCheckSession}
+            onAddMemberToSession={handleAddMemberToCheckSession}
+            onRemoveMemberFromSession={handleRemoveMemberFromCheckSession}
+            onEndSession={handleEndCheckSession}
+            onDeleteSession={handleDeleteCheckSession}
+            onOpenRunner={(session) => {
+              if (!session.isOwner) {
+                const matched = sharedSessions.find(
+                  (m) => m.channelId === session.channelId
+                );
+                if (
+                  matched &&
+                  activeSharedSession?.channelId !== session.channelId
+                ) {
+                  void handleJoinSharedSession(matched);
+                }
+              } else if (activeSharedSession) {
+                handleSwitchToOwnSession();
+              }
+              setActiveView('runner');
+            }}
+            onOpenAccountMembers={() => setActiveView('account')}
+          />
         )}
 
         {activeView === 'print' && (
@@ -3392,10 +3763,11 @@ export default function App() {
         aria-label="Điều hướng di động"
         className="no-print md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#111827]/95 backdrop-blur-md border-t border-[#c3c6d7] dark:border-[#2a364f] pb-safe"
       >
-        <div className="grid grid-cols-5 h-14">
+        <div className="grid grid-cols-6 h-14">
           {(
             [
               { id: 'runner', label: 'Chạy QR', icon: QrCode },
+              { id: 'sessions', label: 'Phiên kiểm', icon: ClipboardList },
               { id: 'print', label: 'In lưới', icon: Printer },
               { id: 'autoclick', label: 'Auto Click', icon: Smartphone },
               { id: 'account', label: 'Tài khoản', icon: Cloud },
@@ -3427,8 +3799,15 @@ export default function App() {
                     className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[#004ac6] dark:bg-[#60a5fa]"
                   />
                 )}
-                <Icon className="w-[19px] h-[19px] shrink-0" />
-                <span className="text-[10px] font-semibold tracking-tight leading-none whitespace-nowrap">
+                <span className="relative inline-flex">
+                  <Icon className="w-[18px] h-[18px] shrink-0" />
+                  {tab.id === 'sessions' && activeCheckSessionsCount > 0 && (
+                    <span className="absolute -top-1 -right-2 min-w-[14px] h-[14px] px-0.5 rounded-full bg-emerald-500 text-white text-[9px] font-bold flex items-center justify-center leading-none">
+                      {activeCheckSessionsCount}
+                    </span>
+                  )}
+                </span>
+                <span className="text-[9.5px] font-semibold tracking-tight leading-none whitespace-nowrap">
                   {tab.label}
                 </span>
               </button>

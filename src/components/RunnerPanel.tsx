@@ -1,8 +1,12 @@
+import { useState } from 'react';
 import {
+  Check,
+  Copy,
   Download,
   Maximize2,
   Pause,
   Play,
+  QrCode,
   Repeat,
   RotateCcw,
   SkipBack,
@@ -11,6 +15,7 @@ import {
   StepForward,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import type {
   ErrorCorrectionLevel,
@@ -19,6 +24,7 @@ import type {
   RunnerConfig,
 } from '../types';
 import type { CheckProgressSnapshot } from '../utils/firebaseSync';
+import { copyTextToClipboard } from '../utils/compat';
 import { downloadQrPng } from '../utils/qr';
 import { QrCanvas } from './QrCanvas';
 
@@ -43,6 +49,8 @@ interface RunnerPanelProps {
   onOpenFullscreen: () => void;
   liveProgress?: CheckProgressSnapshot | null;
   onResumeFromProgress?: () => void;
+  sessionJoinQrUri?: string;
+  sessionJoinTitle?: string;
 }
 
 const SPEED_PRESETS = [500, 1000, 1500, 2000, 3000];
@@ -75,7 +83,11 @@ export function RunnerPanel({
   onOpenFullscreen,
   liveProgress,
   onResumeFromProgress,
+  sessionJoinQrUri,
+  sessionJoinTitle,
 }: RunnerPanelProps) {
+  const [showJoinQrModal, setShowJoinQrModal] = useState(false);
+  const [copiedJoinLink, setCopiedJoinLink] = useState(false);
   const hasItems = items.length > 0 && activeItem !== null;
   const itemQty = activeItem ? Math.max(1, activeItem.quantity) : 1;
   const displayUnit = Math.min(currentUnit, itemQty);
@@ -85,6 +97,15 @@ export function RunnerPanel({
   const handleDownloadCurrent = () => {
     if (!activeItem) return;
     downloadQrPng(qrPayload, activeItem.code, config.errorCorrection);
+  };
+
+  const handleCopyJoinLink = async () => {
+    if (!sessionJoinQrUri) return;
+    const ok = await copyTextToClipboard(sessionJoinQrUri);
+    if (ok) {
+      setCopiedJoinLink(true);
+      window.setTimeout(() => setCopiedJoinLink(false), 2000);
+    }
   };
 
   return (
@@ -123,6 +144,17 @@ export function RunnerPanel({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {sessionJoinQrUri && (
+            <button
+              type="button"
+              onClick={() => setShowJoinQrModal(true)}
+              className="inline-flex items-center justify-center gap-1.5 h-9 sm:h-8 px-2.5 text-xs font-semibold text-[#003ea8] dark:text-[#93c5fd] bg-[#dbe1ff]/70 dark:bg-[#1e3258] hover:bg-[#dbe1ff] dark:hover:bg-[#274070] border border-[#004ac6]/25 dark:border-[#60a5fa]/30 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title="Hiện mã QR để điện thoại khác quét tham gia phiên kiểm này"
+            >
+              <QrCode className="w-3.5 h-3.5" />
+              <span>QR mời kiểm</span>
+            </button>
+          )}
           <button
             type="button"
             disabled={!hasItems}
@@ -147,6 +179,78 @@ export function RunnerPanel({
           </button>
         </div>
       </div>
+
+      {/* Session Join QR Modal */}
+      {showJoinQrModal && sessionJoinQrUri && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#131b2e]/55 backdrop-blur-xs"
+          onClick={() => setShowJoinQrModal(false)}
+        >
+          <div
+            className="w-full max-w-sm bg-white dark:bg-[#111827] rounded-2xl border border-[#c3c6d7] dark:border-[#2a364f] shadow-xl p-5 space-y-4 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2 text-left">
+              <div>
+                <h3 className="font-display text-base font-bold text-[#131b2e] dark:text-[#f1f5f9]">
+                  Quét QR tham gia phiên kiểm
+                </h3>
+                <p className="text-xs text-[#434655] dark:text-[#b6c2d9] mt-0.5">
+                  {sessionJoinTitle || 'Phiên kiểm chung'} · Tiến độ {overallStepCurrent}/{overallStepTotal}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowJoinQrModal(false)}
+                className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-[#434655] dark:text-[#b6c2d9] hover:bg-[#f2f3ff] dark:hover:bg-[#172033] cursor-pointer"
+                aria-label="Đóng"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="inline-flex p-3.5 bg-white rounded-2xl border border-[#c3c6d7] shadow-xs mx-auto">
+              <QrCanvas
+                value={sessionJoinQrUri}
+                size={208}
+                errorCorrectionLevel="M"
+              />
+            </div>
+
+            <p className="text-xs leading-relaxed text-[#434655] dark:text-[#b6c2d9]">
+              Mở app <strong className="text-[#131b2e] dark:text-[#f1f5f9]">QRBatch</strong> trên Android hoặc iPhone → bấm{' '}
+              <strong className="text-[#004ac6] dark:text-[#60a5fa]">Quét QR tham gia phiên kiểm</strong> để nhận ngay danh sách mã và kiểm tiếp tại vị trí hiện tại.
+            </p>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleCopyJoinLink()}
+                className="flex-1 h-9 inline-flex items-center justify-center gap-1.5 px-3 text-xs font-semibold rounded-lg bg-[#f2f3ff] dark:bg-[#172033] border border-[#c3c6d7] dark:border-[#2a364f] text-[#131b2e] dark:text-[#f1f5f9] hover:bg-[#eaedff] dark:hover:bg-[#1f2a40] cursor-pointer"
+              >
+                {copiedJoinLink ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-[#006c49] dark:text-[#6ee7b7]" />
+                    <span>Đã chép liên kết</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Chép liên kết</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowJoinQrModal(false)}
+                className="h-9 px-4 text-xs font-semibold rounded-lg bg-[#2563eb] hover:bg-[#004ac6] text-white cursor-pointer"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Scrollable Body */}
       <div className="flex-1 overflow-y-auto table-scroll divide-y divide-[#c3c6d7]/80 dark:divide-[#2a364f]">
