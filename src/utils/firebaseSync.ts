@@ -202,7 +202,12 @@ export function sanitizeProductItems(items: ProductItem[]): ProductItem[] {
       const clean: ProductItem = {
         id: sanitizeSafeId(item.id || `item-${idx + 1}`, `item-${idx + 1}`, 64),
         code: item.code.trim().slice(0, 200),
-        quantity: clampInt(item.quantity, 1, 100000, 1),
+        quantity: clampInt(
+          typeof item.quantity === 'number' ? Math.abs(item.quantity) : item.quantity,
+          1,
+          100000,
+          1
+        ),
       };
       const trimmedName = item.name?.trim().slice(0, 200);
       if (trimmedName) {

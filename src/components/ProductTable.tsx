@@ -18,6 +18,7 @@ import {
   downloadSampleExcel,
   exportProductsToExcel,
   parseClipboardMatrix,
+  parsePositiveQuantity,
 } from '../utils/excel';
 
 export type CellField = 'code' | 'quantity';
@@ -176,6 +177,13 @@ export function ProductTable({
 
     const matrix = parseClipboardMatrix(text);
     if (!matrix) {
+      if (field === 'quantity') {
+        const parsed = parsePositiveQuantity(text);
+        if (parsed !== null) {
+          e.preventDefault();
+          onUpdateCell(rowIndex, 'quantity', String(parsed));
+        }
+      }
       return;
     }
 
@@ -422,8 +430,7 @@ export function ProductTable({
               const isActive = hasCode && validIdx === activeValidIndex;
               const isDone = hasCode && validIdx < activeValidIndex;
 
-              const parsedQty = Number.parseInt(row.quantity.trim(), 10);
-              const safeQty = !Number.isNaN(parsedQty) && parsedQty > 0 ? parsedQty : 1;
+              const safeQty = parsePositiveQuantity(row.quantity) ?? 1;
 
               const progressText = !hasCode
                 ? '—'

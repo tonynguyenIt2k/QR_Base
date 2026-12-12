@@ -40,6 +40,7 @@ import {
   isLikelyHeaderText,
   MIN_SPREADSHEET_ROWS,
   parseExcelFile,
+  parsePositiveQuantity,
   productsToGridRows,
 } from './utils/excel';
 import {
@@ -2982,9 +2983,12 @@ export default function App() {
                   : row.quantity,
             };
           }
+          const normalizedQty = value
+            .replace(/[\u2212\u2013\u2014-]/g, '')
+            .replace(/[^0-9]/g, '');
           return {
             ...row,
-            quantity: value,
+            quantity: normalizedQty,
           };
         });
         return ensureSpreadsheetRows(next);
@@ -3024,22 +3028,25 @@ export default function App() {
 
           if (startField === 'code') {
             const pastedCode = (cols[0] ?? '').trim();
-            const pastedQtyRaw = (cols[1] ?? '').replace(/,/g, '').trim();
-            const parsedQty = Number.parseInt(pastedQtyRaw, 10);
-            const hasValidQty = !Number.isNaN(parsedQty) && parsedQty > 0;
+            const parsedQty = parsePositiveQuantity(cols[1] ?? '');
 
             next[targetIdx] = {
               ...existing,
               code: pastedCode,
-              quantity: hasValidQty
-                ? String(parsedQty)
-                : pastedCode
-                  ? existing.quantity.trim() || '1'
-                  : existing.quantity,
+              quantity:
+                parsedQty !== null
+                  ? String(parsedQty)
+                  : pastedCode
+                    ? existing.quantity.trim() || '1'
+                    : existing.quantity,
             };
           } else {
-            // Pasting directly into Quantity column
-            const rawVal = (cols[0] ?? '').replace(/[^0-9]/g, '');
+            // Pasting directly into Quantity column (auto-converts -1 -> 1, -2 -> 2)
+            const parsedQty = parsePositiveQuantity(cols[0] ?? '');
+            const rawVal =
+              parsedQty !== null
+                ? String(parsedQty)
+                : (cols[0] ?? '').replace(/[^0-9]/g, '');
             next[targetIdx] = {
               ...existing,
               quantity: rawVal,

@@ -60,11 +60,48 @@ export function ensureSpreadsheetRows(
   return next;
 }
 
+/**
+ * Parses a quantity value and automatically strips any minus sign
+ * (e.g. "-1" -> 1, "-2" -> 2, "−5" -> 5, "-2.0" -> 2).
+ * Returns null if the input is empty, non-numeric, or zero.
+ */
+export function parsePositiveQuantity(raw: string | number): number | null {
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw)) return null;
+    const absInt = Math.trunc(Math.abs(raw));
+    return absInt > 0 ? Math.min(100000, absInt) : null;
+  }
+
+  const normalized = String(raw ?? '')
+    .replace(/[\u2212\u2013\u2014]/g, '-')
+    .replace(/,/g, '')
+    .replace(/\s+/g, '')
+    .trim();
+  if (!normalized) return null;
+
+  const unsigned = normalized.replace(/^-+/, '');
+  if (!unsigned) return null;
+
+  const asNumber = Number(unsigned);
+  if (Number.isFinite(asNumber)) {
+    const absInt = Math.trunc(Math.abs(asNumber));
+    return absInt > 0 ? Math.min(100000, absInt) : null;
+  }
+
+  const parsedInt = Number.parseInt(unsigned, 10);
+  if (!Number.isNaN(parsedInt)) {
+    const absInt = Math.abs(parsedInt);
+    return absInt > 0 ? Math.min(100000, absInt) : null;
+  }
+
+  return null;
+}
+
 export function productsToGridRows(items: ProductItem[]): GridRow[] {
   const mapped: GridRow[] = items.map((item) => ({
     id: item.id || createItemId(),
     code: item.code,
-    quantity: String(Math.max(1, item.quantity)),
+    quantity: String(parsePositiveQuantity(item.quantity) ?? 1),
     name: item.name,
   }));
   return ensureSpreadsheetRows(mapped);
@@ -75,8 +112,7 @@ export function gridRowsToProducts(rows: GridRow[]): ProductItem[] {
   for (const row of rows) {
     const code = row.code.trim();
     if (!code) continue;
-    const parsedQty = Number.parseInt(row.quantity.replace(/,/g, '').trim(), 10);
-    const quantity = !Number.isNaN(parsedQty) && parsedQty > 0 ? parsedQty : 1;
+    const quantity = parsePositiveQuantity(row.quantity) ?? 1;
     products.push({
       id: row.id,
       code,
@@ -271,8 +307,7 @@ export function guessColumnMapping(sheet: ParsedSheetData): ColumnMapping {
       for (let c = 0; c < colCount; c++) {
         if (c === codeCol || c === nameCol) continue;
         const numericHits = sampleRows.filter((r) => {
-          const val = (r[c] ?? '').replace(/,/g, '').trim();
-          return val !== '' && !Number.isNaN(Number(val)) && Number(val) > 0;
+          return parsePositiveQuantity(r[c] ?? '') !== null;
         }).length;
         if (numericHits > 0 && numericHits >= Math.ceil(sampleRows.length / 2)) {
           qtyCol = c;
@@ -319,9 +354,8 @@ export function extractProductsFromSheet(
 
     let quantity = 1;
     if (mapping.qtyCol >= 0) {
-      const rawQty = (row[mapping.qtyCol] ?? '').replace(/,/g, '').trim();
-      const parsed = Number.parseInt(rawQty, 10);
-      if (!Number.isNaN(parsed) && parsed > 0) {
+      const parsed = parsePositiveQuantity(row[mapping.qtyCol] ?? '');
+      if (parsed !== null) {
         quantity = parsed;
       }
     }
