@@ -626,11 +626,12 @@ service cloud.firestore {
       // Active & completed check sessions: visible ONLY to the opener and explicitly added members; endable ONLY by the opener
       match /sessions/{sessionId} {
         allow get: if isValidChannelId(channelId)
-          && existing().channelId == channelId
+          && isValidId(sessionId)
+          && (resource == null || existing().channelId == channelId)
           && (
             isChannelOwner(channelId)
-            || ('allowedEmails' in existing() && isAuthenticatedEmailInList(existing().allowedEmails))
             || isValidCheckSessionId(sessionId)
+            || (resource != null && 'allowedEmails' in existing() && isAuthenticatedEmailInList(existing().allowedEmails))
           );
 
         allow list: if isVerifiedUser()

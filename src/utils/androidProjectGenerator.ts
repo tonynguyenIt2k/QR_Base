@@ -4012,7 +4012,16 @@ object FirebaseSyncClient {
             val respText = (if (code in 200..299) conn.inputStream else conn.errorStream)
                 ?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
-                return Pair(emptyList(), "Lỗi tải phiên kiểm (HTTP \$code).")
+                val fallback = mutableListOf<CheckSessionItem>()
+                for (sid in sessionIds.take(50)) {
+                    val (single, _) = fetchSingleCheckSessionBlocking(channelId, sid)
+                    if (single != null) fallback.add(single)
+                }
+                fallback.sortWith(
+                    compareBy<CheckSessionItem> { if (it.status == "active") 0 else 1 }
+                        .thenByDescending { it.updatedAtIso.ifBlank { it.createdAtIso } }
+                )
+                return Pair(fallback, null)
             }
             val rows = JSONArray(respText)
             val parsed = mutableListOf<CheckSessionItem>()

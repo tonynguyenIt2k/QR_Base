@@ -245,6 +245,7 @@ targets:
 `;
 
   const barcodeSharedStoreSwift = `import Foundation
+import Security
 
 struct ProductBarcodeItem: Codable, Equatable {
     let code: String
@@ -274,6 +275,33 @@ struct SessionJoinPayload: Equatable {
     let sessionName: String
     let ownerName: String
     let githubRepo: String
+}
+
+private struct SharedBridgeSnapshot: Codable {
+    var updatedAt: Double
+    var channelId: String
+    var itemsJson: String
+    var itemsTruncated: Bool
+    var rowStep: Int
+    var qtyStep: Int
+    var repeatByQty: Bool
+    var formatMode: String
+    var delimiter: String
+    var signature: String
+    var cursor: Int
+    var intervalMs: Int
+    var submitMode: String
+    var themeMode: String
+    var lastSyncTime: String
+    var loggedIn: Bool
+    var accountLabel: String
+    var authProvider: String
+    var githubRepo: String
+    var joinedSessionActive: Bool
+    var joinedSessionId: String
+    var joinedSessionName: String
+    var joinedSessionOwner: String
+    var autoFireResumeUntil: Double
 }
 
 enum BarcodeSubmitMode: String, CaseIterable {
@@ -362,6 +390,7 @@ final class BarcodeSharedStore {
     private let keySubmitMode = "qrbatch_submit_mode"
     private let keyThemeMode = "qrbatch_theme_mode"
     private let keyLastSyncTime = "qrbatch_last_sync_time"
+    private let keyBridgeUpdatedAt = "qrbatch_bridge_updated_at"
 
     // Account & onboarding keys
     private let keyLoggedIn = "qrbatch_logged_in"
@@ -379,9 +408,178 @@ final class BarcodeSharedStore {
     private let keyJoinedSessionName = "qrbatch_joined_session_name"
     private let keyJoinedSessionOwner = "qrbatch_joined_session_owner"
 
+    private let keyAutoFireResumeUntil = "qrbatch_autofire_resume_until"
+
+    private let keychainService = "com.qrbatch.keyboard.bridge"
+    private let keychainAccount = "shared_state_v1"
+    private let bridgeFileName = "qrbatch_shared_bridge_v1.json"
+    private let localItemsFileName = "qrbatch_local_items_v1.json"
+
+    private let resolvedAppGroupId: String?
+    private let resolvedContainerURL: URL?
+    private let keychainAccessGroups: [String]
+    private var keychainBridgeWorking: Bool = false
+    private let itemsLock = NSLock()
+    private var cachedItems: [ProductBarcodeItem]? = nil
+
+    private init() {
+        let entitlements = Self.parseEmbeddedProvisioningEntitlements()
+        let baseBundleId = Self.resolveBaseBundleId()
+
+        // Discover Team ID from embedded.mobileprovision OR via Keychain default access group probe
+        var teamPrefix = ""
+        if let teamId = entitlements?["com.apple.developer.team-identifier"] as? String, !teamId.isEmpty {
+            teamPrefix = teamId + "."
+        } else if let appId = entitlements?["application-identifier"] as? String,
+                  let dotIdx = appId.firstIndex(of: ".") {
+            teamPrefix = String(appId[...dotIdx])
+        }
+        if teamPrefix.isEmpty, let probedPrefix = Self.probeKeychainTeamPrefix() {
+            teamPrefix = probedPrefix
+        }
+        let cleanTeamId = teamPrefix.hasSuffix(".") ? String(teamPrefix.dropLast()) : teamPrefix
+
+        // 1. Discover valid App Group container dynamically (supports AltStore, SideStore, ESign, Sideloadly, Xcode)
+        var groupCandidates: [String] = []
+        if let profileGroups = entitlements?["com.apple.security.application-groups"] as? [String] {
+            for g in profileGroups where !g.isEmpty && !groupCandidates.contains(g) {
+                groupCandidates.append(g)
+            }
+        }
+        let derivedGroup = "group." + baseBundleId
+        if !groupCandidates.contains(derivedGroup) {
+            groupCandidates.append(derivedGroup)
+        }
+        if !cleanTeamId.isEmpty {
+            let altGroup1 = "group." + baseBundleId + "." + cleanTeamId
+            let altGroup2 = Self.appGroupId + "." + cleanTeamId
+            if !groupCandidates.contains(altGroup1) { groupCandidates.append(altGroup1) }
+            if !groupCandidates.contains(altGroup2) { groupCandidates.append(altGroup2) }
+        }
+        if !groupCandidates.contains(Self.appGroupId) {
+            groupCandidates.append(Self.appGroupId)
+        }
+
+        var foundGroupId: String? = nil
+        var foundContainerURL: URL? = nil
+        for candidate in groupCandidates {
+            if let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: candidate) {
+                foundGroupId = candidate
+                foundContainerURL = url
+                break
+            }
+        }
+        self.resolvedAppGroupId = foundGroupId
+        self.resolvedContainerURL = foundContainerURL
+
+        // 2. Discover shared Keychain Access Groups (works on signers that strip App Groups)
+        var kcCandidates: [String] = []
+        if let kcGroups = entitlements?["keychain-access-groups"] as? [String] {
+            for entry in kcGroups {
+                let clean = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+                if clean.hasSuffix(".*") {
+                    let prefix = String(clean.dropLast())
+                    let shared1 = prefix + "qrbatch.shared"
+                    let shared2 = prefix + baseBundleId
+                    if !kcCandidates.contains(shared1) { kcCandidates.append(shared1) }
+                    if !kcCandidates.contains(shared2) { kcCandidates.append(shared2) }
+                } else if !clean.isEmpty && !kcCandidates.contains(clean) {
+                    kcCandidates.append(clean)
+                }
+            }
+        }
+        if !teamPrefix.isEmpty {
+            let fallback1 = teamPrefix + "qrbatch.shared"
+            let fallback2 = teamPrefix + baseBundleId
+            if !kcCandidates.contains(fallback1) { kcCandidates.append(fallback1) }
+            if !kcCandidates.contains(fallback2) { kcCandidates.append(fallback2) }
+        }
+        self.keychainAccessGroups = kcCandidates
+
+        pullSharedBridge()
+    }
+
+    private static func probeKeychainTeamPrefix() -> String? {
+        let probeService = "com.qrbatch.keyboard.teamprobe"
+        let probeAccount = "probe"
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: probeService,
+            kSecAttrAccount as String: probeAccount,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: CFTypeRef?
+        var status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound {
+            let addQuery: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: probeService,
+                kSecAttrAccount as String: probeAccount,
+                kSecValueData as String: Data("1".utf8),
+                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+                kSecReturnAttributes as String: true
+            ]
+            status = SecItemAdd(addQuery as CFDictionary, &result)
+        }
+        guard status == errSecSuccess,
+              let attrs = result as? [String: Any],
+              let accessGroup = attrs[kSecAttrAccessGroup as String] as? String,
+              let dotIdx = accessGroup.firstIndex(of: ".") else {
+            return nil
+        }
+        let prefix = String(accessGroup[...dotIdx])
+        return prefix.count >= 6 ? prefix : nil
+    }
+
+    private static func resolveBaseBundleId() -> String {
+        let rawId = Bundle.main.bundleIdentifier ?? "com.qrbatch.keyboard"
+        if Bundle.main.bundleURL.pathExtension.lowercased() == "appex" {
+            let parts = rawId.split(separator: ".")
+            if parts.count > 1 {
+                return parts.dropLast().joined(separator: ".")
+            }
+        }
+        return rawId
+    }
+
+    private static func parseEmbeddedProvisioningEntitlements() -> [String: Any]? {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url),
+              let startToken = "<plist".data(using: .utf8),
+              let endToken = "</plist>".data(using: .utf8),
+              let startRange = data.range(of: startToken),
+              let endRange = data.range(of: endToken, options: [], in: startRange.lowerBound..<data.endIndex) else {
+            return nil
+        }
+        let plistData = data.subdata(in: startRange.lowerBound..<endRange.upperBound)
+        guard let root = try? PropertyListSerialization.propertyList(from: plistData, options: [], format: nil) as? [String: Any],
+              let entitlements = root["Entitlements"] as? [String: Any] else {
+            return nil
+        }
+        return entitlements
+    }
+
+    private func localItemsFileURL() -> URL? {
+        guard let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        return dir.appendingPathComponent(localItemsFileName)
+    }
+
+    func hasSharedContainer() -> Bool {
+        return resolvedContainerURL != nil
+    }
+
+    func hasSharedBridge() -> Bool {
+        return resolvedContainerURL != nil || keychainBridgeWorking
+    }
+
     private var stores: [UserDefaults] {
         var list: [UserDefaults] = []
-        if let groupDefaults = UserDefaults(suiteName: Self.appGroupId) {
+        if let activeGroup = resolvedAppGroupId,
+           resolvedContainerURL != nil,
+           let groupDefaults = UserDefaults(suiteName: activeGroup) {
             list.append(groupDefaults)
         }
         list.append(UserDefaults.standard)
@@ -406,11 +604,270 @@ final class BarcodeSharedStore {
         return false
     }
 
-    private func writeToAll(_ block: (UserDefaults) -> Void) {
+    private func readInt(_ key: String, defaultValue: Int) -> Int {
+        for store in stores {
+            if store.object(forKey: key) != nil {
+                return store.integer(forKey: key)
+            }
+        }
+        return defaultValue
+    }
+
+    private func readDouble(_ key: String) -> Double {
+        for store in stores {
+            if store.object(forKey: key) != nil {
+                return store.double(forKey: key)
+            }
+        }
+        return 0
+    }
+
+    private func writeToAll(syncBridge: Bool = true, _ block: (UserDefaults) -> Void) {
+        let nowTs = Date().timeIntervalSince1970
         for store in stores {
             block(store)
+            if syncBridge {
+                store.set(nowTs, forKey: keyBridgeUpdatedAt)
+            }
             store.synchronize()
         }
+        if syncBridge {
+            pushSharedBridge(timestamp: nowTs)
+        }
+    }
+
+    private func buildSnapshot(timestamp: Double, forKeychain: Bool) -> SharedBridgeSnapshot {
+        let rawItems = readString(keyItemsJson) ?? ""
+        let truncate = forKeychain && rawItems.utf8.count > 42000
+        return SharedBridgeSnapshot(
+            updatedAt: timestamp,
+            channelId: readString(keyChannelId) ?? "",
+            itemsJson: truncate ? "" : rawItems,
+            itemsTruncated: truncate,
+            rowStep: max(1, readInt(keyRowStep, defaultValue: 1)),
+            qtyStep: max(1, readInt(keyQtyStep, defaultValue: 1)),
+            repeatByQty: stores.first?.object(forKey: keyRepeatByQty) as? Bool ?? true,
+            formatMode: readString(keyFormatMode) ?? "code_only",
+            delimiter: readString(keyDelimiter) ?? "|",
+            signature: readString(keySignature) ?? "",
+            cursor: max(0, readInt(keyCursor, defaultValue: 0)),
+            intervalMs: getFireIntervalMs(),
+            submitMode: getSubmitMode().rawValue,
+            themeMode: getThemeMode().rawValue,
+            lastSyncTime: readString(keyLastSyncTime) ?? "",
+            loggedIn: readBool(keyLoggedIn),
+            accountLabel: readString(keyAccountLabel) ?? "",
+            authProvider: readString(keyAuthProvider) ?? "qr",
+            githubRepo: readString(keyGithubRepo) ?? "",
+            joinedSessionActive: readBool(keyJoinedSessionActive),
+            joinedSessionId: readString(keyJoinedSessionId) ?? "",
+            joinedSessionName: readString(keyJoinedSessionName) ?? "",
+            joinedSessionOwner: readString(keyJoinedSessionOwner) ?? "",
+            autoFireResumeUntil: readDouble(keyAutoFireResumeUntil)
+        )
+    }
+
+    func pushSharedBridge(timestamp: Double = Date().timeIntervalSince1970) {
+        if let container = resolvedContainerURL {
+            let fullSnapshot = buildSnapshot(timestamp: timestamp, forKeychain: false)
+            if let data = try? JSONEncoder().encode(fullSnapshot) {
+                let fileUrl = container.appendingPathComponent(bridgeFileName)
+                try? data.write(to: fileUrl, options: [.atomic])
+            }
+        }
+        if !keychainAccessGroups.isEmpty {
+            let kcSnapshot = buildSnapshot(timestamp: timestamp, forKeychain: true)
+            if let data = try? JSONEncoder().encode(kcSnapshot) {
+                writeKeychainBridge(data)
+            }
+        }
+    }
+
+    func pullSharedBridge() {
+        var candidates: [SharedBridgeSnapshot] = []
+        if let container = resolvedContainerURL {
+            let fileUrl = container.appendingPathComponent(bridgeFileName)
+            if let data = try? Data(contentsOf: fileUrl),
+               let snap = try? JSONDecoder().decode(SharedBridgeSnapshot.self, from: data) {
+                candidates.append(snap)
+            }
+        }
+        if !keychainAccessGroups.isEmpty,
+           let data = readKeychainBridge(),
+           let snap = try? JSONDecoder().decode(SharedBridgeSnapshot.self, from: data) {
+            candidates.append(snap)
+        }
+        guard let best = candidates.max(by: { $0.updatedAt < $1.updatedAt }) else {
+            return
+        }
+
+        let localTs = readDouble(keyBridgeUpdatedAt)
+        let localChannel = readString(keyChannelId) ?? ""
+        let localItems = readString(keyItemsJson) ?? ""
+        let localSig = readString(keySignature) ?? ""
+
+        let shouldHydrate =
+            best.updatedAt > localTs + 0.001 ||
+            (localChannel.isEmpty && !best.channelId.isEmpty) ||
+            (localItems.isEmpty && !best.itemsJson.isEmpty)
+
+        guard shouldHydrate else { return }
+
+        if !best.itemsTruncated {
+            if !best.itemsJson.isEmpty,
+               let rawData = best.itemsJson.data(using: .utf8),
+               let decoded = try? JSONDecoder().decode([ProductBarcodeItem].self, from: rawData) {
+                itemsLock.lock()
+                cachedItems = decoded
+                itemsLock.unlock()
+                if let fileUrl = localItemsFileURL() {
+                    try? rawData.write(to: fileUrl, options: [.atomic])
+                }
+            } else {
+                itemsLock.lock()
+                cachedItems = []
+                itemsLock.unlock()
+                if let fileUrl = localItemsFileURL() {
+                    try? FileManager.default.removeItem(at: fileUrl)
+                }
+            }
+        } else if best.channelId != localChannel || (!best.signature.isEmpty && best.signature != localSig) {
+            itemsLock.lock()
+            cachedItems = []
+            itemsLock.unlock()
+            if let fileUrl = localItemsFileURL() {
+                try? FileManager.default.removeItem(at: fileUrl)
+            }
+        }
+
+        writeToAll(syncBridge: false) { store in
+            store.set(best.updatedAt, forKey: keyBridgeUpdatedAt)
+            if !best.channelId.isEmpty {
+                store.set(best.channelId, forKey: keyChannelId)
+            } else if !best.loggedIn {
+                store.removeObject(forKey: keyChannelId)
+            }
+
+            if !best.itemsTruncated {
+                if !best.itemsJson.isEmpty {
+                    store.set(best.itemsJson, forKey: keyItemsJson)
+                } else {
+                    store.removeObject(forKey: keyItemsJson)
+                }
+            } else if best.channelId != localChannel || (!best.signature.isEmpty && best.signature != localSig) {
+                store.removeObject(forKey: keyItemsJson)
+            }
+
+            store.set(max(1, best.rowStep), forKey: keyRowStep)
+            store.set(max(1, best.qtyStep), forKey: keyQtyStep)
+            store.set(best.repeatByQty, forKey: keyRepeatByQty)
+            store.set(best.formatMode.isEmpty ? "code_only" : best.formatMode, forKey: keyFormatMode)
+            store.set(best.delimiter.isEmpty ? "|" : best.delimiter, forKey: keyDelimiter)
+            if !best.signature.isEmpty {
+                store.set(best.signature, forKey: keySignature)
+            } else if !best.itemsTruncated {
+                store.removeObject(forKey: keySignature)
+            }
+            store.set(max(0, best.cursor), forKey: keyCursor)
+            if best.intervalMs >= 150 {
+                store.set(min(10000, best.intervalMs), forKey: keyIntervalMs)
+            }
+            if !best.submitMode.isEmpty {
+                store.set(best.submitMode, forKey: keySubmitMode)
+            }
+            if !best.themeMode.isEmpty {
+                store.set(best.themeMode, forKey: keyThemeMode)
+            }
+            if !best.lastSyncTime.isEmpty {
+                store.set(best.lastSyncTime, forKey: keyLastSyncTime)
+            }
+            store.set(best.loggedIn, forKey: keyLoggedIn)
+            if !best.accountLabel.isEmpty {
+                store.set(best.accountLabel, forKey: keyAccountLabel)
+            } else if !best.loggedIn {
+                store.removeObject(forKey: keyAccountLabel)
+            }
+            if !best.authProvider.isEmpty {
+                store.set(best.authProvider, forKey: keyAuthProvider)
+            }
+            if best.githubRepo.contains("/") {
+                store.set(best.githubRepo, forKey: keyGithubRepo)
+            }
+            store.set(best.joinedSessionActive, forKey: keyJoinedSessionActive)
+            if !best.joinedSessionId.isEmpty {
+                store.set(best.joinedSessionId, forKey: keyJoinedSessionId)
+            } else {
+                store.removeObject(forKey: keyJoinedSessionId)
+            }
+            if !best.joinedSessionName.isEmpty {
+                store.set(best.joinedSessionName, forKey: keyJoinedSessionName)
+            } else {
+                store.removeObject(forKey: keyJoinedSessionName)
+            }
+            if !best.joinedSessionOwner.isEmpty {
+                store.set(best.joinedSessionOwner, forKey: keyJoinedSessionOwner)
+            } else {
+                store.removeObject(forKey: keyJoinedSessionOwner)
+            }
+            store.set(best.autoFireResumeUntil, forKey: keyAutoFireResumeUntil)
+        }
+    }
+
+    private func writeKeychainBridge(_ data: Data) {
+        for group in keychainAccessGroups {
+            let baseQuery: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: keychainService,
+                kSecAttrAccount as String: keychainAccount,
+                kSecAttrAccessGroup as String: group
+            ]
+            var addQuery = baseQuery
+            addQuery[kSecValueData as String] = data
+            addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+
+            var status = SecItemAdd(addQuery as CFDictionary, nil)
+            if status == errSecDuplicateItem {
+                let attrs: [String: Any] = [
+                    kSecValueData as String: data,
+                    kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
+                ]
+                status = SecItemUpdate(baseQuery as CFDictionary, attrs as CFDictionary)
+            }
+            if status == errSecSuccess {
+                keychainBridgeWorking = true
+                return
+            }
+        }
+    }
+
+    private func readKeychainBridge() -> Data? {
+        for group in keychainAccessGroups {
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: keychainService,
+                kSecAttrAccount as String: keychainAccount,
+                kSecAttrAccessGroup as String: group,
+                kSecReturnData as String: true,
+                kSecMatchLimit as String: kSecMatchLimitOne
+            ]
+            var item: CFTypeRef?
+            let status = SecItemCopyMatching(query as CFDictionary, &item)
+            if status == errSecSuccess {
+                keychainBridgeWorking = true
+                if let data = item as? Data {
+                    return data
+                }
+            } else if status == errSecItemNotFound {
+                keychainBridgeWorking = true
+            }
+        }
+        return nil
+    }
+
+    private func cleanQueryText(_ raw: String?) -> String {
+        return (raw ?? "")
+            .replacingOccurrences(of: "+", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func isValidChannelId(_ raw: String) -> Bool {
@@ -483,9 +940,9 @@ final class BarcodeSharedStore {
         guard let ch = foundChannel else { return nil }
         let rawSid = items.first(where: { $0.name == "sid" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let sid = isValidCheckSessionId(rawSid) ? rawSid : ""
-        let rawName = items.first(where: { $0.name == "s" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let rawName = cleanQueryText(items.first(where: { $0.name == "s" })?.value)
         let sessionName = rawName.isEmpty ? "Phiên kiểm chung" : String(rawName.prefix(60))
-        let ownerName = String((items.first(where: { $0.name == "o" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "").prefix(60))
+        let ownerName = String(cleanQueryText(items.first(where: { $0.name == "o" })?.value).prefix(60))
         let repo = items.first(where: { $0.name == "r" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return SessionJoinPayload(channelId: ch, sessionId: sid, sessionName: sessionName, ownerName: ownerName, githubRepo: repo)
     }
@@ -526,7 +983,7 @@ final class BarcodeSharedStore {
             }
             if let ch = foundChannel {
                 let repo = items.first(where: { $0.name == "r" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                let label = items.first(where: { $0.name == "n" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let label = cleanQueryText(items.first(where: { $0.name == "n" })?.value)
                 let rawProv = (items.first(where: { $0.name == "provider" })?.value ?? "qr").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 let prov = (rawProv == "google") ? "google" : "qr"
                 let rawKey = (items.first(where: { $0.name == "k" })?.value ?? items.first(where: { $0.name == "ownerSecret" })?.value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -565,6 +1022,9 @@ final class BarcodeSharedStore {
     }
 
     func extractChannelId(from raw: String) -> String? {
+        if let join = parseSessionJoinPayload(from: raw) {
+            return join.channelId
+        }
         return parseQrPayload(from: raw)?.channelId
     }
 
@@ -583,8 +1043,14 @@ final class BarcodeSharedStore {
         return flag && isValidChannelId(ch)
     }
 
-    func clearSyncedQueue() {
-        writeToAll { store in
+    func clearSyncedQueue(syncBridge: Bool = true) {
+        itemsLock.lock()
+        cachedItems = []
+        itemsLock.unlock()
+        if let url = localItemsFileURL() {
+            try? FileManager.default.removeItem(at: url)
+        }
+        writeToAll(syncBridge: syncBridge) { store in
             store.removeObject(forKey: keyItemsJson)
             store.removeObject(forKey: keySignature)
             store.set(0, forKey: keyCursor)
@@ -603,7 +1069,7 @@ final class BarcodeSharedStore {
         guard isValidChannelId(cleanCh) else { return }
         let previousCh = getChannelId().trimmingCharacters(in: .whitespacesAndNewlines)
         if previousCh != cleanCh {
-            clearSyncedQueue()
+            clearSyncedQueue(syncBridge: false)
         }
         let cleanLabel = accountLabel.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedLabel = cleanLabel.isEmpty ? "Tài khoản QRBatch (\\(cleanCh.prefix(10)))" : String(cleanLabel.prefix(80))
@@ -645,12 +1111,14 @@ final class BarcodeSharedStore {
         let alreadyJoined = isInJoinedSession()
         let currentChannel = getChannelId().trimmingCharacters(in: .whitespacesAndNewlines)
         if currentChannel != cleanCh {
-            clearSyncedQueue()
+            clearSyncedQueue(syncBridge: false)
         }
         let currentRepo = getGithubRepo()
         let existingLabel = readString(keyAccountLabel) ?? ""
         let cleanRepo = payload.githubRepo.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanSid = payload.sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanName = cleanQueryText(payload.sessionName)
+        let cleanOwner = cleanQueryText(payload.ownerName)
 
         writeToAll { store in
             if !alreadyJoined && isValidChannelId(currentChannel) && currentChannel != cleanCh {
@@ -670,8 +1138,8 @@ final class BarcodeSharedStore {
             } else {
                 store.removeObject(forKey: keyJoinedSessionId)
             }
-            store.set(payload.sessionName.isEmpty ? "Phiên kiểm chung" : payload.sessionName, forKey: keyJoinedSessionName)
-            store.set(payload.ownerName, forKey: keyJoinedSessionOwner)
+            store.set(cleanName.isEmpty ? "Phiên kiểm chung" : cleanName, forKey: keyJoinedSessionName)
+            store.set(cleanOwner, forKey: keyJoinedSessionOwner)
             if cleanRepo.contains("/") {
                 store.set(cleanRepo, forKey: keyGithubRepo)
             }
@@ -679,7 +1147,7 @@ final class BarcodeSharedStore {
     }
 
     func leaveJoinedSession() -> Bool {
-        clearSyncedQueue()
+        clearSyncedQueue(syncBridge: false)
         let personalChannel = (readString(keyPersonalChannelId) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let personalRepo = (readString(keyPersonalGithubRepo) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -708,16 +1176,16 @@ final class BarcodeSharedStore {
     }
 
     func getJoinedSessionName() -> String {
-        let saved = (readString(keyJoinedSessionName) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let saved = cleanQueryText(readString(keyJoinedSessionName))
         return saved.isEmpty ? "Phiên kiểm chung" : saved
     }
 
     func getJoinedSessionOwner() -> String {
-        return (readString(keyJoinedSessionOwner) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleanQueryText(readString(keyJoinedSessionOwner))
     }
 
     func clearAccount() {
-        clearSyncedQueue()
+        clearSyncedQueue(syncBridge: false)
         writeToAll { store in
             store.set(false, forKey: keyLoggedIn)
             store.set(false, forKey: keyJoinedSessionActive)
@@ -779,6 +1247,10 @@ final class BarcodeSharedStore {
 
     func saveChannelId(_ raw: String) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prev = getChannelId().trimmingCharacters(in: .whitespacesAndNewlines)
+        if prev != trimmed {
+            clearSyncedQueue(syncBridge: false)
+        }
         writeToAll { $0.set(trimmed, forKey: keyChannelId) }
     }
 
@@ -808,6 +1280,13 @@ final class BarcodeSharedStore {
             return
         }
 
+        itemsLock.lock()
+        cachedItems = cleaned
+        itemsLock.unlock()
+        if let fileUrl = localItemsFileURL() {
+            try? encoded.write(to: fileUrl, options: [.atomic])
+        }
+
         let safeRow = max(1, rowStep)
         let safeQty = max(1, qtyStep)
         let safeFormat = formatMode.isEmpty ? "code_only" : formatMode
@@ -835,12 +1314,29 @@ final class BarcodeSharedStore {
     }
 
     func loadRawItems() -> [ProductBarcodeItem] {
-        guard let raw = readString(keyItemsJson),
-              let data = raw.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode([ProductBarcodeItem].self, from: data) else {
-            return []
+        if let raw = readString(keyItemsJson),
+           let data = raw.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode([ProductBarcodeItem].self, from: data) {
+            itemsLock.lock()
+            cachedItems = decoded
+            itemsLock.unlock()
+            return decoded
         }
-        return decoded
+        itemsLock.lock()
+        let mem = cachedItems
+        itemsLock.unlock()
+        if let mem = mem, !mem.isEmpty {
+            return mem
+        }
+        if let fileUrl = localItemsFileURL(),
+           let data = try? Data(contentsOf: fileUrl),
+           let decoded = try? JSONDecoder().decode([ProductBarcodeItem].self, from: data) {
+            itemsLock.lock()
+            cachedItems = decoded
+            itemsLock.unlock()
+            return decoded
+        }
+        return []
     }
 
     func getProductCount() -> Int {
@@ -957,8 +1453,6 @@ final class BarcodeSharedStore {
         return next
     }
 
-    private let keyAutoFireResumeUntil = "qrbatch_autofire_resume_until"
-
     func setAutoFireResumeActive(_ active: Bool, windowSec: TimeInterval = 20.0) {
         let value = active ? (Date().timeIntervalSince1970 + windowSec) : 0
         writeToAll { $0.set(value, forKey: keyAutoFireResumeUntil) }
@@ -1064,6 +1558,7 @@ enum FirebaseSyncClient {
 
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         request.timeoutInterval = 10
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
@@ -1149,13 +1644,17 @@ enum FirebaseSyncClient {
 
             let queueCount = store.loadExpandedQueue().count
             let prodCount = store.getProductCount()
+            let shortCh = String(channel.prefix(12))
+            let resultMsg = prodCount > 0
+                ? "Đã đồng bộ \\(prodCount) sản phẩm · \\(queueCount) lượt bắn"
+                : "Kênh \\(shortCh)... có 0 SP — bấm 'Chép kênh' trong app rồi bấm 'Đồng bộ'"
             DispatchQueue.main.async {
                 completion(
                     FirebaseSyncResult(
                         success: true,
                         productCount: prodCount,
                         queueCount: queueCount,
-                        message: "Đã đồng bộ \\(prodCount) sản phẩm · \\(queueCount) lượt bắn"
+                        message: resultMsg
                     )
                 )
             }
@@ -1898,29 +2397,55 @@ enum FirebaseSyncClient {
                     return
                 }
                 let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-                guard (200...299).contains(code),
-                      let data = data,
-                      let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
-                    DispatchQueue.main.async { completion([], "Không thể tải danh sách phiên kiểm (HTTP \\(code)).") }
+                if (200...299).contains(code),
+                   let data = data,
+                   let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
+                    var items: [CheckSessionItem] = []
+                    for row in rows {
+                        if let docObj = row["found"] as? [String: Any],
+                           let parsed = parseCheckSessionDocument(docObj: docObj, fallbackChannelId: channelId) {
+                            items.append(parsed)
+                        }
+                    }
+                    items.sort { a, b in
+                        if a.status != b.status {
+                            return a.status == "active"
+                        }
+                        let aKey = a.updatedAtIso.isEmpty ? a.createdAtIso : a.updatedAtIso
+                        let bKey = b.updatedAtIso.isEmpty ? b.createdAtIso : b.updatedAtIso
+                        return aKey > bKey
+                    }
+                    DispatchQueue.main.async { completion(items, nil) }
                     return
                 }
 
-                var items: [CheckSessionItem] = []
-                for row in rows {
-                    if let docObj = row["found"] as? [String: Any],
-                       let parsed = parseCheckSessionDocument(docObj: docObj, fallbackChannelId: channelId) {
-                        items.append(parsed)
+                // Fallback: fetch each session individually so one missing/stale ID never fails the whole list
+                let targetIds = Array(sessionIds.prefix(50))
+                let group = DispatchGroup()
+                let collectLock = NSLock()
+                var collected: [CheckSessionItem] = []
+                for sid in targetIds {
+                    group.enter()
+                    fetchSingleCheckSession(channelId: channelId, sessionId: sid) { item, _ in
+                        if let item = item {
+                            collectLock.lock()
+                            collected.append(item)
+                            collectLock.unlock()
+                        }
+                        group.leave()
                     }
                 }
-                items.sort { a, b in
-                    if a.status != b.status {
-                        return a.status == "active"
+                group.notify(queue: .main) {
+                    collected.sort { a, b in
+                        if a.status != b.status {
+                            return a.status == "active"
+                        }
+                        let aKey = a.updatedAtIso.isEmpty ? a.createdAtIso : a.updatedAtIso
+                        let bKey = b.updatedAtIso.isEmpty ? b.createdAtIso : b.updatedAtIso
+                        return aKey > bKey
                     }
-                    let aKey = a.updatedAtIso.isEmpty ? a.createdAtIso : a.updatedAtIso
-                    let bKey = b.updatedAtIso.isEmpty ? b.createdAtIso : b.updatedAtIso
-                    return aKey > bKey
+                    completion(collected, nil)
                 }
-                DispatchQueue.main.async { completion(items, nil) }
             }.resume()
         }
     }
@@ -2354,23 +2879,83 @@ enum IosAppUpdater {
         return "\\(max(1, bytes / 1024)) KB"
     }
 
-    static func preferredOneTapInstaller(for ipaUrl: String) -> (name: String, url: URL)? {
+    static func isInstalledViaTrollStore() -> Bool {
+        let containerUrl = Bundle.main.bundleURL.deletingLastPathComponent()
+        let markers = ["_TrollStore", "_TrollStoreLite"]
+        for marker in markers {
+            if FileManager.default.fileExists(atPath: containerUrl.appendingPathComponent(marker).path) {
+                return true
+            }
+        }
+        return false
+    }
+
+    static func preferredOneTapInstaller(for ipaUrl: String) -> (name: String, url: URL, isTrollStore: Bool)? {
         var allowed = CharacterSet.urlQueryAllowed
         allowed.remove(charactersIn: "&=?+#%")
         guard let encoded = ipaUrl.addingPercentEncoding(withAllowedCharacters: allowed) else {
             return nil
         }
+
+        // Only offer TrollStore's apple-magnifier:// scheme when this app was genuinely installed via TrollStore.
+        // On stock iOS, Apple's built-in Magnifier ("Kính lúp") always registers apple-magnifier:// and would open instead!
+        if isInstalledViaTrollStore(),
+           let tsUrl = URL(string: "apple-magnifier://install?url=\\(encoded)"),
+           UIApplication.shared.canOpenURL(tsUrl) {
+            return ("TrollStore", tsUrl, true)
+        }
+
         let candidates: [(String, String)] = [
-            ("TrollStore", "apple-magnifier://install?url=\\(encoded)"),
             ("SideStore", "sidestore://install?url=\\(encoded)"),
             ("AltStore", "altstore://install?url=\\(encoded)"),
         ]
         for (name, str) in candidates {
             if let url = URL(string: str), UIApplication.shared.canOpenURL(url) {
-                return (name, url)
+                return (name, url, false)
             }
         }
         return nil
+    }
+
+    static func downloadIpaToTemp(from ipaUrl: String, fileName: String, completion: @escaping (Result<URL, Error>) -> Void) {
+        guard let url = URL(string: ipaUrl) else {
+            DispatchQueue.main.async {
+                completion(.failure(NSError(domain: "QRBatchUpdater", code: 10, userInfo: [NSLocalizedDescriptionKey: "Liên kết file .IPA không hợp lệ."])))
+            }
+            return
+        }
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        req.timeoutInterval = 60
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.setValue("QRBatch-iOS-App", forHTTPHeaderField: "User-Agent")
+
+        URLSession.shared.downloadTask(with: req) { tempUrl, response, error in
+            if let error = error {
+                DispatchQueue.main.async { completion(.failure(error)) }
+                return
+            }
+            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200...299).contains(statusCode), let tempUrl = tempUrl else {
+                let err = NSError(domain: "QRBatchUpdater", code: statusCode, userInfo: [NSLocalizedDescriptionKey: "Không tải được file .IPA (HTTP \\(statusCode))."])
+                DispatchQueue.main.async { completion(.failure(err)) }
+                return
+            }
+
+            let trimmed = fileName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let safeName = trimmed.isEmpty ? "QRBatch-iOS-Keyboard.ipa" : trimmed
+            let destUrl = FileManager.default.temporaryDirectory.appendingPathComponent(safeName)
+            do {
+                if FileManager.default.fileExists(atPath: destUrl.path) {
+                    try FileManager.default.removeItem(at: destUrl)
+                }
+                try FileManager.default.copyItem(at: tempUrl, to: destUrl)
+                DispatchQueue.main.async { completion(.success(destUrl)) }
+            } catch {
+                DispatchQueue.main.async { completion(.failure(error)) }
+            }
+        }.resume()
     }
 }
 `;
@@ -2519,6 +3104,7 @@ final class KeyboardViewController: UIInputViewController {
     private var isAutoFiring: Bool = false
     private var isSyncing: Bool = false
     private var statusMessage: String = ""
+    private var lastSyncedChannelId: String = ""
     private var autoFireWorkItem: DispatchWorkItem?
     private var heightConstraint: NSLayoutConstraint?
 
@@ -2569,7 +3155,13 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         globeButton.isHidden = !needsInputModeSwitchKey
+        let prevChannel = lastSyncedChannelId
         reloadFromStore()
+        let activeChannel = store.getChannelId()
+        let channelChanged = !activeChannel.isEmpty && !prevChannel.isEmpty && activeChannel != prevChannel
+        if !activeChannel.isEmpty && !queue.isEmpty {
+            lastSyncedChannelId = activeChannel
+        }
         if !isAutoFiring && store.shouldAutoResumeAutoFire() && !queue.isEmpty && cursorIndex < queue.count {
             isAutoFiring = true
             statusMessage = "Đang tự động nhập tiếp lượt \\(cursorIndex + 1)/\\(queue.count)..."
@@ -2577,11 +3169,11 @@ final class KeyboardViewController: UIInputViewController {
             scheduleNextAutoFire(delaySec: max(0.25, Double(store.getFireIntervalMs()) / 1000.0))
         } else {
             refreshUI()
-            if !queue.isEmpty && !isSyncing && hasFullAccess && !store.getChannelId().isEmpty {
+            if !queue.isEmpty && !channelChanged && !isSyncing && hasFullAccess && !activeChannel.isEmpty {
                 pullRemoteProgress(silent: true)
             }
         }
-        if queue.isEmpty && !isSyncing && hasFullAccess && !store.getChannelId().isEmpty {
+        if (queue.isEmpty || channelChanged) && !isSyncing && hasFullAccess && !activeChannel.isEmpty {
             triggerKeyboardSync(silent: true)
         }
     }
@@ -3047,6 +3639,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func reloadFromStore() {
+        store.pullSharedBridge()
         queue = store.loadExpandedQueue()
         cursorIndex = min(max(0, store.getCursor()), queue.count)
     }
@@ -3065,14 +3658,20 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
 
-        if store.getChannelId().isEmpty, let clip = UIPasteboard.general.string,
+        store.pullSharedBridge()
+
+        if !silent, let clip = UIPasteboard.general.string,
            let extracted = store.extractChannelId(from: clip) {
-            store.saveChannelId(extracted)
+            if extracted != store.getChannelId() {
+                store.saveChannelId(extracted)
+            }
         }
 
         let channel = store.getChannelId()
         if channel.isEmpty {
-            statusMessage = "Mở app QRBatch đăng nhập hoặc sao chép mã kênh qrb_..."
+            statusMessage = store.hasSharedBridge()
+                ? "Mở app QRBatch đăng nhập hoặc sao chép mã kênh qrb_..."
+                : "Bấm 'Chép kênh' trong app QRBatch rồi bấm 'Đồng bộ' ở trên"
             refreshUI()
             return
         }
@@ -3085,8 +3684,11 @@ final class KeyboardViewController: UIInputViewController {
             guard let self = self else { return }
             self.isSyncing = false
             self.reloadFromStore()
+            if res.success {
+                self.lastSyncedChannelId = channel
+            }
             self.statusMessage = res.success
-                ? "Đã đồng bộ \\(res.queueCount) mã bắn (\\(res.productCount) SP)"
+                ? (res.productCount > 0 ? "Đã đồng bộ \\(res.queueCount) mã bắn (\\(res.productCount) SP)" : res.message)
                 : res.message
             self.refreshUI()
             if res.success {
@@ -3380,9 +3982,10 @@ final class KeyboardViewController: UIInputViewController {
         if total == 0 {
             skuCodeLabel.text = "Chưa có danh sách mã sản phẩm"
             skuSeqLabel.text = ""
-            statusSubLabel.text = statusMessage.isEmpty
-                ? "Mở app QRBatch đồng bộ rồi bấm Đồng bộ"
-                : statusMessage
+            let emptyHint = (!store.hasSharedBridge() && store.getChannelId().isEmpty)
+                ? "Bấm 'Chép kênh' trong app rồi bấm 'Đồng bộ' ở trên"
+                : "Mở app QRBatch đồng bộ rồi bấm Đồng bộ"
+            statusSubLabel.text = statusMessage.isEmpty ? emptyHint : statusMessage
         } else if clamped >= total {
             skuCodeLabel.text = "✓ Hoàn tất \\(total)/\\(total) mã"
             skuSeqLabel.text = ""
@@ -3487,6 +4090,10 @@ final class AppViewModel: ObservableObject {
     }
 
     init() {
+        store.pullSharedBridge()
+        if !store.getChannelId().isEmpty {
+            store.pushSharedBridge()
+        }
         let loggedIn = store.isLoggedIn()
         let seenWelcome = store.hasSeenWelcome()
         let qCount = store.loadExpandedQueue().count
@@ -3508,6 +4115,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func refreshFromStore() {
+        store.pullSharedBridge()
         let qCount = store.loadExpandedQueue().count
         isLoggedIn = store.isLoggedIn()
         accountLabel = store.getAccountLabel()
@@ -4444,6 +5052,12 @@ struct DashboardTabView: View {
                             .font(.caption)
                             .foregroundColor(.secondary)
 
+                        if !model.channelId.isEmpty {
+                            Text("Mã kênh: \\(String(model.channelId.prefix(14)))...")
+                                .font(.system(.caption2, design: .monospaced))
+                                .foregroundColor(.secondary.opacity(0.85))
+                        }
+
                         HStack(spacing: 8) {
                             Button {
                                 model.syncNow()
@@ -4491,6 +5105,21 @@ struct DashboardTabView: View {
                                 .background(Color(red: 0.114, green: 0.306, blue: 0.847).opacity(0.12))
                                 .foregroundColor(Color(red: 0.114, green: 0.306, blue: 0.847))
                                 .cornerRadius(10)
+                        }
+
+                        if !BarcodeSharedStore.shared.hasSharedBridge() {
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: "info.circle.fill")
+                                    .font(.caption)
+                                    .foregroundColor(.orange)
+                                Text("Bản IPA cài lại chưa bật App Group: hãy bấm 'Chép kênh' ở trên rồi bấm 'Đồng bộ' trên bàn phím QRBatch để nạp danh sách mã.")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .padding(10)
+                            .background(Color.orange.opacity(0.12))
+                            .cornerRadius(10)
                         }
                     }
                     .padding(16)
@@ -5452,89 +6081,162 @@ struct AccountQrTabView: View {
     }
 }
 
-// MARK: - 5. iOS Update Sheet (Direct .IPA + 1-Tap AltStore / SideStore / TrollStore)
+// MARK: - 5. iOS Update Sheet (Direct .IPA + Share Sheet + Verified 1-Tap Installer)
+private struct DownloadedIpaItem: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+private struct IpaActivitySheet: UIViewControllerRepresentable {
+    let fileUrl: URL
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [fileUrl], applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
+
 struct UpdateSheetView: View {
     let info: IosReleaseUpdateInfo
     let onDismiss: () -> Void
 
+    @State private var isDownloadingIpa: Bool = false
+    @State private var downloadError: String? = nil
+    @State private var downloadedIpa: DownloadedIpaItem? = nil
+
     var body: some View {
+        let oneTap = IosAppUpdater.preferredOneTapInstaller(for: info.ipaDownloadUrl)
+
         NavigationView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Color(red: 0.114, green: 0.306, blue: 0.847))
-                            .frame(width: 52, height: 52)
-                        Image(systemName: "arrow.down.app.fill")
-                            .font(.title2)
-                            .foregroundColor(.white)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(spacing: 12) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Color(red: 0.114, green: 0.306, blue: 0.847))
+                                .frame(width: 52, height: 52)
+                            Image(systemName: "arrow.down.app.fill")
+                                .font(.title2)
+                                .foregroundColor(.white)
+                        }
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("QRBatch iOS \\(info.tagName)")
+                                .font(.title3.bold())
+                            Text("Hiện tại: v\\(BarcodeSharedStore.currentVersionName) → Mới: \\(info.tagName)\\(info.assetSizeBytes > 0 ? " · \\(IosAppUpdater.formatBytes(info.assetSizeBytes))" : "")")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
                     }
 
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("QRBatch iOS \\(info.tagName)")
-                            .font(.title3.bold())
-                        Text("Hiện tại: v\\(BarcodeSharedStore.currentVersionName) → Mới: \\(info.tagName)\\(info.assetSizeBytes > 0 ? " · \\(IosAppUpdater.formatBytes(info.assetSizeBytes))" : "")")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                    if !info.releaseNotes.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Nội dung cập nhật")
+                                .font(.caption.bold())
+                                .foregroundColor(.secondary)
+                            Text(info.releaseNotes)
+                                .font(.footnote)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color(UIColor.secondarySystemBackground))
+                        .cornerRadius(12)
                     }
-                }
 
-                if !info.releaseNotes.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Nội dung cập nhật")
-                            .font(.caption.bold())
-                            .foregroundColor(.secondary)
-                        Text(info.releaseNotes)
-                            .font(.footnote)
-                            .fixedSize(horizontal: false, vertical: true)
+                    Text("Lưu ý iOS: Apple không cho ứng dụng ngoài App Store tự cài đè ngầm. Hãy tải file .IPA rồi mở bằng AltStore, SideStore, ESign, TrollStore hoặc cài qua Sideloadly trên máy tính.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if let oneTap = oneTap {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Button {
+                                UIApplication.shared.open(oneTap.url)
+                            } label: {
+                                Label("Cập nhật 1 chạm qua \\(oneTap.name)", systemImage: "bolt.fill")
+                                    .font(.headline)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 13)
+                                    .background(Color(red: 0.063, green: 0.725, blue: 0.506))
+                                    .foregroundColor(Color(red: 0.059, green: 0.09, blue: 0.165))
+                                    .cornerRadius(12)
+                            }
+
+                            if oneTap.isTrollStore {
+                                Text("Nếu máy mở Kính lúp, hãy vào TrollStore → Settings → bật URL Scheme Enabled, hoặc dùng nút Tải & Chia sẻ file .IPA bên dưới.")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
                     }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(UIColor.secondarySystemBackground))
-                    .cornerRadius(12)
-                }
 
-                Text("Lưu ý iOS: Apple không cho ứng dụng ngoài App Store tự cài đè ngầm. Nếu iPhone có sẵn AltStore / SideStore / TrollStore, bạn có thể bấm cài 1 chạm ngay trên máy; hoặc tải file .IPA về để cài bằng Sideloadly.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-
-                if let oneTap = IosAppUpdater.preferredOneTapInstaller(for: info.ipaDownloadUrl) {
                     Button {
-                        UIApplication.shared.open(oneTap.url)
+                        downloadError = nil
+                        isDownloadingIpa = true
+                        IosAppUpdater.downloadIpaToTemp(from: info.ipaDownloadUrl, fileName: info.assetName) { result in
+                            isDownloadingIpa = false
+                            switch result {
+                            case .success(let fileUrl):
+                                downloadedIpa = DownloadedIpaItem(url: fileUrl)
+                            case .failure(let err):
+                                downloadError = err.localizedDescription
+                            }
+                        }
                     } label: {
-                        Label("Cập nhật 1 chạm qua \\(oneTap.name)", systemImage: "bolt.fill")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 13)
-                            .background(Color(red: 0.063, green: 0.725, blue: 0.506))
-                            .foregroundColor(Color(red: 0.059, green: 0.09, blue: 0.165))
-                            .cornerRadius(12)
-                    }
-                }
-
-                Button {
-                    if let url = URL(string: info.ipaDownloadUrl) {
-                        UIApplication.shared.open(url)
-                    }
-                } label: {
-                    Label("Tải file \\(info.assetName)", systemImage: "arrow.down.circle.fill")
-                        .font(.headline)
+                        HStack(spacing: 8) {
+                            if isDownloadingIpa {
+                                ProgressView()
+                                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                Text("Đang tải \\(info.assetName)...")
+                                    .font(.headline)
+                            } else {
+                                Label("Tải & Mở file .IPA (AltStore / ESign / Tệp)", systemImage: "square.and.arrow.up.fill")
+                                    .font(.headline)
+                            }
+                        }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 13)
                         .background(Color(red: 0.114, green: 0.306, blue: 0.847))
                         .foregroundColor(.white)
                         .cornerRadius(12)
-                }
+                    }
+                    .disabled(isDownloadingIpa)
 
-                Spacer()
+                    if let downloadError = downloadError, !downloadError.isEmpty {
+                        Text(downloadError)
+                            .font(.caption)
+                            .foregroundColor(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Button {
+                        if let url = URL(string: info.ipaDownloadUrl) {
+                            UIApplication.shared.open(url)
+                        }
+                    } label: {
+                        Label("Tải trực tiếp trên Safari", systemImage: "safari.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(Color(UIColor.secondarySystemBackground))
+                            .foregroundColor(.primary)
+                            .cornerRadius(12)
+                    }
+                }
+                .padding(20)
             }
-            .padding(20)
             .navigationTitle("Cập nhật ứng dụng")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Đóng") { onDismiss() }
                 }
+            }
+            .sheet(item: $downloadedIpa) { item in
+                IpaActivitySheet(fileUrl: item.url)
             }
         }
         .navigationViewStyle(.stack)
