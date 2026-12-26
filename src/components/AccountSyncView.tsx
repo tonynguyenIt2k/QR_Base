@@ -31,6 +31,7 @@ import {
   type SyncChannelSnapshot,
 } from '../utils/firebaseSync';
 import {
+  buildQrPairUri,
   buildWebLoginQrUri,
   generateQrLoginSessionId,
   parseQrPairPayload,
@@ -69,6 +70,7 @@ interface AccountSyncViewProps {
   onGoToRunner: () => void;
   onShowWelcome: () => void;
   ownChannelId: string;
+  ownerSecret: string;
   activeSharedSession: SessionMembership | null;
   ownedMembers: SessionMembership[];
   sharedSessions: SessionMembership[];
@@ -157,6 +159,7 @@ export function AccountSyncView({
   onGoToRunner,
   onShowWelcome,
   ownChannelId,
+  ownerSecret,
   activeSharedSession,
   ownedMembers,
   sharedSessions,
@@ -186,8 +189,25 @@ export function AccountSyncView({
 
   const [copiedChannel, setCopiedChannel] = useState(false);
   const [copiedJson, setCopiedJson] = useState(false);
+  const [showAccountPairQr, setShowAccountPairQr] = useState(false);
 
   const handledSessionRef = useRef<string | null>(null);
+
+  const accountPairQrUri = useMemo(() => {
+    const ch = (
+      authUser ? ownChannelId : qrSession?.channelId || syncChannelId
+    ).trim();
+    if (!ch) return '';
+    const label = authUser
+      ? authUser.displayName || authUser.email || 'Tài khoản QRBatch'
+      : qrSession?.accountLabel || 'Tài khoản QRBatch';
+    return buildQrPairUri({
+      channelId: ch,
+      apkRepo,
+      accountLabel: label,
+      ownerSecret: ownerSecret || undefined,
+    });
+  }, [authUser, qrSession, ownChannelId, syncChannelId, apkRepo, ownerSecret]);
 
   const effectiveIntervalMs = profile.syncWithQr
     ? runnerConfig.intervalMs
@@ -259,6 +279,7 @@ export function AccountSyncView({
             const session: QrLinkedSession = {
               channelId: approval.channelId,
               sessionId: approval.sessionId,
+              ownerSecret: approval.ownerSecret,
               accountLabel: approval.accountLabel,
               apkRepo: approval.apkRepo || snapshot.apkRepo,
               linkedAt: Date.now(),
@@ -347,6 +368,7 @@ export function AccountSyncView({
         }
         const session: QrLinkedSession = {
           channelId: parsed.channelId,
+          ownerSecret: parsed.ownerSecret,
           accountLabel:
             parsed.accountLabel || `Mobile (${parsed.channelId.slice(0, 10)})`,
           apkRepo: parsed.apkRepo || snapshot.apkRepo,
@@ -503,10 +525,39 @@ export function AccountSyncView({
                 </div>
               </div>
 
-              <div className="p-3.5 sm:p-4 bg-[#faf8ff] dark:bg-[#172033]/75 border border-[#c3c6d7]/80 dark:border-[#2a364f] rounded-xl text-xs text-[#434655] dark:text-[#b6c2d9] leading-relaxed">
-                Trên điện thoại Android, mở ứng dụng{' '}
-                <strong className="text-[#131b2e] dark:text-[#f1f5f9]">QRBatch Auto Click</strong>{' '}
-                và đăng nhập cùng tài khoản này để tự động đồng bộ danh sách sản phẩm và tọa độ điểm chạm.
+              <div className="p-3.5 sm:p-4 bg-[#faf8ff] dark:bg-[#172033]/75 border border-[#c3c6d7]/80 dark:border-[#2a364f] rounded-xl space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs text-[#434655] dark:text-[#b6c2d9] leading-relaxed">
+                    <strong className="text-[#131b2e] dark:text-[#f1f5f9]">
+                      Mã QR đăng nhập App điện thoại
+                    </strong>{' '}
+                    — quét trên Android / iPhone để đăng nhập đầy đủ tương đương Email &amp; Mật khẩu.
+                  </div>
+                  {accountPairQrUri && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAccountPairQr((v) => !v)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#004ac6] dark:text-[#60a5fa] bg-white dark:bg-[#111827] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg hover:bg-[#eaedff] dark:hover:bg-[#1f2a40] whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <QrCode className="w-3.5 h-3.5" />
+                      <span>{showAccountPairQr ? 'Ẩn mã QR' : 'Hiện mã QR'}</span>
+                    </button>
+                  )}
+                </div>
+                {showAccountPairQr && accountPairQrUri && (
+                  <div className="flex flex-col items-center gap-2 pt-2 border-t border-[#c3c6d7]/60 dark:border-[#2a364f]">
+                    <div className="p-2.5 bg-white border border-[#c3c6d7] dark:border-[#334155] rounded-xl shadow-xs">
+                      <QrCanvas
+                        value={accountPairQrUri}
+                        size={172}
+                        errorCorrectionLevel="M"
+                      />
+                    </div>
+                    <p className="text-[11px] text-[#434655] dark:text-[#94a3b8] text-center">
+                      Chỉ chia sẻ mã QR này cho thiết bị của chính bạn (có toàn quyền như đăng nhập bằng mật khẩu).
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5 pt-1">
@@ -572,8 +623,41 @@ export function AccountSyncView({
                 </div>
               </div>
 
-              <div className="p-3.5 sm:p-4 bg-[#faf8ff] dark:bg-[#172033]/75 border border-[#c3c6d7]/80 dark:border-[#2a364f] rounded-xl text-xs text-[#434655] dark:text-[#b6c2d9] leading-relaxed">
-                Phiên đăng nhập QR tương đương đầy đủ với đăng nhập tài khoản &amp; mật khẩu: mọi thay đổi danh sách sản phẩm, nhịp chạy QR, điểm chạm và cấu hình APK đều được đồng bộ hai chiều thời gian thực qua Firebase.
+              <div className="p-3.5 sm:p-4 bg-[#faf8ff] dark:bg-[#172033]/75 border border-[#c3c6d7]/80 dark:border-[#2a364f] rounded-xl space-y-3">
+                <p className="text-xs text-[#434655] dark:text-[#b6c2d9] leading-relaxed">
+                  Phiên đăng nhập QR tương đương đầy đủ với đăng nhập Email &amp; Mật khẩu: đồng bộ hai chiều bảng sản phẩm, nhịp chạy QR, điểm chạm, cấu hình APK và toàn quyền quản lý tab <strong className="text-[#131b2e] dark:text-[#f1f5f9]">Phiên kiểm</strong>.
+                </p>
+                {accountPairQrUri && (
+                  <div className="pt-2 border-t border-[#c3c6d7]/60 dark:border-[#2a364f] space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#131b2e] dark:text-[#f1f5f9]">
+                        Mã QR đăng nhập App điện thoại khác
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowAccountPairQr((v) => !v)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#004ac6] dark:text-[#60a5fa] bg-white dark:bg-[#111827] border border-[#c3c6d7] dark:border-[#2a364f] rounded-lg hover:bg-[#eaedff] dark:hover:bg-[#1f2a40] whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <QrCode className="w-3.5 h-3.5" />
+                        <span>{showAccountPairQr ? 'Ẩn mã QR' : 'Hiện mã QR'}</span>
+                      </button>
+                    </div>
+                    {showAccountPairQr && (
+                      <div className="flex flex-col items-center gap-2">
+                        <div className="p-2.5 bg-white border border-[#c3c6d7] dark:border-[#334155] rounded-xl shadow-xs">
+                          <QrCanvas
+                            value={accountPairQrUri}
+                            size={172}
+                            errorCorrectionLevel="M"
+                          />
+                        </div>
+                        <p className="text-[11px] text-[#434655] dark:text-[#94a3b8] text-center">
+                          Quét bằng Android / iPhone để đăng nhập đầy đủ vào tài khoản này.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5 pt-1">

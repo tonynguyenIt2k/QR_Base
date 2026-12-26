@@ -194,27 +194,60 @@ export function sanitizeTapPoints(points: TapPoint[]): TapPoint[] {
   }));
 }
 
+const MAX_SYNC_PRODUCT_ITEMS = 5000;
+const MAX_SYNC_ITEMS_WIRE_BYTES = 850_000;
+
+function estimateUtf8Bytes(str: string): number {
+  let bytes = 0;
+  for (let i = 0; i < str.length; i += 1) {
+    const code = str.charCodeAt(i);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else bytes += 3;
+  }
+  return bytes;
+}
+
 export function sanitizeProductItems(items: ProductItem[]): ProductItem[] {
-  return items
-    .filter((item) => item.code.trim().length > 0)
-    .slice(0, 500)
-    .map((item, idx) => {
-      const clean: ProductItem = {
-        id: sanitizeSafeId(item.id || `item-${idx + 1}`, `item-${idx + 1}`, 64),
-        code: item.code.trim().slice(0, 200),
-        quantity: clampInt(
-          typeof item.quantity === 'number' ? Math.abs(item.quantity) : item.quantity,
-          1,
-          100000,
-          1
-        ),
-      };
-      const trimmedName = item.name?.trim().slice(0, 200);
-      if (trimmedName) {
-        clean.name = trimmedName;
-      }
-      return clean;
-    });
+  const result: ProductItem[] = [];
+  let estimatedBytes = 0;
+
+  for (let idx = 0; idx < items.length && result.length < MAX_SYNC_PRODUCT_ITEMS; idx += 1) {
+    const item = items[idx];
+    const trimmedCode = item.code.trim().slice(0, 200);
+    if (!trimmedCode) continue;
+
+    const clean: ProductItem = {
+      id: sanitizeSafeId(item.id || `item-${idx + 1}`, `item-${idx + 1}`, 64),
+      code: trimmedCode,
+      quantity: clampInt(
+        typeof item.quantity === 'number' ? Math.abs(item.quantity) : item.quantity,
+        1,
+        100000,
+        1
+      ),
+    };
+    const trimmedName = item.name?.trim().slice(0, 200);
+    if (trimmedName) {
+      clean.name = trimmedName;
+    }
+
+    // Conservative Firestore wire-size estimate (field names + map overhead ~80 bytes)
+    const itemWireBytes =
+      80 +
+      estimateUtf8Bytes(clean.id) +
+      estimateUtf8Bytes(clean.code) +
+      (clean.name ? estimateUtf8Bytes(clean.name) : 0);
+
+    if (estimatedBytes + itemWireBytes > MAX_SYNC_ITEMS_WIRE_BYTES && result.length > 0) {
+      break;
+    }
+
+    estimatedBytes += itemWireBytes;
+    result.push(clean);
+  }
+
+  return result;
 }
 
 const VALID_FORMAT_MODES: QrFormatMode[] = [
@@ -788,6 +821,7 @@ export interface QrLoginApproval {
   channelId: string;
   accountLabel: string;
   apkRepo?: string;
+  ownerSecret?: string;
   createdAtMs: number | null;
 }
 
@@ -815,6 +849,11 @@ export function subscribeQrLoginSession(
         typeof raw.apkRepo === 'string'
           ? sanitizeApkRepo(raw.apkRepo) || undefined
           : undefined;
+      const rawSecret =
+        typeof raw.ownerSecret === 'string' ? raw.ownerSecret.trim() : '';
+      const ownerSecret = isValidOwnerSecretFormat(rawSecret)
+        ? rawSecret
+        : undefined;
       const createdAtTs =
         raw.createdAt instanceof Timestamp ? raw.createdAt : null;
       onApproved({
@@ -822,6 +861,7 @@ export function subscribeQrLoginSession(
         channelId,
         accountLabel,
         apkRepo,
+        ownerSecret,
         createdAtMs: createdAtTs ? createdAtTs.toMillis() : Date.now(),
       });
     },
@@ -1579,6 +1619,164 @@ export async function syncSessionRegistry(
   }
 }
 
+export async function removeSessionFromRegistry(
+  ownerSecret: string,
+  channelId: string,
+  sessionIdToRemove: string
+): Promise<void> {
+  if (
+    !isValidOwnerSecretFormat(ownerSecret) ||
+    !isValidChannelIdFormat(channelId) ||
+    !isValidCheckSessionIdFormat(sessionIdToRemove)
+  ) {
+    return;
+  }
+  const ref = doc(db, 'sessionRegistries', ownerSecret);
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    const rawIds = Array.isArray(snap.data()?.sessionIds)
+      ? (snap.data().sessionIds as unknown[]).filter(
+          (v): v is string =>
+            typeof v === 'string' && isValidCheckSessionIdFormat(v)
+        )
+      : [];
+    const nextIds = rawIds.filter((id) => id !== sessionIdToRemove).slice(0, 50);
+    await setDoc(ref, {
+      channelId,
+      sessionIds: nextIds,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-blocking registry cleanup
+  }
+}
+
+export function subscribeOpenerRegistryCheckSessions(
+  channelId: string,
+  ownerSecret: string,
+  onSessions: (sessions: CheckSessionRecord[]) => void,
+  onFailure?: (err: Error) => void
+): Unsubscribe {
+  const cleanSecret = ownerSecret.trim();
+  if (
+    !isValidChannelIdFormat(channelId) ||
+    !isValidOwnerSecretFormat(cleanSecret)
+  ) {
+    onSessions([]);
+    return () => {};
+  }
+
+  let disposed = false;
+  const sessionMap = new Map<string, CheckSessionRecord>();
+  const docUnsubs = new Map<string, Unsubscribe>();
+
+  const emitSorted = () => {
+    if (disposed) return;
+    const list = Array.from(sessionMap.values()).sort((a, b) => {
+      if (a.status !== b.status) {
+        return a.status === 'active' ? -1 : 1;
+      }
+      return b.updatedAtMs - a.updatedAtMs;
+    });
+    onSessions(list);
+  };
+
+  const syncDocListeners = (nextIds: string[]) => {
+    const keepSet = new Set(nextIds);
+    for (const [id, unsub] of docUnsubs.entries()) {
+      if (!keepSet.has(id)) {
+        unsub();
+        docUnsubs.delete(id);
+        sessionMap.delete(id);
+      }
+    }
+    if (nextIds.length === 0) {
+      emitSorted();
+      return;
+    }
+    for (const sessionId of nextIds) {
+      if (docUnsubs.has(sessionId)) continue;
+      const docRef = doc(db, 'syncChannels', channelId, 'sessions', sessionId);
+      const unsubDoc = onSnapshot(
+        docRef,
+        (docSnap) => {
+          if (disposed) return;
+          if (!docSnap.exists()) {
+            sessionMap.delete(sessionId);
+          } else {
+            const parsed = parseCheckSessionDoc(
+              docSnap.id,
+              channelId,
+              docSnap.data() as Record<string, unknown>
+            );
+            if (parsed) {
+              sessionMap.set(sessionId, parsed);
+            } else {
+              sessionMap.delete(sessionId);
+            }
+          }
+          emitSorted();
+        },
+        () => {
+          // Non-fatal individual session listener error
+        }
+      );
+      docUnsubs.set(sessionId, unsubDoc);
+    }
+  };
+
+  const regPath = `sessionRegistries/${cleanSecret}`;
+  const regRef = doc(db, 'sessionRegistries', cleanSecret);
+  const unsubReg = onSnapshot(
+    regRef,
+    (snap) => {
+      if (disposed) return;
+      if (!snap.exists()) {
+        syncDocListeners([]);
+        return;
+      }
+      const data = snap.data() as Record<string, unknown>;
+      const regChannel =
+        typeof data.channelId === 'string' ? data.channelId.trim() : '';
+      if (regChannel && regChannel !== channelId) {
+        syncDocListeners([]);
+        return;
+      }
+      const ids = Array.isArray(data.sessionIds)
+        ? Array.from(
+            new Set(
+              (data.sessionIds as unknown[]).filter(
+                (v): v is string =>
+                  typeof v === 'string' && isValidCheckSessionIdFormat(v)
+              )
+            )
+          ).slice(0, 50)
+        : [];
+      syncDocListeners(ids);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, regPath);
+      } catch (wrapped) {
+        if (onFailure && wrapped instanceof Error) {
+          onFailure(wrapped);
+        }
+      }
+    }
+  );
+
+  return () => {
+    disposed = true;
+    unsubReg();
+    for (const unsub of docUnsubs.values()) {
+      unsub();
+    }
+    docUnsubs.clear();
+    sessionMap.clear();
+  };
+}
+
 export function subscribeOwnedCheckSessions(
   channelId: string,
   onSessions: (sessions: CheckSessionRecord[]) => void,
@@ -1780,6 +1978,7 @@ export async function addMemberToCheckSession(
   input: {
     email: string;
     label?: string;
+    ownerSecret?: string;
   }
 ): Promise<void> {
   if (!isValidChannelIdFormat(channelId) || !session.id.trim()) return;
@@ -1802,12 +2001,23 @@ export async function addMemberToCheckSession(
   );
   const path = `syncChannels/${channelId}/sessions/${session.id}`;
   const ref = doc(db, 'syncChannels', channelId, 'sessions', session.id);
+  const body: Record<string, unknown> = {
+    allowedEmails: nextAllowedEmails,
+    members: nextMembers,
+    updatedAt: serverTimestamp(),
+  };
+  if (
+    !auth.currentUser &&
+    input.ownerSecret &&
+    isValidOwnerSecretFormat(input.ownerSecret.trim())
+  ) {
+    body.endProof = await computeCheckSessionEndProof(
+      input.ownerSecret.trim(),
+      session.id
+    );
+  }
   try {
-    await updateDoc(ref, {
-      allowedEmails: nextAllowedEmails,
-      members: nextMembers,
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(ref, body);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -1816,7 +2026,8 @@ export async function addMemberToCheckSession(
 export async function removeMemberFromCheckSession(
   channelId: string,
   session: CheckSessionRecord,
-  emailToRemove: string
+  emailToRemove: string,
+  ownerSecret?: string
 ): Promise<void> {
   if (!isValidChannelIdFormat(channelId) || !session.id.trim()) return;
   const normalized = emailToRemove.trim().toLowerCase();
@@ -1832,12 +2043,23 @@ export async function removeMemberFromCheckSession(
   const nextMembers = sanitizeMembersList([opener, ...restMembers], opener);
   const path = `syncChannels/${channelId}/sessions/${session.id}`;
   const ref = doc(db, 'syncChannels', channelId, 'sessions', session.id);
+  const body: Record<string, unknown> = {
+    allowedEmails: nextAllowedEmails,
+    members: nextMembers,
+    updatedAt: serverTimestamp(),
+  };
+  if (
+    !auth.currentUser &&
+    ownerSecret &&
+    isValidOwnerSecretFormat(ownerSecret.trim())
+  ) {
+    body.endProof = await computeCheckSessionEndProof(
+      ownerSecret.trim(),
+      session.id
+    );
+  }
   try {
-    await updateDoc(ref, {
-      allowedEmails: nextAllowedEmails,
-      members: nextMembers,
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(ref, body);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

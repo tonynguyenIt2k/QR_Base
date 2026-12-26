@@ -198,8 +198,8 @@ service cloud.firestore {
         && isValidChannelId(data.syncChannelId)
         && (!('apkRepo' in data) || isValidApkRepo(data.apkRepo))
         && (!('ownerSecret' in data) || isValidOwnerSecret(data.ownerSecret))
-        && data.items is list && data.items.size() <= 500
-        && (data.items.size() == 0 || isValidProductItem(data.items[0]))
+        && data.items is list && data.items.size() <= 5000
+        && (data.items.size() == 0 || (isValidProductItem(data.items[0]) && isValidProductItem(data.items[data.items.size() - 1])))
         && isValidRunnerConfig(data.runnerConfig)
         && isValidAutoClickProfile(data.autoClickProfile)
         && data.createdAt is timestamp
@@ -236,7 +236,7 @@ service cloud.firestore {
         && (!('apkVersionName' in data) || isValidVersionName(data.apkVersionName))
         && (!('apkVersionCode' in data) || data.apkVersionCode is number)
         && (!('apkDownloadUrl' in data) || isValidHttpsUrlOrEmpty(data.apkDownloadUrl))
-        && (!('items' in data) || (data.items is list && data.items.size() <= 500 && (data.items.size() == 0 || isValidProductItem(data.items[0]))))
+        && (!('items' in data) || (data.items is list && data.items.size() <= 5000 && (data.items.size() == 0 || (isValidProductItem(data.items[0]) && isValidProductItem(data.items[data.items.size() - 1])))))
         && (!('runnerConfig' in data) || isValidChannelRunnerConfig(data.runnerConfig))
         && (!('autoClickProfile' in data) || isValidChannelAutoClickProfile(data.autoClickProfile))
         && (!('lastQrSessionId' in data) || isValidSessionId(data.lastQrSessionId))
@@ -319,11 +319,12 @@ service cloud.firestore {
           'channelId', 'accountLabel', 'status', 'createdAt'
         ])
         && k.hasOnly([
-          'channelId', 'accountLabel', 'apkRepo', 'status', 'createdAt'
+          'channelId', 'accountLabel', 'apkRepo', 'ownerSecret', 'status', 'createdAt'
         ])
         && isValidChannelId(data.channelId)
         && data.accountLabel is string && data.accountLabel.size() >= 1 && data.accountLabel.size() <= 80
         && (!('apkRepo' in data) || isValidApkRepo(data.apkRepo))
+        && (!('ownerSecret' in data) || isValidOwnerSecret(data.ownerSecret))
         && data.status == 'approved'
         && data.createdAt is timestamp;
     }
@@ -487,13 +488,22 @@ service cloud.firestore {
         && data.updatedAt == request.time
         && isValidCheckSession(data)
         && (
-          // Action 1: Verified channel opener updates details, members, allowedEmails, or progress while active
+          // Action 1a: Verified channel opener updates details, members, allowedEmails, or progress while active
           (
             isChannelOwner(channelId)
             && data.status == 'active'
             && !('endedAt' in data)
-            && !('endProof' in data)
             && diff.hasOnly(['name', 'description', 'members', 'allowedEmails', 'completedSteps', 'totalSteps', 'updatedAt'])
+          )
+          ||
+          // Action 1b: Opener's QR-authenticated session updates details, members, allowedEmails, or progress while active by proving per-session SHA-256 endProof
+          (
+            data.status == 'active'
+            && !('endedAt' in data)
+            && ('endProof' in data)
+            && ('endKeyHash' in prev)
+            && isValidEndProof(data.endProof, prev.endKeyHash)
+            && diff.hasOnly(['name', 'description', 'members', 'allowedEmails', 'completedSteps', 'totalSteps', 'endProof', 'updatedAt'])
           )
           ||
           // Action 2a: Verified channel opener ends active session (terminal state transition)
@@ -502,11 +512,10 @@ service cloud.firestore {
             && data.status == 'completed'
             && ('endedAt' in data)
             && data.endedAt == request.time
-            && !('endProof' in data)
             && diff.hasOnly(['status', 'completedSteps', 'totalSteps', 'endedAt', 'updatedAt'])
           )
           ||
-          // Action 2b: Opener's paired mobile device ends active session by proving per-session SHA-256 endProof
+          // Action 2b: Opener's paired mobile device or QR-authenticated Web session ends active session by proving per-session SHA-256 endProof
           (
             data.status == 'completed'
             && ('endedAt' in data)
@@ -521,7 +530,6 @@ service cloud.firestore {
           (
             data.status == 'active'
             && !('endedAt' in data)
-            && !('endProof' in data)
             && diff.hasOnly(['members', 'updatedAt'])
             && data.members.size() == prev.members.size() + 1
             && data.members[0] == prev.members[0]
@@ -531,7 +539,6 @@ service cloud.firestore {
           (
             data.status == 'active'
             && !('endedAt' in data)
-            && !('endProof' in data)
             && diff.hasOnly(['completedSteps', 'totalSteps', 'updatedAt'])
           )
         );

@@ -282,7 +282,7 @@ export const CheckSessionsView: React.FC<CheckSessionsViewProps> = ({
 
       {!isSignedIn && (
         <div className="rounded-2xl border border-amber-300/70 dark:border-amber-500/30 bg-amber-50/80 dark:bg-amber-950/30 px-4 py-3 text-[13px] text-amber-900 dark:text-amber-200">
-          Vui lòng đăng nhập tài khoản (Google hoặc Email) để tạo phiên kiểm riêng tư và xem các phiên mà bạn được thêm vào.
+          Vui lòng đăng nhập tài khoản (Google, Email/Mật khẩu hoặc quét mã QR) để tạo phiên kiểm riêng tư và xem các phiên kiểm của bạn.
         </div>
       )}
 

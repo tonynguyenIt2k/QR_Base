@@ -19,6 +19,7 @@ export interface SessionJoinQrPayload {
 export interface QrLinkedSession {
   channelId: string;
   sessionId?: string;
+  ownerSecret?: string;
   accountLabel: string;
   apkRepo?: string;
   linkedAt: number;

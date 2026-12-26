@@ -64,11 +64,13 @@ import {
   publishLiveRunSignal,
   publishSyncChannel,
   removeMemberFromCheckSession,
+  removeSessionFromRegistry,
   removeSessionMember,
   saveUserWorkspace,
   subscribeCheckProgress,
   subscribeInvitedCheckSessions,
   subscribeLiveRunSignal,
+  subscribeOpenerRegistryCheckSessions,
   subscribeOwnedCheckSessions,
   subscribeOwnedSessionMembers,
   subscribeSharedSessionsForEmail,
@@ -2421,23 +2423,53 @@ export default function App() {
     return () => unsub();
   }, [authReady, activeLiveChannelId, jumpToGlobalStep]);
 
-  // Subscribe to ONLY the signed-in opener's own check sessions (/syncChannels/{ownChannelId}/sessions)
+  const effectiveOwnerSecret = authUser
+    ? ownerSecret
+    : (qrSession?.ownerSecret ?? '');
+
+  // Subscribe to ONLY the signed-in opener's own check sessions (works identically for Email/Google AND QR login)
   useEffect(() => {
-    if (!authReady || !authUser || !syncChannelId || !cloudHydrated) {
+    if (!authReady) {
       setOwnCheckSessions([]);
       return;
     }
-    const unsub = subscribeOwnedCheckSessions(
-      syncChannelId,
-      (list) => setOwnCheckSessions(list),
-      () => {
-        // Non-fatal sessions listener error
-      }
-    );
-    return () => unsub();
-  }, [authReady, authUser, syncChannelId, cloudHydrated]);
+    if (authUser && syncChannelId && cloudHydrated) {
+      const unsub = subscribeOwnedCheckSessions(
+        syncChannelId,
+        (list) => setOwnCheckSessions(list),
+        () => {
+          // Non-fatal sessions listener error
+        }
+      );
+      return () => unsub();
+    }
+    if (
+      !authUser &&
+      qrSession &&
+      qrHydratedChannel === qrSession.channelId &&
+      isValidOwnerSecretFormat(qrSession.ownerSecret ?? '')
+    ) {
+      const unsub = subscribeOpenerRegistryCheckSessions(
+        qrSession.channelId,
+        qrSession.ownerSecret!,
+        (list) => setOwnCheckSessions(list),
+        () => {
+          // Non-fatal QR registry sessions listener error
+        }
+      );
+      return () => unsub();
+    }
+    setOwnCheckSessions([]);
+  }, [
+    authReady,
+    authUser,
+    syncChannelId,
+    cloudHydrated,
+    qrSession,
+    qrHydratedChannel,
+  ]);
 
-  // Keep private /sessionRegistries/{ownerSecret} synced so opener's paired Android/iOS app lists only their own sessions
+  // Keep private /sessionRegistries/{ownerSecret} synced so opener's paired Android/iOS/QR Web devices list only their own sessions
   useEffect(() => {
     if (
       !authUser ||
@@ -2547,15 +2579,18 @@ export default function App() {
 
   const handleCreateCheckSession = useCallback(
     async (name: string, description: string, allowedEmails: string[]) => {
-      if (!authUser || !syncChannelId) {
+      const targetChannelId = authUser
+        ? syncChannelId
+        : (qrSession?.channelId ?? '');
+      if ((!authUser && !qrSession) || !targetChannelId) {
         throw new Error('Vui lòng đăng nhập tài khoản để tạo phiên kiểm.');
       }
       const creatorLabel = (
-        authUser.displayName ||
-        authUser.email?.split('@')[0] ||
-        'Chủ phiên'
+        authUser
+          ? authUser.displayName || authUser.email?.split('@')[0] || 'Chủ phiên'
+          : qrSession?.accountLabel || 'Chủ phiên'
       ).trim();
-      const myEmail = authUser.email?.trim().toLowerCase() ?? '';
+      const myEmail = authUser?.email?.trim().toLowerCase() ?? '';
       const cleanEmails = Array.from(
         new Set(
           allowedEmails
@@ -2569,7 +2604,16 @@ export default function App() {
         );
         return (matched?.memberName || email.split('@')[0] || email).trim();
       });
-      await createCheckSession(syncChannelId, {
+
+      let secretToUse = effectiveOwnerSecret;
+      if (!authUser && qrSession && !isValidOwnerSecretFormat(secretToUse)) {
+        secretToUse = generateOwnerSecret();
+        setQrSession((prev) =>
+          prev ? { ...prev, ownerSecret: secretToUse } : prev
+        );
+      }
+
+      await createCheckSession(targetChannelId, {
         name,
         description,
         createdByLabel: creatorLabel,
@@ -2577,17 +2621,20 @@ export default function App() {
         totalSteps: overallStepTotal,
         members: [creatorLabel, ...memberLabels],
         allowedEmails: cleanEmails,
-        ownerId: authUser.uid,
-        ownerSecret,
+        ownerId: authUser?.uid,
+        ownerSecret: secretToUse,
       });
-      for (const email of cleanEmails) {
-        void ensureChannelMembershipForEmail(email, name);
+      if (authUser) {
+        for (const email of cleanEmails) {
+          void ensureChannelMembershipForEmail(email, name);
+        }
       }
     },
     [
       authUser,
+      qrSession,
       syncChannelId,
-      ownerSecret,
+      effectiveOwnerSecret,
       ownedMembers,
       overallStepTotal,
       ensureChannelMembershipForEmail,
@@ -2596,9 +2643,14 @@ export default function App() {
 
   const handleAddMemberToCheckSession = useCallback(
     async (session: VisibleCheckSession, email: string) => {
-      if (!session.isOwner || !authUser) return;
+      if (
+        !session.isOwner ||
+        (!authUser && (!qrSession || !isValidOwnerSecretFormat(effectiveOwnerSecret)))
+      ) {
+        return;
+      }
       const normalized = email.trim().toLowerCase();
-      const myEmail = authUser.email?.trim().toLowerCase() ?? '';
+      const myEmail = authUser?.email?.trim().toLowerCase() ?? '';
       if (myEmail && normalized === myEmail) {
         throw new Error('Bạn đã là người mở phiên kiểm này.');
       }
@@ -2608,18 +2660,37 @@ export default function App() {
       await addMemberToCheckSession(session.channelId, session, {
         email: normalized,
         label: matched?.memberName || normalized.split('@')[0],
+        ownerSecret: effectiveOwnerSecret,
       });
-      await ensureChannelMembershipForEmail(normalized, session.name);
+      if (authUser) {
+        await ensureChannelMembershipForEmail(normalized, session.name);
+      }
     },
-    [authUser, ownedMembers, ensureChannelMembershipForEmail]
+    [
+      authUser,
+      qrSession,
+      effectiveOwnerSecret,
+      ownedMembers,
+      ensureChannelMembershipForEmail,
+    ]
   );
 
   const handleRemoveMemberFromCheckSession = useCallback(
     async (session: VisibleCheckSession, email: string) => {
-      if (!session.isOwner || !authUser) return;
-      await removeMemberFromCheckSession(session.channelId, session, email);
+      if (
+        !session.isOwner ||
+        (!authUser && (!qrSession || !isValidOwnerSecretFormat(effectiveOwnerSecret)))
+      ) {
+        return;
+      }
+      await removeMemberFromCheckSession(
+        session.channelId,
+        session,
+        email,
+        effectiveOwnerSecret
+      );
     },
-    [authUser]
+    [authUser, qrSession, effectiveOwnerSecret]
   );
 
   const handleEndCheckSession = useCallback(
@@ -2633,18 +2704,42 @@ export default function App() {
       await endCheckSession(session.channelId, session.id, {
         completedSteps: doneSteps,
         totalSteps: total,
-        ownerSecret,
+        ownerSecret: effectiveOwnerSecret,
       });
     },
-    [liveCheckProgress?.cursorIndex, overallStepTotal, ownerSecret]
+    [liveCheckProgress?.cursorIndex, overallStepTotal, effectiveOwnerSecret]
   );
 
   const handleDeleteCheckSession = useCallback(
     async (session: VisibleCheckSession) => {
       if (!session.isOwner) return;
-      await deleteCheckSession(session.channelId, session.id);
+      if (authUser) {
+        await deleteCheckSession(session.channelId, session.id);
+        if (isValidOwnerSecretFormat(ownerSecret)) {
+          void removeSessionFromRegistry(
+            ownerSecret,
+            session.channelId,
+            session.id
+          );
+        }
+        return;
+      }
+      if (qrSession && isValidOwnerSecretFormat(effectiveOwnerSecret)) {
+        if (session.status === 'active') {
+          await endCheckSession(session.channelId, session.id, {
+            completedSteps: session.completedSteps,
+            totalSteps: session.totalSteps,
+            ownerSecret: effectiveOwnerSecret,
+          });
+        }
+        await removeSessionFromRegistry(
+          effectiveOwnerSecret,
+          session.channelId,
+          session.id
+        );
+      }
     },
-    []
+    [authUser, qrSession, ownerSecret, effectiveOwnerSecret]
   );
 
   const handleResumeFromProgress = useCallback(() => {
@@ -3660,7 +3755,7 @@ export default function App() {
 
         {activeView === 'sessions' && (
           <CheckSessionsView
-            ownChannelId={syncChannelId}
+            ownChannelId={effectiveSyncChannelId}
             sessions={visibleCheckSessions}
             ownedMembers={ownedMembers}
             ownerLabel={
@@ -3669,10 +3764,12 @@ export default function App() {
               qrSession?.accountLabel ||
               'Chủ phiên'
             }
-            canCreateSessions={Boolean(authUser && syncChannelId)}
+            canCreateSessions={Boolean(
+              (authUser && syncChannelId) || (qrSession && qrSession.channelId)
+            )}
             totalSteps={overallStepTotal}
             completedSteps={liveCheckProgress?.cursorIndex ?? 0}
-            isSignedIn={Boolean(authUser)}
+            isSignedIn={Boolean(authUser || qrSession)}
             onCreateSession={handleCreateCheckSession}
             onAddMemberToSession={handleAddMemberToCheckSession}
             onRemoveMemberFromSession={handleRemoveMemberFromCheckSession}
@@ -3728,6 +3825,7 @@ export default function App() {
             qrSession={qrSession}
             syncChannelId={effectiveSyncChannelId}
             ownChannelId={syncChannelId}
+            ownerSecret={effectiveOwnerSecret}
             activeSharedSession={activeSharedSession}
             ownedMembers={ownedMembers}
             sharedSessions={sharedSessions}

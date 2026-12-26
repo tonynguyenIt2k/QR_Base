@@ -1175,6 +1175,15 @@ final class BarcodeSharedStore {
         return readBool(keyJoinedSessionActive) && isValidChannelId(getChannelId())
     }
 
+    func getPersonalChannelId() -> String {
+        if isInJoinedSession() {
+            let saved = (readString(keyPersonalChannelId) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return isValidChannelId(saved) ? saved : ""
+        }
+        let ch = getChannelId()
+        return isValidChannelId(ch) ? ch : ""
+    }
+
     func getJoinedSessionName() -> String {
         let saved = cleanQueryText(readString(keyJoinedSessionName))
         return saved.isEmpty ? "Phiên kiểm chung" : saved
@@ -1994,13 +2003,14 @@ enum FirebaseSyncClient {
         completion: @escaping (Bool, String) -> Void
     ) {
         let store = BarcodeSharedStore.shared
-        let channelId = store.getChannelId()
+        let channelId = store.getPersonalChannelId()
         guard store.isValidChannelId(channelId) else {
             DispatchQueue.main.async {
-                completion(false, "Ứng dụng chưa có mã kênh đồng bộ hợp lệ.")
+                completion(false, "Bạn đang ở chế độ khách tham gia phiên kiểm hoặc chưa đăng nhập tài khoản cá nhân.")
             }
             return
         }
+        let ownerSecret = store.getOrCreateOwnerSecret()
 
         let encodedDb = databaseId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? databaseId
         let encodedKey = apiKey.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? apiKey
@@ -2015,15 +2025,20 @@ enum FirebaseSyncClient {
         let safeLabel = cleanLabel.isEmpty ? "QRBatch iPhone" : String(cleanLabel.prefix(80))
         let safeRepo = String(apkRepo.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
 
+        var fields: [String: Any] = [
+            "channelId": ["stringValue": channelId],
+            "accountLabel": ["stringValue": safeLabel],
+            "apkRepo": ["stringValue": safeRepo],
+            "status": ["stringValue": "approved"],
+        ]
+        if store.isValidOwnerSecret(ownerSecret) {
+            fields["ownerSecret"] = ["stringValue": ownerSecret]
+        }
+
         let writeObj: [String: Any] = [
             "update": [
                 "name": "projects/\\(projectId)/databases/\\(databaseId)/documents/qrLoginSessions/\\(sessionId)",
-                "fields": [
-                    "channelId": ["stringValue": channelId],
-                    "accountLabel": ["stringValue": safeLabel],
-                    "apkRepo": ["stringValue": safeRepo],
-                    "status": ["stringValue": "approved"],
-                ],
+                "fields": fields,
             ],
             "updateTransforms": [
                 ["fieldPath": "createdAt", "setToServerValue": "REQUEST_TIME"]
@@ -4799,7 +4814,7 @@ struct AuthGateView: View {
                             HStack(spacing: 8) {
                                 Image(systemName: "qrcode.viewfinder")
                                     .font(.system(size: 18, weight: .semibold))
-                                Text("Quét QR tham gia phiên kiểm / ghép nối")
+                                Text("Quét QR đăng nhập / Phiên kiểm")
                                     .font(.subheadline.bold())
                             }
                             .frame(maxWidth: .infinity)

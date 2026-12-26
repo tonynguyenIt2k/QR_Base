@@ -35,7 +35,7 @@
         },
         "items": {
           "type": "array",
-          "description": "Bounded list (max 500) of Excel/table product SKU items ({id, code, quantity, name})."
+          "description": "Bounded list (max 5000) of Excel/table product SKU items ({id, code, quantity, name})."
         },
         "runnerConfig": {
           "type": "object",
@@ -153,7 +153,7 @@
         },
         "items": {
           "type": "array",
-          "description": "Optional bounded mirror (max 500) of product SKU items ({id, code, quantity, name}) so Mobile-QR Web sessions display the exact same table."
+          "description": "Optional bounded mirror (max 5000) of product SKU items ({id, code, quantity, name}) so Mobile-QR Web sessions display the exact same table."
         },
         "runnerConfig": {
           "type": "object",
@@ -230,6 +230,13 @@
           "maxLength": 120,
           "pattern": "^[a-zA-Z0-9_.\\-/]*$",
           "description": "Optional GitHub APK repository synced from the mobile app."
+        },
+        "ownerSecret": {
+          "type": "string",
+          "minLength": 28,
+          "maxLength": 64,
+          "pattern": "^own_[a-zA-Z0-9_\\-]{24,60}$",
+          "description": "Optional private opener secret transferred over the one-time QR handshake so QR-authenticated Web sessions have full opener parity for check sessions."
         },
         "status": {
           "type": "string",

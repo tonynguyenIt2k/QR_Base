@@ -182,6 +182,7 @@ export function AuthModal({
             const session: QrLinkedSession = {
               channelId: approval.channelId,
               sessionId: approval.sessionId,
+              ownerSecret: approval.ownerSecret,
               accountLabel: approval.accountLabel,
               apkRepo: approval.apkRepo || snapshot.apkRepo,
               linkedAt: Date.now(),
@@ -268,6 +269,7 @@ export function AuthModal({
         }
         const session: QrLinkedSession = {
           channelId: parsed.channelId,
+          ownerSecret: parsed.ownerSecret,
           accountLabel:
             parsed.accountLabel || `Mobile (${parsed.channelId.slice(0, 10)})`,
           apkRepo: parsed.apkRepo || snapshot.apkRepo,
